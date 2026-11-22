@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import React, { useEffect, useState, useCallback } from 'react';
 import { Search, Sparkles, Filter, ShieldCheck, Zap, Cpu } from 'lucide-react';
 import { useCategoryStore } from '../../../stores/useCategoryStore';
@@ -19,6 +19,7 @@ import { SortDropdown, SortValue } from '../components/SortDropdown';
 import { ProductGrid } from '../components/ProductGrid';
 
 export const CategoryBrowsePage: React.FC = () => {
+  const navigate = useNavigate();
   const { categories, fetchCategories } = useCategoryStore();
   const {
     filters,
@@ -31,7 +32,6 @@ export const CategoryBrowsePage: React.FC = () => {
     setPriceRange,
     setSort,
     setPage,
-    setSearch,
     resetFilters,
   } = useProductFilter();
 
@@ -120,10 +120,14 @@ export const CategoryBrowsePage: React.FC = () => {
     fetchProducts();
   }, [fetchProducts]);
 
-  // Handle Search Submit
+  // Handle Search Submit -> Hỏi Chuyên gia AI
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setSearch(searchInput);
+    if (searchInput.trim()) {
+      navigate(`/ai-search?q=${encodeURIComponent(searchInput.trim())}`);
+    } else {
+      navigate('/ai-search');
+    }
   };
 
   return (
@@ -133,11 +137,11 @@ export const CategoryBrowsePage: React.FC = () => {
         <div className="relative z-10 max-w-3xl space-y-4">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 border border-blue-200 text-smart-blue text-xs font-bold shadow-xs">
             <Sparkles className="w-3.5 h-3.5 text-smart-blue" />
-            <span>SmartPC Catalog — Duyệt linh kiện chuẩn xác & Kiểm tra tương thích</span>
+            <span>Tìm kiếm AI — Duyệt linh kiện chuẩn xác & Kiểm tra tương thích</span>
           </div>
 
           <h1 className="text-2xl md:text-4xl font-extrabold tracking-tight text-smart-navy">
-            Kho Linh Kiện Máy Tính Chính Hãng
+            Tìm Kiếm AI
           </h1>
 
           <p className="text-xs md:text-sm text-slate-600 leading-relaxed">
@@ -160,34 +164,44 @@ export const CategoryBrowsePage: React.FC = () => {
             </div>
           </div>
 
-          {/* Search bar */}
+          {/* Search bar — Trực tiếp hỏi Chuyên gia AI */}
           <form onSubmit={handleSearchSubmit} className="relative max-w-xl pt-2">
             <div className="relative flex items-center">
               <Search className="w-4 h-4 text-slate-400 absolute left-4 pointer-events-none" />
               <input
                 type="text"
-                placeholder="Tìm linh kiện theo tên, thương hiệu, thông số (VD: RTX 4060, i5-13600K, DDR5...)"
+                placeholder="Tìm kiếm linh kiện, hỏi Chuyên gia AI (VD: 20 triệu build gì, RTX 4060, i5...)"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                className="w-full pl-11 pr-28 py-3 bg-white border border-slate-200 rounded-2xl text-xs md:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 transition shadow-sm"
+                className="w-full pl-11 pr-32 py-3 bg-white border border-slate-200 rounded-2xl text-xs md:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 transition shadow-sm"
               />
               <button
                 type="submit"
-                className="absolute right-1.5 px-4 py-2 bg-smart-blue hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition shadow-sm"
+                className="absolute right-1.5 px-4 py-2 bg-smart-blue hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition shadow-sm flex items-center gap-1.5"
+                title="Hỏi Chuyên gia AI SmartPC"
               >
-                Tìm kiếm
+                <Sparkles className="w-3.5 h-3.5 text-smart-cyan" />
+                <span>Tìm kiếm AI</span>
               </button>
             </div>
           </form>
           <div className="flex flex-wrap items-center gap-2 pt-1">
-            <span className="text-xs text-slate-500 font-medium">Hoặc chuyển sang:</span>
-            <Link
-              to={`/ai-search?q=${encodeURIComponent(searchInput || '')}`}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 hover:bg-blue-100 text-smart-blue font-bold text-xs border border-blue-200 transition shadow-xs"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-smart-blue animate-pulse" />
-              <span>Hỏi Chuyên Gia AI (Semantic Search)</span>
-            </Link>
+            <span className="text-xs text-slate-500 font-medium">Gợi ý câu hỏi:</span>
+            {[
+              '20 triệu build gì',
+              'Card chiến LOL ngon',
+              'Chip cho máy văn phòng',
+              'Cấu hình đồ họa 25 triệu',
+            ].map((prompt, idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => navigate(`/ai-search?q=${encodeURIComponent(prompt)}`)}
+                className="text-xs px-2.5 py-1 rounded-full bg-white hover:bg-blue-50 text-slate-600 hover:text-smart-blue border border-slate-200 transition shadow-2xs"
+              >
+                {prompt}
+              </button>
+            ))}
           </div>
         </div>
       </div>

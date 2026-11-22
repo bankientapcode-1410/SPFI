@@ -10,6 +10,7 @@ import {
   buildDynamicPriceOptions,
 } from '../features/product-catalog/types/product.types';
 import { MOCK_PRODUCTS } from './mockData';
+import { extractProductsFromAiReply } from './aiChatService';
 
 export const productService = {
   /**
@@ -104,13 +105,7 @@ export const productService = {
         });
       }
       if (criteria.search) {
-        const q = criteria.search.toLowerCase().trim();
-        const directMatches = items.filter((p) => p.name.toLowerCase().includes(q) || p.brand.toLowerCase().includes(q));
-        if (directMatches.length > 0) {
-          items = directMatches;
-        } else {
-          items = applySemanticIntentFilter(items, q);
-        }
+        items = applySemanticIntentFilter(items, criteria.search);
       }
 
       // Sort
@@ -484,6 +479,39 @@ export const productService = {
    * Tìm kiếm sản phẩm theo ngữ nghĩa & nhận diện ý định phần cứng (Semantic Search)
    */
   async searchSemantic(query: string, aiRecommendedText?: string): Promise<ApiResponse<PageResponse<ProductSummaryDTO>>> {
+    if (aiRecommendedText) {
+      const { recommendedProducts } = extractProductsFromAiReply(aiRecommendedText, MOCK_PRODUCTS);
+      if (recommendedProducts.length > 0) {
+        const summaries: ProductSummaryDTO[] = recommendedProducts.map((p) => ({
+          product_id: p.product_id,
+          name: p.name,
+          brand: p.brand,
+          category_code: p.category.category_code,
+          category_name: p.category.category_name,
+          image_url: p.image_url || '',
+          price: p.price,
+          in_stock: p.stock_quantity > 0,
+          benchmark_score: p.benchmark_score,
+          key_specs: { ...p.specs },
+        }));
+
+        return {
+          success: true,
+          status_code: 200,
+          message: 'Tìm kiếm theo linh kiện chuyên gia AI đề xuất thành công',
+          data: {
+            content: summaries,
+            page: 0,
+            size: summaries.length,
+            total_elements: summaries.length,
+            total_pages: 1,
+            first: true,
+            last: true,
+          },
+        };
+      }
+    }
+
     const activeProducts = MOCK_PRODUCTS.filter((p) => p.is_active && !p.deleted_at);
     const filtered = applySemanticIntentFilter(activeProducts, query, aiRecommendedText);
 
@@ -515,6 +543,74 @@ export const productService = {
       },
     };
   },
+
+  /**
+   * Lấy danh sách sản phẩm đề xuất khác (phù hợp với yêu cầu người dùng nhưng KHÔNG trùng với sản phẩm trên chat)
+   */
+  async getOtherRecommendedProducts(
+    query: string,
+    excludeProductIds: string[] = []
+  ): Promise<ApiResponse<PageResponse<ProductSummaryDTO>>> {
+    const excludeSet = new Set(excludeProductIds);
+    const activeProducts = MOCK_PRODUCTS.filter((p) => p.is_active && !p.deleted_at);
+    const explicitCats = detectExplicitCategories(query);
+
+    // 1. Lọc theo ngữ nghĩa & ý định tìm kiếm
+    const semanticMatches = applySemanticIntentFilter(activeProducts, query);
+    let others = semanticMatches.filter((p) => !excludeSet.has(p.product_id));
+
+    // 2. Nếu danh sách còn lại ít hơn 8 sản phẩm, bổ sung các linh kiện CÙNG DANH MỤC với yêu cầu người dùng
+    if (others.length < 8) {
+      const allowedCategories = explicitCats.length > 0
+        ? new Set(explicitCats)
+        : new Set(activeProducts.filter((p) => excludeSet.has(p.product_id)).map((p) => p.category.category_code));
+
+      if (allowedCategories.size > 0) {
+        const sameCatOthers = activeProducts.filter(
+          (p) =>
+            allowedCategories.has(p.category.category_code) &&
+            !excludeSet.has(p.product_id) &&
+            !others.some((o) => o.product_id === p.product_id)
+        );
+        sameCatOthers.sort((a, b) => (b.benchmark_score || 0) - (a.benchmark_score || 0));
+        others = others.concat(sameCatOthers);
+      }
+    }
+
+    // 3. TUYỆT ĐỐI KHÔNG tự ý nhồi nhét linh kiện danh mục khác (như Màn hình hay Chuột) khi người dùng đang tìm kiếm linh kiện chuyên biệt (như Card màn hình hay CPU)!
+    // Chỉ lấy sản phẩm nổi bật khác khi người dùng hỏi chung chung không có danh mục cụ thể (vd: "tư vấn pc", "tầm giá 20 triệu")
+    if (others.length === 0 && explicitCats.length === 0) {
+      others = activeProducts.filter((p) => !excludeSet.has(p.product_id)).slice(0, 8);
+    }
+
+    const summaries: ProductSummaryDTO[] = others.slice(0, 8).map((p) => ({
+      product_id: p.product_id,
+      name: p.name,
+      brand: p.brand,
+      category_code: p.category.category_code,
+      category_name: p.category.category_name,
+      image_url: p.image_url || '',
+      price: p.price,
+      in_stock: p.stock_quantity > 0,
+      benchmark_score: p.benchmark_score,
+      key_specs: { ...p.specs },
+    }));
+
+    return {
+      success: true,
+      status_code: 200,
+      message: 'Lấy danh sách sản phẩm đề xuất khác thành công',
+      data: {
+        content: summaries,
+        page: 0,
+        size: summaries.length,
+        total_elements: summaries.length,
+        total_pages: 1,
+        first: true,
+        last: true,
+      },
+    };
+  },
 };
 
 const VIETNAMESE_STOP_WORDS = new Set([
@@ -523,16 +619,236 @@ const VIETNAMESE_STOP_WORDS = new Set([
   'dàn', 'chiếc', 'cái', 'con', 'em', 'mình', 'tôi', 'bạn', 'giúp', 'pc'
 ]);
 
+interface TierRule {
+  id: string;
+  category: string;
+  matchQuery: (q: string) => boolean;
+  isAllowedProduct: (name: string) => boolean;
+  isForbiddenProduct: (name: string) => boolean;
+}
+
+const TIER_RULES: TierRule[] = [
+  // Intel Core i5
+  {
+    id: 'intel_i5',
+    category: 'CPU',
+    matchQuery: (q) => /\b(i5|core\s*i5)\b/i.test(q),
+    isAllowedProduct: (name) => /\bi5\b|core\s*i5/i.test(name),
+    isForbiddenProduct: (name) => /\b(i3|i7|i9|core\s*i[379]|ryzen|r[3579])\b/i.test(name),
+  },
+  // Intel Core i7
+  {
+    id: 'intel_i7',
+    category: 'CPU',
+    matchQuery: (q) => /\b(i7|core\s*i7)\b/i.test(q),
+    isAllowedProduct: (name) => /\bi7\b|core\s*i7/i.test(name),
+    isForbiddenProduct: (name) => /\b(i3|i5|i9|core\s*i[359]|ryzen|r[3579])\b/i.test(name),
+  },
+  // Intel Core i3
+  {
+    id: 'intel_i3',
+    category: 'CPU',
+    matchQuery: (q) => /\b(i3|core\s*i3)\b/i.test(q),
+    isAllowedProduct: (name) => /\bi3\b|core\s*i3/i.test(name),
+    isForbiddenProduct: (name) => /\b(i5|i7|i9|core\s*i[579]|ryzen|r[3579])\b/i.test(name),
+  },
+  // Intel Core i9
+  {
+    id: 'intel_i9',
+    category: 'CPU',
+    matchQuery: (q) => /\b(i9|core\s*i9)\b/i.test(q),
+    isAllowedProduct: (name) => /\bi9\b|core\s*i9/i.test(name),
+    isForbiddenProduct: (name) => /\b(i3|i5|i7|core\s*i[357]|ryzen|r[3579])\b/i.test(name),
+  },
+  // AMD Ryzen 5
+  {
+    id: 'ryzen_5',
+    category: 'CPU',
+    matchQuery: (q) => /\b(ryzen\s*5|r5)\b/i.test(q),
+    isAllowedProduct: (name) => /\bryzen\s*5\b/i.test(name),
+    isForbiddenProduct: (name) => /\b(ryzen\s*[379]|r[379]|intel|core\s*i[3579])\b/i.test(name),
+  },
+  // AMD Ryzen 7
+  {
+    id: 'ryzen_7',
+    category: 'CPU',
+    matchQuery: (q) => /\b(ryzen\s*7|r7)\b/i.test(q),
+    isAllowedProduct: (name) => /\bryzen\s*7\b/i.test(name),
+    isForbiddenProduct: (name) => /\b(ryzen\s*[359]|r[359]|intel|core\s*i[3579])\b/i.test(name),
+  },
+  // AMD Ryzen 9
+  {
+    id: 'ryzen_9',
+    category: 'CPU',
+    matchQuery: (q) => /\b(ryzen\s*9|r9)\b/i.test(q),
+    isAllowedProduct: (name) => /\bryzen\s*9\b/i.test(name),
+    isForbiddenProduct: (name) => /\b(ryzen\s*[357]|r[357]|intel|core\s*i[3579])\b/i.test(name),
+  },
+  // RTX 4060
+  {
+    id: 'rtx_4060',
+    category: 'GPU',
+    matchQuery: (q) => /\b(4060|rtx\s*4060)\b/i.test(q),
+    isAllowedProduct: (name) => /\b4060\b/i.test(name),
+    isForbiddenProduct: (name) => /\b(4070|4080|4090|3060|3070|3080|7800|6600)\b/i.test(name),
+  },
+  // RTX 4070
+  {
+    id: 'rtx_4070',
+    category: 'GPU',
+    matchQuery: (q) => /\b(4070|rtx\s*4070)\b/i.test(q),
+    isAllowedProduct: (name) => /\b4070\b/i.test(name),
+    isForbiddenProduct: (name) => /\b(4060|4080|4090|3060|3070|3080|7800|6600)\b/i.test(name),
+  },
+  // RTX 4080
+  {
+    id: 'rtx_4080',
+    category: 'GPU',
+    matchQuery: (q) => /\b(4080|rtx\s*4080)\b/i.test(q),
+    isAllowedProduct: (name) => /\b4080\b/i.test(name),
+    isForbiddenProduct: (name) => /\b(4060|4070|4090|3060|3070|3080|7800|6600)\b/i.test(name),
+  },
+  // RTX 4090
+  {
+    id: 'rtx_4090',
+    category: 'GPU',
+    matchQuery: (q) => /\b(4090|rtx\s*4090)\b/i.test(q),
+    isAllowedProduct: (name) => /\b4090\b/i.test(name),
+    isForbiddenProduct: (name) => /\b(4060|4070|4080|3060|3070|3080|7800|6600)\b/i.test(name),
+  },
+  // RTX 3060
+  {
+    id: 'rtx_3060',
+    category: 'GPU',
+    matchQuery: (q) => /\b(3060|rtx\s*3060)\b/i.test(q),
+    isAllowedProduct: (name) => /\b3060\b/i.test(name),
+    isForbiddenProduct: (name) => /\b(4060|4070|4080|4090|3070|3080|7800)\b/i.test(name),
+  },
+  // RX 7800 XT
+  {
+    id: 'rx_7800',
+    category: 'GPU',
+    matchQuery: (q) => /\b(7800|rx\s*7800)\b/i.test(q),
+    isAllowedProduct: (name) => /\b7800\b/i.test(name),
+    isForbiddenProduct: (name) => /\b(rtx|gtx|4060|4070|4080|4090|6600)\b/i.test(name),
+  },
+  // RX 6600
+  {
+    id: 'rx_6600',
+    category: 'GPU',
+    matchQuery: (q) => /\b(6600|rx\s*6600)\b/i.test(q),
+    isAllowedProduct: (name) => /\b6600\b/i.test(name),
+    isForbiddenProduct: (name) => /\b(rtx|gtx|7800|4060|4070)\b/i.test(name),
+  },
+  // RAM DDR5
+  {
+    id: 'ram_ddr5',
+    category: 'RAM',
+    matchQuery: (q) => /\bddr\s*5\b/i.test(q) && !/\bddr\s*4\b/i.test(q),
+    isAllowedProduct: (name) => /\bddr5\b/i.test(name),
+    isForbiddenProduct: (name) => /\bddr4\b/i.test(name),
+  },
+  // RAM DDR4
+  {
+    id: 'ram_ddr4',
+    category: 'RAM',
+    matchQuery: (q) => /\bddr\s*4\b/i.test(q) && !/\bddr\s*5\b/i.test(q),
+    isAllowedProduct: (name) => /\bddr4\b/i.test(name),
+    isForbiddenProduct: (name) => /\bddr5\b/i.test(name),
+  },
+  // Mainboard B760
+  {
+    id: 'mb_b760',
+    category: 'MOTHERBOARD',
+    matchQuery: (q) => /\bb760\b/i.test(q),
+    isAllowedProduct: (name) => /\bb760\b/i.test(name),
+    isForbiddenProduct: (name) => /\b(b650|h610|z790|x670)\b/i.test(name),
+  },
+  // Mainboard B650
+  {
+    id: 'mb_b650',
+    category: 'MOTHERBOARD',
+    matchQuery: (q) => /\bb650\b/i.test(q),
+    isAllowedProduct: (name) => /\bb650\b/i.test(name),
+    isForbiddenProduct: (name) => /\b(b760|h610|z790|x670)\b/i.test(name),
+  },
+  // Mainboard H610
+  {
+    id: 'mb_h610',
+    category: 'MOTHERBOARD',
+    matchQuery: (q) => /\bh610\b/i.test(q),
+    isAllowedProduct: (name) => /\bh610\b/i.test(name),
+    isForbiddenProduct: (name) => /\b(b760|b650|z790|x670)\b/i.test(name),
+  },
+  // Mainboard Z790
+  {
+    id: 'mb_z790',
+    category: 'MOTHERBOARD',
+    matchQuery: (q) => /\bz790\b/i.test(q),
+    isAllowedProduct: (name) => /\bz790\b/i.test(name),
+    isForbiddenProduct: (name) => /\b(b760|b650|h610|x670)\b/i.test(name),
+  },
+];
+
+interface BrandPattern {
+  brand: string;
+  pattern: RegExp;
+}
+
+const KNOWN_BRAND_PATTERNS: BrandPattern[] = [
+  { brand: 'ASUS', pattern: /\b(asus|rog|tuf)\b/i },
+  { brand: 'MSI', pattern: /\b(msi|meg|mpg|mag|ventus)\b/i },
+  { brand: 'GIGABYTE', pattern: /\b(gigabyte|aorus)\b/i },
+  { brand: 'ASROCK', pattern: /\b(asrock|taichi|phantom)\b/i },
+  { brand: 'CORSAIR', pattern: /\b(corsair|vengeance|dominator)\b/i },
+  { brand: 'KINGSTON', pattern: /\b(kingston|fury)\b/i },
+  { brand: 'GSKILL', pattern: /\b(g\.?skill|trident)\b/i },
+  { brand: 'ADATA', pattern: /\b(adata|xpg)\b/i },
+  { brand: 'CRUCIAL', pattern: /\b(crucial)\b/i },
+  { brand: 'SAMSUNG', pattern: /\b(samsung|evo|990\s*pro|980\s*pro)\b/i },
+  { brand: 'INTEL', pattern: /\b(intel)\b/i },
+  { brand: 'AMD', pattern: /\b(amd|ryzen|radeon)\b/i },
+  { brand: 'NZXT', pattern: /\b(nzxt|kraken)\b/i },
+  { brand: 'DEEPCOOL', pattern: /\b(deepcool)\b/i },
+  { brand: 'THERMALRIGHT', pattern: /\b(thermalright|peerless|assassin)\b/i },
+  { brand: 'MONTECH', pattern: /\b(montech)\b/i },
+  { brand: 'LIAN LI', pattern: /\b(lian\s*li|lianli|o11)\b/i },
+  { brand: 'XIGMATEK', pattern: /\b(xigmatek)\b/i },
+  { brand: 'LOGITECH', pattern: /\b(logitech|logi)\b/i },
+  { brand: 'RAZER', pattern: /\b(razer)\b/i },
+  { brand: 'STEELSERIES', pattern: /\b(steelseries)\b/i },
+  { brand: 'KEYCHRON', pattern: /\b(keychron)\b/i },
+  { brand: 'AKKO', pattern: /\b(akko)\b/i },
+  { brand: 'DAREU', pattern: /\b(dareu)\b/i },
+  { brand: 'E-DRA', pattern: /\b(e-?dra)\b/i },
+  { brand: 'LEOPOLD', pattern: /\b(leopold)\b/i },
+  { brand: 'PULSAR', pattern: /\b(pulsar)\b/i },
+  { brand: 'DELL', pattern: /\b(dell|alienware)\b/i },
+  { brand: 'LG', pattern: /\b(lg|ultragear)\b/i },
+  { brand: 'AOC', pattern: /\b(aoc)\b/i },
+];
+
+function detectExplicitBrands(query: string): string[] {
+  const q = query.toLowerCase();
+  const matched: string[] = [];
+  for (const item of KNOWN_BRAND_PATTERNS) {
+    if (item.pattern.test(q)) {
+      matched.push(item.brand);
+    }
+  }
+  return matched;
+}
+
 function detectExplicitCategories(query: string): string[] {
   const q = query.toLowerCase();
   const explicit: string[] = [];
 
-  // CPU (Chip, vi xử lý)
-  if (/\b(cpu|chip|vi xử lý|bộ vi xử lý|bộ xử lý|processor|intel core|ryzen|core i[3579]|i[3579]-?\d{4,5}[a-z]*)\b/i.test(q)) {
+  // CPU (Chip, vi xử lý, dòng CPU)
+  if (/\b(cpu|chip|vi xử lý|bộ vi xử lý|bộ xử lý|processor|intel core|ryzen|core\s*i[3579]|i[3579]|r[3579]|ryzen\s*[3579]|i[3579]-?\d{3,5}[a-z]*)\b/i.test(q)) {
     explicit.push('CPU');
   }
-  // GPU (Card màn hình, VGA)
-  if (/\b(vga|gpu|card màn hình|card đồ họa|card|rtx|rx|gtx|radeon|geforce)\b/i.test(q) || /chiến lol|fps|esports/.test(q)) {
+  // GPU (Card màn hình, VGA, dòng GPU)
+  if (/\b(vga|gpu|card màn hình|card đồ họa|card|rtx|rx|gtx|radeon|geforce|4060|4070|4080|4090|3060)\b/i.test(q) || /chiến lol|fps|esports/.test(q)) {
     explicit.push('GPU');
   }
   // RAM (Bộ nhớ trong)
@@ -559,8 +875,98 @@ function detectExplicitCategories(query: string): string[] {
   if (/\b(tản|tản nhiệt|tản khí|tản nước|aio|cooler|cooling|kraken|assassin)\b/i.test(q)) {
     explicit.push('CPU_COOLER');
   }
+  // Monitor (Màn hình máy tính) - LOẠI TRỪ TRIỆT ĐỂ khi người dùng hỏi về Card màn hình / VGA
+  if (/\b(màn|màn hình|man hinh|monitor|display)\b/i.test(q)) {
+    const isGpuContext = /card\s*màn|card\s*man|card\s*màn\s*hình|card\s*man\s*hinh|card\s*đồ\s*họa|card\s*do\s*hoa|\bvga\b|\bgpu\b|\brtx\b|\bgtx\b|\brx\b|\bradeon\b|\bgeforce\b/i.test(q);
+    const hasExplicitMonitor = /màn\s*hình\s*máy\s*tính|man\s*hinh\s*may\s*tinh|màn\s*máy\s*tính|cả\s*màn\s*hình|cả\s*màn\s*và\s*card/i.test(q);
+    if (!isGpuContext || hasExplicitMonitor) {
+      explicit.push('MONITOR');
+    }
+  }
+  // Keyboard (Bàn phím)
+  if (/\b(phím|bàn phím|keyboard)\b/i.test(q)) {
+    explicit.push('KEYBOARD');
+  }
+  // Mouse (Chuột máy tính)
+  if (/\b(chuột|mouse)\b/i.test(q)) {
+    explicit.push('MOUSE');
+  }
 
   return explicit;
+}
+
+interface PriceConstraint {
+  minPrice?: number;
+  maxPrice?: number;
+  targetPrice?: number;
+  type: 'MIN' | 'MAX' | 'RANGE' | 'TARGET';
+}
+
+function normalizePriceUnit(numStr: string, unitStr?: string): number | null {
+  const val = parseFloat(numStr.replace(',', '.'));
+  if (isNaN(val)) return null;
+
+  const u = (unitStr || '').toLowerCase().trim();
+  if (u === 'k' || u === 'nghìn' || u === 'ngàn' || u === 'nghin' || u === 'ngan') {
+    return val * 1000;
+  }
+  if (u === 'triệu' || u === 'trieu' || u === 'tr' || u === 'củ' || u === 'cu' || u === 'm') {
+    return val * 1000000;
+  }
+  if (val >= 100000) {
+    return val;
+  }
+  if (val <= 200) {
+    return val * 1000000;
+  }
+  return val;
+}
+
+function parsePriceConstraint(query: string): PriceConstraint | null {
+  const q = query.toLowerCase();
+
+  // 1. Khoảng giá: "từ X đến Y", "X - Y triệu", "X đến Y triệu" (cả có dấu và không dấu)
+  const rangeMatch = q.match(/(?:từ|tu\s*)?(\d+(?:[.,]\d+)?)\s*(?:triệu|trieu|tr|củ|cu|k)?\s*(?:đến|den|tới|toi|-)\s*(\d+(?:[.,]\d+)?)\s*(triệu|trieu|tr|củ|cu|k|nghìn|nghin|ngàn|ngan|m)?/i);
+  if (rangeMatch) {
+    const unit = rangeMatch[3] || 'triệu';
+    const min = normalizePriceUnit(rangeMatch[1], unit);
+    const max = normalizePriceUnit(rangeMatch[2], unit);
+    if (min !== null && max !== null) {
+      return { minPrice: Math.min(min, max), maxPrice: Math.max(min, max), type: 'RANGE' };
+    }
+  }
+
+  // 2. Chặn dưới: "trên 30 triệu", "hơn 30tr", "từ 30 triệu trở lên", "> 30 triệu", "tren 30 trieu"
+  const minMatch = q.match(/(?:trên|tren|hơn|hon|lớn hơn|lon hon|cao hơn|cao hon|tối thiểu|toi thieu|ít nhất|it nhat|>|>=)\s*(\d+(?:[.,]\d+)?)\s*(triệu|trieu|tr|củ|cu|k|nghìn|nghin|ngàn|ngan|m)?/i) ||
+                   q.match(/(\d+(?:[.,]\d+)?)\s*(triệu|trieu|tr|củ|cu|k|nghìn|nghin|ngàn|ngan|m)?\s*(?:trở lên|tro len)/i) ||
+                   q.match(/(?:từ|tu)\s*(\d+(?:[.,]\d+)?)\s*(triệu|trieu|tr|củ|cu|k|nghìn|nghin|ngàn|ngan|m)?\s*(?:trở lên|tro len)?/i);
+  if (minMatch) {
+    const min = normalizePriceUnit(minMatch[1], minMatch[2] || 'triệu');
+    if (min !== null) {
+      return { minPrice: min, type: 'MIN' };
+    }
+  }
+
+  // 3. Chặn trên: "dưới 8 triệu", "nhỏ hơn 8tr", "tối đa 8 triệu", "<= 8tr", "8 triệu đổ lại/quay đầu", "duoi 8tr"
+  const maxMatch = q.match(/(?:dưới|duoi|nhỏ hơn|nho hon|thấp hơn|thap hon|ít hơn|it hon|tối đa|toi da|không quá|khong qua|<|<=)\s*(\d+(?:[.,]\d+)?)\s*(triệu|trieu|tr|củ|cu|k|nghìn|nghin|ngàn|ngan|m)?/i) ||
+                   q.match(/(\d+(?:[.,]\d+)?)\s*(triệu|trieu|tr|củ|cu|k|nghìn|nghin|ngàn|ngan|m)?\s*(?:đổ lại|do lai|quay đầu|quay dau|trở xuống|tro xuong)/i);
+  if (maxMatch) {
+    const max = normalizePriceUnit(maxMatch[1], maxMatch[2] || 'triệu');
+    if (max !== null) {
+      return { maxPrice: max, type: 'MAX' };
+    }
+  }
+
+  // 4. Mức giá ước lượng: "tầm 15 triệu", "khoảng 15tr", "ngân sách 15 triệu", "tam 15 trieu"
+  const targetMatch = q.match(/(?:tầm|tam|khoảng|khoang|mức|muc|cỡ|co|ngân sách|ngan sach)\s*(?:giá|gia)?\s*(\d+(?:[.,]\d+)?)\s*(triệu|trieu|tr|củ|cu|k|nghìn|nghin|ngàn|ngan|m)?/i);
+  if (targetMatch) {
+    const target = normalizePriceUnit(targetMatch[1], targetMatch[2] || 'triệu');
+    if (target !== null) {
+      return { targetPrice: target, type: 'TARGET' };
+    }
+  }
+
+  return null;
 }
 
 function applySemanticIntentFilter(
@@ -571,19 +977,205 @@ function applySemanticIntentFilter(
   const qLower = query.toLowerCase().trim();
   const aiLower = (aiRecommendedText || '').toLowerCase();
   const explicitCats = detectExplicitCategories(query);
+  const explicitBrands = detectExplicitBrands(query);
+  const priceConstraint = parsePriceConstraint(query);
 
   let candidates = products;
-  // Nếu câu tìm kiếm nêu rõ linh kiện cụ thể (VD: "Chip cho máy tính văn phòng" -> CPU, "Card chiến LOL" -> GPU, "RAM 16GB" -> RAM),
+  // 1. Nếu câu tìm kiếm nêu rõ linh kiện cụ thể (VD: "Chip cho máy tính văn phòng" -> CPU, "Card chiến LOL" -> GPU, "RAM 16GB" -> RAM),
   // CÔ LẬP TRIỆT ĐỂ danh mục đó, TUYỆT ĐỐI không để lọt Vỏ Case, Nguồn hay linh kiện khác vào kết quả!
   if (explicitCats.length > 0) {
     candidates = candidates.filter((p) => explicitCats.includes(p.category.category_code));
   }
 
+  // 2. Cô lập theo Mức giá & Ngân sách (Price / Budget Isolation):
+  // Ví dụ: Tìm "card trên 30 triệu" thì TUYỆT ĐỐI CHỈ LẤY CARD CÓ GIÁ >= 30 TRIỆU!
+  // Tìm "card dưới 8 triệu" thì CHỈ LẤY CARD <= 8 TRIỆU.
+  const isPcBuildQuery = /\b(build|cấu hình|dàn pc|nguyên bộ|trọn bộ|nguyên dàn)\b/i.test(qLower) && explicitCats.length === 0;
+  if (!isPcBuildQuery && priceConstraint) {
+    if (priceConstraint.minPrice !== undefined) {
+      candidates = candidates.filter((p) => p.price >= priceConstraint.minPrice!);
+    }
+    if (priceConstraint.maxPrice !== undefined) {
+      candidates = candidates.filter((p) => p.price <= priceConstraint.maxPrice!);
+    }
+    if (priceConstraint.targetPrice !== undefined && explicitCats.length > 0) {
+      candidates = candidates.filter(
+        (p) => Math.abs(p.price - priceConstraint.targetPrice!) / priceConstraint.targetPrice! <= 0.45
+      );
+    }
+  }
+
+  // 3. Cô lập thương hiệu (Brand Isolation):
+  // Ví dụ: Tìm "RTX của ASUS" thì TUYỆT ĐỐI CHỈ LẤY ASUS, KHÔNG LẪN MSI, GIGABYTE HAY HÃNG KHÁC!
+  // Tìm "Chuột Logitech" chỉ lấy Logitech, tìm "CPU AMD" chỉ lấy AMD.
+  if (explicitBrands.length > 0) {
+    candidates = candidates.filter((p) => {
+      const pBrandUpper = (p.brand || '').toUpperCase().trim();
+      const pBrandClean = pBrandUpper.replace(/[\s\-_]/g, '');
+      const pNameUpper = (p.name || '').toUpperCase();
+      return explicitBrands.some((b) => {
+        const bUpper = b.toUpperCase().trim();
+        const bClean = bUpper.replace(/[\s\-_]/g, '');
+        return (
+          pBrandUpper === bUpper ||
+          pBrandClean === bClean ||
+          pNameUpper.includes(bUpper) ||
+          (bUpper === 'LIAN LI' && (pBrandUpper === 'LIANLI' || pNameUpper.includes('LIAN LI') || pNameUpper.includes('LIANLI')))
+        );
+      });
+    });
+  }
+
+  // 4. Cô lập phân khúc / dòng sản phẩm (Tier Isolation):
+  // Ví dụ: Người dùng tìm "i5" thì TUYỆT ĐỐI KHÔNG đề xuất i7, i9, i3 hay Ryzen!
+  // Tìm "4060" thì TUYỆT ĐỐI KHÔNG lẫn 4070 hay 4080!
+  const activeRules = TIER_RULES.filter((rule) => rule.matchQuery(qLower));
+  if (activeRules.length > 0) {
+    candidates = candidates.filter((p) => {
+      for (const rule of activeRules) {
+        if (p.category.category_code === rule.category) {
+          if (!rule.isAllowedProduct(p.name)) return false;
+          if (rule.isForbiddenProduct(p.name)) return false;
+        }
+      }
+      return true;
+    });
+  }
+
+  // 5. Cô lập kiến trúc / dòng GPU (GPU Series Isolation: RTX/GTX vs RX/Radeon):
+  // Ví dụ: Tìm "RTX" thì TUYỆT ĐỐI KHÔNG đề xuất card AMD Radeon RX!
+  const isGpuQuery = explicitCats.includes('GPU') || /\b(vga|gpu|card|rtx|gtx|geforce|rx|radeon)\b/i.test(qLower);
+  if (isGpuQuery) {
+    const isNvidiaSeries = /\b(rtx|gtx|geforce|nvidia)\b/i.test(qLower);
+    const isAmdSeries = /\b(rx|radeon)\b/i.test(qLower);
+    if (isNvidiaSeries && !isAmdSeries) {
+      candidates = candidates.filter((p) => {
+        if (p.category.category_code !== 'GPU') return true;
+        const name = p.name.toUpperCase();
+        return (name.includes('RTX') || name.includes('GTX') || name.includes('GEFORCE')) && !name.includes('RADEON') && !/\bRX\b/i.test(name);
+      });
+    } else if (isAmdSeries && !isNvidiaSeries) {
+      candidates = candidates.filter((p) => {
+        if (p.category.category_code !== 'GPU') return true;
+        const name = p.name.toUpperCase();
+        return (name.includes('RADEON') || /\bRX\b/i.test(name)) && !name.includes('RTX') && !name.includes('GEFORCE');
+      });
+    }
+  }
+
+  // 6. Cô lập chuẩn thế hệ & Dung lượng RAM (RAM Generation & Capacity Isolation):
+  // Ví dụ: Tìm "RAM 16GB DDR5" thì TUYỆT ĐỐI KHÔNG lẫn RAM 32GB hay RAM DDR4!
+  const isRamQuery = explicitCats.includes('RAM') || /\b(ram|ddr4|ddr5)\b/i.test(qLower);
+  if (isRamQuery) {
+    const hasDdr5 = /\bddr\s*5\b/i.test(qLower);
+    const hasDdr4 = /\bddr\s*4\b/i.test(qLower);
+    if (hasDdr5 && !hasDdr4) {
+      candidates = candidates.filter((p) => {
+        if (p.category.category_code !== 'RAM') return true;
+        const type = String(p.specs?.memory_type || '').toUpperCase();
+        return type === 'DDR5' || (p.name.toUpperCase().includes('DDR5') && !p.name.toUpperCase().includes('DDR4'));
+      });
+    } else if (hasDdr4 && !hasDdr5) {
+      candidates = candidates.filter((p) => {
+        if (p.category.category_code !== 'RAM') return true;
+        const type = String(p.specs?.memory_type || '').toUpperCase();
+        return type === 'DDR4' || (p.name.toUpperCase().includes('DDR4') && !p.name.toUpperCase().includes('DDR5'));
+      });
+    }
+
+    const capMatch = qLower.match(/\b(8|16|32|64|128)\s*(gb|g)\b/i);
+    if (capMatch) {
+      const targetGb = parseInt(capMatch[1], 10);
+      candidates = candidates.filter((p) => {
+        if (p.category.category_code !== 'RAM') return true;
+        const specCap = p.specs?.capacity_gb;
+        if (specCap !== undefined && specCap !== null && Number(specCap) > 0) {
+          return Number(specCap) === targetGb;
+        }
+        // Fallback: Check strictly total capacity from product name (avoiding 2x16GB as 16GB total)
+        const nameUpper = p.name.toUpperCase();
+        const isModuleSub = new RegExp(`[24]x\\s*${targetGb}\\s*gb`, 'i').test(nameUpper);
+        const isTotalCap = new RegExp(`\\b${targetGb}\\s*gb\\b`, 'i').test(nameUpper);
+        if (isModuleSub) return false;
+        return isTotalCap;
+      });
+    }
+  }
+
+  // 7. Cô lập thông số Màn hình (Monitor Resolution & Size)
+  const isMonitorQuery = explicitCats.includes('MONITOR') || /\b(màn|màn hình|monitor)\b/i.test(qLower);
+  if (isMonitorQuery) {
+    const is2K = /\b(2k|qhd|1440p|2560x1440)\b/i.test(qLower);
+    const is4K = /\b(4k|uhd|2160p|3840x2160)\b/i.test(qLower);
+    const isFHD = /\b(fhd|1080p|1920x1080)\b/i.test(qLower);
+
+    if (is2K) {
+      candidates = candidates.filter((p) => {
+        if (p.category.category_code !== 'MONITOR') return true;
+        const res = String(p.specs?.resolution || '').toUpperCase();
+        return res.includes('2K') || res.includes('QHD') || res.includes('2560') || p.name.toUpperCase().includes('2K');
+      });
+    } else if (is4K) {
+      candidates = candidates.filter((p) => {
+        if (p.category.category_code !== 'MONITOR') return true;
+        const res = String(p.specs?.resolution || '').toUpperCase();
+        return res.includes('4K') || res.includes('UHD') || res.includes('3840') || p.name.toUpperCase().includes('4K');
+      });
+    } else if (isFHD) {
+      candidates = candidates.filter((p) => {
+        if (p.category.category_code !== 'MONITOR') return true;
+        const res = String(p.specs?.resolution || '').toUpperCase();
+        return res.includes('FHD') || res.includes('1080') || res.includes('1920') || p.name.toUpperCase().includes('FHD');
+      });
+    }
+  }
+
+  // 8. Cô lập dung lượng SSD (SSD Capacity: 500GB / 1TB / 2TB)
+  const isSsdQuery = explicitCats.includes('SSD_M2') || /\b(ssd|ổ cứng|nvme|m2)\b/i.test(qLower);
+  if (isSsdQuery) {
+    const is1TB = /\b(1tb|1000gb)\b/i.test(qLower);
+    const is2TB = /\b(2tb|2000gb)\b/i.test(qLower);
+    const is500GB = /\b(500gb|512gb)\b/i.test(qLower);
+
+    if (is1TB) {
+      candidates = candidates.filter((p) => {
+        if (p.category.category_code !== 'SSD_M2') return true;
+        const cap = p.specs?.capacity_gb;
+        return cap === 1000 || cap === 1024 || p.name.toUpperCase().includes('1TB');
+      });
+    } else if (is2TB) {
+      candidates = candidates.filter((p) => {
+        if (p.category.category_code !== 'SSD_M2') return true;
+        const cap = p.specs?.capacity_gb;
+        return cap === 2000 || cap === 2048 || p.name.toUpperCase().includes('2TB');
+      });
+    } else if (is500GB) {
+      candidates = candidates.filter((p) => {
+        if (p.category.category_code !== 'SSD_M2') return true;
+        const cap = p.specs?.capacity_gb;
+        return cap === 500 || cap === 512 || p.name.toUpperCase().includes('500GB');
+      });
+    }
+  }
+
+  // 9. Cô lập công suất Nguồn (PSU Wattage: 550W, 650W, 750W, 850W, 1000W)
+  const isPsuQuery = explicitCats.includes('PSU') || /\b(nguồn|psu|watt)\b/i.test(qLower);
+  if (isPsuQuery) {
+    const wattMatch = qLower.match(/\b(550|650|750|850|1000)\s*w\b/i);
+    if (wattMatch) {
+      const targetW = parseInt(wattMatch[1], 10);
+      candidates = candidates.filter((p) => {
+        if (p.category.category_code !== 'PSU') return true;
+        const specW = p.specs?.rated_wattage_w;
+        if (specW) return Number(specW) === targetW;
+        return p.name.toUpperCase().includes(`${targetW}W`);
+      });
+    }
+  }
+
   // Model & Brand tokens
-  const tokenRegex = /(12100|12400|13600|7600|7800|6600|3060|4060|4070|h610|b760|b650|nv2|kc3000|990|550bn|cv650|rm750|rm850|nyx|air\s*100|h5|o11|assassin|ak620|aqua|lt720|kraken|asus|msi|intel|amd|corsair|kingston|deepcool|nzxt|thermalright|montech|lian\s*li|xigmatek|samsung)/gi;
+  const tokenRegex = /(12100|12400|13400|13600|14600|14700|7500|7600|7800|6600|3060|4060|4070|4080|4090|ddr4|ddr5|h610|b760|b650|z790|x670|nv2|kc3000|990|550bn|cv650|rm750|rm850|nyx|air\s*100|h5|o11|assassin|ak620|aqua|lt720|kraken|asus|msi|intel|amd|corsair|kingston|adata|deepcool|nzxt|thermalright|montech|lian\s*li|xigmatek|samsung)/gi;
   const queryTokens = (qLower.match(tokenRegex) || []).map((t) => t.toLowerCase());
-  const aiTokens = (aiLower.match(tokenRegex) || []).map((t) => t.toLowerCase());
-  const allTokens = Array.from(new Set([...queryTokens, ...aiTokens]));
 
   // Lọc từ khóa có nghĩa, loại bỏ hư từ tiếng Việt như 'máy', 'tính', 'cho', 'của' để tránh match tràn lan
   const queryWords = qLower
@@ -595,32 +1187,57 @@ function applySemanticIntentFilter(
   const isBudget = /giá rẻ|sinh viên|rẻ|bình dân|tiết kiệm/.test(qLower);
 
   const scored = candidates.map((p) => {
-    let score = 10; // Điểm cơ bản cho sản phẩm thuộc đúng danh mục yêu cầu
+    let score = 0; // Điểm bắt đầu từ 0 để không kéo theo sản phẩm rác/không liên quan
     const pNameLower = p.name.toLowerCase();
     const pBrandLower = p.brand.toLowerCase();
     const pDescLower = (p.description || '').toLowerCase();
 
-    // AI mention boost
-    if (aiLower && (aiLower.includes(pNameLower) || aiLower.includes(p.name.toLowerCase()))) {
+    // Direct match boost
+    if (pNameLower.includes(qLower)) {
       score += 100;
     }
 
-    // Specific tokens match (4060, 12100, asus, intel,...)
-    allTokens.forEach((token) => {
-      if (pNameLower.includes(token)) score += 30;
-      if (pBrandLower.includes(token)) score += 15;
+    // Specific tokens match (4060, 13600, asus, intel,...)
+    queryTokens.forEach((token) => {
+      if (pNameLower.includes(token)) score += 40;
+      if (pBrandLower.includes(token)) score += 20;
     });
 
     // Individual content words match
     queryWords.forEach((w) => {
-      if (pNameLower.includes(w)) score += 15;
+      if (pNameLower.includes(w)) score += 25;
       if (pDescLower.includes(w)) score += 10;
     });
+
+    // Nếu khớp tier rule chuẩn (VD: tìm i5 ra i5) -> cộng điểm mạnh
+    if (activeRules.length > 0) {
+      score += 50;
+    } else if (explicitCats.includes(p.category.category_code)) {
+      score += 20;
+    }
+
+    // AI recommendation boost (chỉ áp dụng cho ứng viên đã qua sàng lọc category & tier)
+    if (aiLower && (aiLower.includes(pNameLower) || aiLower.includes(p.name.toLowerCase()))) {
+      score += 30;
+    }
 
     // Office & Budget boosts: ưu tiên các mẫu chip/linh kiện giá mềm, tối ưu chi phí văn phòng
     if (isOffice || isBudget) {
       if (p.price <= 3500000) score += 40;
       else if (p.price <= 6000000) score += 20;
+    }
+
+    // Price alignment boost
+    if (priceConstraint) {
+      if (priceConstraint.targetPrice) {
+        const diff = Math.abs(p.price - priceConstraint.targetPrice);
+        const ratio = diff / priceConstraint.targetPrice;
+        if (ratio <= 0.1) score += 60;
+        else if (ratio <= 0.25) score += 40;
+        else if (ratio <= 0.45) score += 20;
+      } else {
+        score += 40; // Đạt chuẩn khoảng giá yêu cầu (minPrice / maxPrice)
+      }
     }
 
     return { product: p, score };

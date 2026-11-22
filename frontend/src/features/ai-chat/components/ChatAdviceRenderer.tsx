@@ -1,0 +1,195 @@
+import React from 'react';
+import { AdminProductDTO } from '../../product-catalog/types/product.types';
+import { ChatProductCard } from './ChatProductCard';
+
+interface ChatAdviceRendererProps {
+  reply: string;
+  recommendedProducts: AdminProductDTO[];
+}
+
+interface Segment {
+  text: string;
+  product: AdminProductDTO | null;
+}
+
+export const ChatAdviceRenderer: React.FC<ChatAdviceRendererProps> = ({
+  reply,
+  recommendedProducts,
+}) => {
+  // Bóc tách nội dung tư vấn thành các phân đoạn tương ứng với từng sản phẩm được đề xuất
+  const { segments, unassignedProducts } = React.useMemo(() => {
+    if (!reply) return { segments: [], unassignedProducts: [] };
+
+    const lines = reply.split('\n');
+    const segs: Segment[] = [];
+    let currentTextLines: string[] = [];
+    const assignedIds = new Set<string>();
+
+    const flushText = () => {
+      if (currentTextLines.length > 0) {
+        segs.push({
+          text: currentTextLines.join('\n').trim(),
+          product: null,
+        });
+        currentTextLines = [];
+      }
+    };
+
+    // Tìm kiếm xem dòng text có đề cập tới sản phẩm nào trong danh sách đề xuất
+    const findMatchingProduct = (str: string): AdminProductDTO | null => {
+      const lower = str.toLowerCase();
+      for (const p of recommendedProducts) {
+        if (assignedIds.has(p.product_id)) continue;
+
+        // Khớp theo tên đầy đủ
+        if (lower.includes(p.name.toLowerCase())) return p;
+
+        // Khớp theo tên rút gọn (loại bỏ tiền tố danh mục)
+        const shortName = p.name
+          .toLowerCase()
+          .replace(
+            /^(card màn hình|bộ vi xử lý|bo mạch chủ|bộ nhớ ram|ram|ổ cứng ssd|nguồn máy tính|vỏ máy tính|vỏ case|tản nhiệt cpu|tản nhiệt nước aio|màn hình gaming|màn hình máy tính|bàn phím cơ không dây|bàn phím cơ|chuột gaming không dây|chuột gaming)\s*/i,
+            ''
+          )
+          .trim();
+
+        if (shortName.length >= 8 && lower.includes(shortName)) return p;
+      }
+      return null;
+    };
+
+    let i = 0;
+    while (i < lines.length) {
+      const line = lines[i];
+      const matched = findMatchingProduct(line);
+
+      if (matched) {
+        flushText();
+        assignedIds.add(matched.product_id);
+
+        const prodLines = [line];
+        i++;
+        while (i < lines.length) {
+          const nextLine = lines[i];
+          if (/^###\s+/.test(nextLine)) break;
+          const nextMatch = findMatchingProduct(nextLine);
+          if (nextMatch) break;
+
+          // Nếu là dòng thụt lề, bullet con (* hoặc -) hoặc mô tả chi tiết thì gộp vào
+          if (
+            /^\s*[\*\-]\s+/.test(nextLine) ||
+            /^\s{2,}/.test(nextLine) ||
+            (nextLine.trim() &&
+              !/^\*\s+\*\*/.test(nextLine) &&
+              !/^\d+\.\s+\*\*/.test(nextLine) &&
+              !/^\*\s+[🔹🏆🟢🔸💾⚡📦❄️]/.test(nextLine))
+          ) {
+            prodLines.push(nextLine);
+            i++;
+          } else {
+            break;
+          }
+        }
+
+        segs.push({
+          text: prodLines.join('\n').trim(),
+          product: matched,
+        });
+        continue;
+      }
+
+      currentTextLines.push(line);
+      i++;
+    }
+
+    flushText();
+
+    const unassigned = recommendedProducts.filter((p) => !assignedIds.has(p.product_id));
+    return { segments: segs, unassignedProducts: unassigned };
+  }, [reply, recommendedProducts]);
+
+  // Render đoạn text markdown cơ bản sang các thẻ HTML đẹp mắt
+  const renderFormattedBlock = (textBlock: string, keyPrefix: string) => {
+    if (!textBlock) return null;
+    const lines = textBlock.split('\n');
+
+    return (
+      <div key={keyPrefix} className="space-y-1.5 text-slate-700 leading-relaxed text-xs sm:text-sm">
+        {lines.map((line, idx) => {
+          const trimmed = line.trim();
+          if (!trimmed) return <div key={idx} className="h-1" />;
+
+          // Header ###
+          if (line.startsWith('### ')) {
+            return (
+              <h4 key={idx} className="font-extrabold text-sm sm:text-base text-smart-navy pt-2 pb-1 border-b border-blue-200/50">
+                {parseInlineFormatting(line.replace(/^###\s+/, ''))}
+              </h4>
+            );
+          }
+
+          // Bullet list items
+          const isBullet = /^\s*[\*\-]\s+/.test(line);
+          const cleanLine = isBullet ? line.replace(/^\s*[\*\-]\s+/, '') : line;
+
+          const parsedContent = parseInlineFormatting(cleanLine);
+
+          if (isBullet) {
+            return (
+              <div key={idx} className="flex items-start gap-2 pl-2 my-0.5">
+                <span className="text-smart-blue font-bold text-xs mt-0.5">•</span>
+                <div className="flex-1">{parsedContent}</div>
+              </div>
+            );
+          }
+
+          return (
+            <p key={idx} className="my-1">
+              {parsedContent}
+            </p>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const parseInlineFormatting = (text: string) => {
+    const parts = text.split(/(\*\*[^*]+\*\*)/g);
+    return parts.map((part, pIdx) => {
+      if (part.startsWith('**') && part.endsWith('**')) {
+        return (
+          <strong key={pIdx} className="font-bold text-smart-navy">
+            {part.slice(2, -2)}
+          </strong>
+        );
+      }
+      return part;
+    });
+  };
+
+  return (
+    <div className="space-y-3">
+      {segments.map((seg, idx) => (
+        <React.Fragment key={idx}>
+          {renderFormattedBlock(seg.text, `seg-text-${idx}`)}
+          {seg.product && <ChatProductCard product={seg.product} />}
+        </React.Fragment>
+      ))}
+
+      {/* Hiển thị các sản phẩm đề xuất còn lại chưa gán được inline */}
+      {unassignedProducts.length > 0 && (
+        <div className="pt-4 border-t border-blue-200/60 space-y-3">
+          <h4 className="text-xs font-bold text-smart-navy uppercase tracking-wider flex items-center gap-1.5">
+            <span>Linh kiện đề xuất trong phản hồi ({unassignedProducts.length})</span>
+          </h4>
+          <div className="grid grid-cols-1 gap-2.5">
+            {unassignedProducts.map((p) => (
+              <ChatProductCard key={p.product_id} product={p} />
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+

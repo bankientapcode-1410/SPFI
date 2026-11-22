@@ -9,11 +9,13 @@ import {
   Cpu,
   Loader2,
 } from 'lucide-react';
-import { aiChatService } from '../../../services/aiChatService';
+import { aiChatService, extractProductsFromAiReply } from '../../../services/aiChatService';
 import { productService } from '../../../services/productService';
-import { ProductSummaryDTO } from '../../product-catalog/types/product.types';
+import { ProductSummaryDTO, AdminProductDTO } from '../../product-catalog/types/product.types';
+import { MOCK_PRODUCTS } from '../../../services/mockData';
 import { ChatResponse } from '../types/chat.types';
 import { ProductCard } from '../../product-catalog/components/ProductCard';
+import { ChatAdviceRenderer } from '../components/ChatAdviceRenderer';
 
 const SAMPLE_PROMPTS = [
   'Card màn hình dưới 8 triệu chơi game mượt',
@@ -29,6 +31,7 @@ export function AISearchPage() {
   const [inputQuery, setInputQuery] = useState(initialQuery);
   const [activeQuery, setActiveQuery] = useState(initialQuery);
   const [aiData, setAiData] = useState<ChatResponse | null>(null);
+  const [chatRecommendedProducts, setChatRecommendedProducts] = useState<AdminProductDTO[]>([]);
   const [products, setProducts] = useState<ProductSummaryDTO[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -59,12 +62,21 @@ export function AISearchPage() {
     try {
       // 1. Gọi Chat AI Gemini để phân tích và tư vấn
       const aiRes = await aiChatService.sendMessage({ message: queryText });
-      setAiData(aiRes);
 
-      // 2. Tìm kiếm sản phẩm theo ngữ nghĩa & ý định phần cứng kết hợp đề xuất từ AI
-      const prodRes = await productService.searchSemantic(queryText, aiRes?.reply);
-      if (prodRes && prodRes.data && prodRes.data.content) {
-        setProducts(prodRes.data.content);
+      // 2. Trích xuất sản phẩm trực tiếp từ AI đề xuất ("AI đề xuất gì thì kèm theo sản phẩm đó trên đoạn chat")
+      const { cleanReply, recommendedProducts } = extractProductsFromAiReply(aiRes?.reply, MOCK_PRODUCTS);
+
+      setAiData({
+        ...aiRes,
+        reply: cleanReply || aiRes?.reply || '',
+      });
+      setChatRecommendedProducts(recommendedProducts);
+
+      // 3. Lấy danh sách "Các sản phẩm đề xuất khác" (phù hợp nhu cầu nhưng KHÔNG trùng với sản phẩm trên chat)
+      const chatProductIds = recommendedProducts.map((p) => p.product_id);
+      const otherRes = await productService.getOtherRecommendedProducts(queryText, chatProductIds);
+      if (otherRes && otherRes.data && otherRes.data.content) {
+        setProducts(otherRes.data.content);
       }
     } catch (err) {
       console.error('Lỗi khi gọi tìm kiếm AI:', err);
@@ -231,10 +243,11 @@ export function AISearchPage() {
             </div>
           </div>
 
-          {/* AI Markdown Advice Content */}
-          <div className="prose prose-sm max-w-none text-slate-700 leading-relaxed space-y-2 whitespace-pre-wrap">
-            {aiData.reply}
-          </div>
+          {/* AI Advice with Inline ChatProductCards */}
+          <ChatAdviceRenderer
+            reply={aiData.reply}
+            recommendedProducts={chatRecommendedProducts}
+          />
 
           {/* Suggestions */}
           {aiData.suggestions && aiData.suggestions.length > 0 && (
@@ -260,7 +273,7 @@ export function AISearchPage() {
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-bold text-smart-navy flex items-center gap-2">
               <Cpu className="w-5 h-5 text-smart-blue" />
-              <span>{activeQuery ? `Linh kiện phù hợp với "${activeQuery}"` : 'Linh kiện đề xuất phù hợp'}</span>
+              <span>{activeQuery ? `Các sản phẩm đề xuất khác cho "${activeQuery}"` : 'Các sản phẩm đề xuất khác'}</span>
               {products.length > 0 && (
                 <span className="text-xs font-semibold text-slate-500">
                   ({products.length} sản phẩm)

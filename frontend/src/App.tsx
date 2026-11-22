@@ -16,6 +16,7 @@ import {
   FolderTree,
   ShieldAlert,
   Bot,
+  Sparkles,
   Search,
   Phone,
   User,
@@ -56,7 +57,7 @@ function Header() {
   const [searchParams] = useSearchParams();
   const isAdminRoute = location.pathname.startsWith('/admin');
   const activeCategory = searchParams.get('category') || '';
-  const urlSearch = searchParams.get('search') || '';
+  const urlSearch = searchParams.get('q') || searchParams.get('search') || '';
 
   const [headerSearch, setHeaderSearch] = useState(urlSearch);
 
@@ -66,14 +67,11 @@ function Header() {
 
   const handleHeaderSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    const nextParams = new URLSearchParams(searchParams);
     if (headerSearch.trim()) {
-      nextParams.set('search', headerSearch.trim());
+      navigate(`/ai-search?q=${encodeURIComponent(headerSearch.trim())}`);
     } else {
-      nextParams.delete('search');
+      navigate('/ai-search');
     }
-    nextParams.set('page', '0');
-    navigate(`/products?${nextParams.toString()}`);
   };
 
   return (
@@ -93,7 +91,7 @@ function Header() {
             </Link>
           </div>
 
-          {/* Center Global Search Bar */}
+          {/* Center Global Search Bar — Hỏi Chuyên gia AI */}
           <form
             onSubmit={handleHeaderSearch}
             className="hidden sm:flex flex-1 max-w-xl items-center bg-slate-50 hover:bg-slate-100/70 focus-within:bg-white border border-slate-200 focus-within:border-smart-blue focus-within:ring-2 focus-within:ring-smart-blue/15 rounded-full pl-4 pr-1.5 py-1 transition"
@@ -103,15 +101,16 @@ function Header() {
               type="text"
               value={headerSearch}
               onChange={(e) => setHeaderSearch(e.target.value)}
-              placeholder="Tìm kiếm linh kiện, VGA, CPU, PC Gaming..."
+              placeholder="Tìm kiếm linh kiện, hỏi Chuyên gia AI (VGA, CPU, PC Gaming...)"
               className="w-full bg-transparent text-xs md:text-sm text-slate-800 placeholder-slate-400 focus:outline-none"
             />
             <button
               type="submit"
               className="bg-smart-blue hover:bg-blue-700 text-white text-xs font-bold px-4 py-1.5 rounded-full flex items-center gap-1.5 transition shadow-sm flex-shrink-0"
+              title="Tìm kiếm & hỏi Chuyên gia AI SmartPC"
             >
-              <Search className="w-3.5 h-3.5" />
-              <span>Tìm kiếm</span>
+              <Sparkles className="w-3.5 h-3.5 text-smart-cyan animate-pulse" />
+              <span>Tìm kiếm AI</span>
             </button>
           </form>
 

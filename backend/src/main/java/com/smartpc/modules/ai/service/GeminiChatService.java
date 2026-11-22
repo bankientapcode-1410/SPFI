@@ -28,11 +28,12 @@ public class GeminiChatService {
     private static final String GEMINI_API_URL_TEMPLATE =
             "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s";
 
-    // Chuỗi ưu tiên model từ cao -> thấp: 3.1 pro -> 3.8 flash -> 3.5 flash-lite
+    // Chuỗi ưu tiên model từ cao -> thấp: 3.1 pro -> 3.8 flash -> 3.5 flash-lite (kèm 3.1 flash-lite dự phòng)
     private static final List<String> MODEL_PRIORITY_CHAIN = List.of(
             "gemini-3.1-pro-preview", // 3.1 pro (Model tư duy phân tích cao nhất)
             "gemini-3.8-flash",       // 3.8 flash (Model tốc độ cao)
-            "gemini-3.5-flash-lite"   // 3.5 flash-lite (Model tối ưu ngạch & phản hồi cực nhanh)
+            "gemini-3.5-flash-lite",  // 3.5 flash-lite (Model tối ưu ngạch & phản hồi cực nhanh)
+            "gemini-3.1-flash-lite"   // 3.1 flash-lite (Dự phòng phản hồi nhanh & ổn định)
     );
 
     private static final String SYSTEM_INSTRUCTION_TEMPLATE = """
@@ -50,6 +51,18 @@ public class GeminiChatService {
             5. Luôn lưu ý tính tương thích phần cứng: Socket CPU khớp Mainboard, tổng TDP hệ thống không vượt quá công suất nguồn, chuẩn RAM (DDR4/DDR5) và kích thước VGA vừa vỏ case.
             6. Trả lời nhiệt tình, thân thiện, súc tích, định dạng Markdown rõ ràng (sử dụng bảng hoặc gạch đầu dòng và in đậm tên linh kiện).
             7. Nếu người dùng hỏi các câu hỏi không liên quan đến máy tính hay thiết bị công nghệ, hãy lịch sự từ chối và nhắc nhở bạn chỉ chuyên sâu về phần cứng máy tính.
+            8. QUY TẮC CÔ LẬP THƯƠNG HIỆU & PHÂN KHÚC:
+               - Khi khách hàng hỏi về một thương hiệu cụ thể (VD: "ASUS", "MSI", "Gigabyte", "Corsair", "Kingston", "Logitech",...): BẮT BUỘC CHỈ tư vấn và đề xuất sản phẩm thuộc ĐÚNG thương hiệu đó. TUYỆT ĐỐI KHÔNG đề xuất sản phẩm của hãng khác (Hỏi ASUS thì TUYỆT ĐỐI KHÔNG giới thiệu MSI hay Gigabyte, hỏi MSI thì không giới thiệu ASUS).
+               - Khi khách hàng hỏi về tầm giá cụ thể (VD: "card trên 30 triệu", "card dưới 10 triệu"): BẮT BUỘC CHỈ đề xuất các sản phẩm khớp đúng điều kiện giá đó.
+               - Khi khách hàng hỏi về phân khúc hay dòng cụ thể (VD: "RTX", "RX", "i5", "Ryzen 5", "RAM 16GB DDR5"): Chỉ tư vấn chính xác dòng đó, KHÔNG lẫn lộn (Hỏi RTX không được đề xuất RX, hỏi i5 không được đề xuất i7, hỏi RAM 16GB DDR5 không được đề xuất 32GB hay DDR4).
+            9. QUY TẮC BẮT BUỘC VỀ HIỂN THỊ DANH MỤC SẢN PHẨM (RECOMMENDED PRODUCTS JSON):
+               - Khi bạn đề xuất bất kỳ linh kiện nào cho khách hàng (dù là 1 linh kiện hay dàn PC), ở CUỐI CÙNG CỦA PHẢN HỒI, bạn BẮT BUỘC phải đính kèm một khối JSON chứa danh sách mã ID của các sản phẩm bạn đã chọn để hệ thống hiển thị trực tiếp danh sách thẻ sản phẩm cho khách hàng:
+            ```json
+            {
+              "recommended_product_ids": ["e0000001-0000-0000-0000-000000000016", "e0000001-0000-0000-0000-000000000091"]
+            }
+            ```
+               (Lưu ý: Chỉ đưa đúng các ID sản phẩm thực tế có trong kho hàng mà bạn đã chọn tư vấn. Khối json này luôn đặt ở cuối cùng của phản hồi).
             """;
 
     private static final String DEFAULT_CATALOG_SNAPSHOT = """
@@ -202,7 +215,8 @@ public class GeminiChatService {
                         String categoryName = (p.getCategory() != null && p.getCategory().getCategoryName() != null)
                                 ? p.getCategory().getCategoryName()
                                 : "Linh kiện";
-                        sb.append(String.format("- [%s] %s | Thương hiệu: %s | Giá: %,d đ | Tồn kho: %d | Thông số: %s\n",
+                        sb.append(String.format("- [ID: %s] [%s] %s | Thương hiệu: %s | Giá: %,d đ | Tồn kho: %d | Thông số: %s\n",
+                                p.getProductId() != null ? p.getProductId() : "",
                                 categoryName,
                                 p.getName(),
                                 p.getBrand(),
@@ -306,7 +320,7 @@ public class GeminiChatService {
         genConfig.put("temperature", 0.7);
         genConfig.put("topK", 40);
         genConfig.put("topP", 0.95);
-        genConfig.put("maxOutputTokens", 1500);
+        genConfig.put("maxOutputTokens", 4096);
         payload.put("generationConfig", genConfig);
 
         return payload;
@@ -319,7 +333,14 @@ public class GeminiChatService {
             if (candidates.isArray() && !candidates.isEmpty()) {
                 JsonNode parts = candidates.get(0).path("content").path("parts");
                 if (parts.isArray() && !parts.isEmpty()) {
-                    return parts.get(0).path("text").asText();
+                    StringBuilder sb = new StringBuilder();
+                    for (JsonNode part : parts) {
+                        String text = part.path("text").asText("");
+                        if (!text.isEmpty()) {
+                            sb.append(text);
+                        }
+                    }
+                    return sb.toString();
                 }
             }
         } catch (Exception e) {
