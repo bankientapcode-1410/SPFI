@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ShoppingCart, Wrench, Flame, CheckCircle, AlertTriangle } from 'lucide-react';
+import { ShoppingCart, Wrench, CheckCircle } from 'lucide-react';
 import { ProductSummaryDTO } from '../types/product.types';
 import { getProductImageFallback } from '@/utils/productImageFallback';
 
@@ -32,8 +32,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     if (onAddToCart) {
       onAddToCart(product);
     } else {
-      // Local toast fallback
-      setToastMessage('Đã thêm vào giỏ hàng!');
+      setToastMessage('Đã thêm vào giỏ hàng');
       setTimeout(() => setToastMessage(null), 2000);
     }
   };
@@ -45,8 +44,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     if (onAddToBuilder) {
       onAddToBuilder(product);
     } else {
-      // Local toast fallback
-      setToastMessage(`Đã thêm vào cấu hình PC Builder (${product.category_code})!`);
+      setToastMessage(`Đã thêm vào PC Builder (${product.category_code})`);
       setTimeout(() => setToastMessage(null), 2000);
     }
   };
@@ -168,10 +166,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     return (
       <div className="flex flex-wrap items-center content-start gap-1.5 mt-2">
         {badges.map(({ key, label }) => (
-          <span
-            key={key}
-            className="inline-flex items-center bg-slate-100 text-slate-700 text-[11px] font-medium leading-none px-2 py-1 rounded-md border border-slate-200/80"
-          >
+          <span key={key} className="spec-tag">
             {label}
           </span>
         ))}
@@ -180,22 +175,22 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   };
 
   return (
-    <div className="group bg-white rounded-2xl border border-slate-200 hover:border-smart-blue/50 hover:shadow-lg transition-all duration-300 flex flex-col justify-between overflow-hidden relative">
+    <div className="group bg-white rounded-xl border border-slate-900/[0.08] hover:border-slate-900/[0.18] transition-colors duration-150 ease-smooth flex flex-col justify-between overflow-hidden relative shadow-ink-xs">
       {/* Toast Overlay */}
       {toastMessage && (
-        <div className="absolute top-2 inset-x-2 z-20 bg-smart-navy/95 text-white text-xs font-semibold py-2 px-3 rounded-xl shadow-lg flex items-center justify-center gap-1.5 animate-in fade-in slide-in-from-top-2">
-          <CheckCircle className="w-3.5 h-3.5 text-emerald-400" />
+        <div className="absolute top-2 inset-x-2 z-20 bg-ink-primary text-white text-xs font-medium py-2 px-3 rounded-lg shadow-ink-float flex items-center justify-center gap-1.5">
+          <CheckCircle className="w-3.5 h-3.5 text-[#4CC38A]" strokeWidth={1.75} />
           <span>{toastMessage}</span>
         </div>
       )}
 
-      {/* Product Image & Badges */}
-      <div className="relative aspect-square w-full bg-slate-50 p-4 flex items-center justify-center overflow-hidden border-b border-slate-100">
+      {/* Product Image & Meta */}
+      <div className="relative aspect-square w-full bg-ink-bg p-4 flex items-center justify-center overflow-hidden border-b border-slate-900/[0.06]">
         <Link to={`/products/${product.product_id}`} className="w-full h-full flex items-center justify-center">
           <img
             src={product.image_url || getProductImageFallback(product.category_code)}
             alt={product.name}
-            className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
+            className="w-full h-full object-contain"
             loading="lazy"
             onError={(e) => {
               (e.target as HTMLImageElement).src = getProductImageFallback(product.category_code);
@@ -203,37 +198,33 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           />
         </Link>
 
-        {/* Top Badges */}
-        <div className="absolute top-3 left-3 flex flex-col gap-1.5">
-          <span className="bg-white/90 backdrop-blur-sm text-slate-800 text-[10px] font-bold px-2 py-0.5 rounded-md border border-slate-200 shadow-sm uppercase tracking-wider">
+        {/* Quiet Top Meta */}
+        <div className="absolute top-3 left-3 flex items-center gap-1.5">
+          <span className="bg-white/95 text-ink-secondary font-mono text-[11px] font-medium px-2 py-0.5 rounded-[6px] border border-slate-900/[0.08]">
             {product.brand}
           </span>
           {product.benchmark_score > 0 && (
-            <span className="bg-amber-500/90 backdrop-blur-sm text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md shadow-sm flex items-center gap-0.5">
-              <Flame className="w-3 h-3 fill-white" />
+            <span className="bg-white/95 text-ink-primary font-mono text-[11px] font-medium tabular-nums px-2 py-0.5 rounded-[6px] border border-slate-900/[0.08]">
               {product.benchmark_score} pts
             </span>
           )}
         </div>
 
-        {/* Out of Stock Overlay / Badge */}
+        {/* Out of Stock Label */}
         {!product.in_stock && (
-          <div className="absolute top-3 right-3 bg-smart-red text-white text-[10px] font-black px-2.5 py-1 rounded-md shadow-sm uppercase tracking-wide flex items-center gap-1">
-            <AlertTriangle className="w-3 h-3" />
-            HẾT HÀNG
+          <div className="absolute top-3 right-3 bg-white text-smart-red text-[11px] font-medium px-2 py-0.5 rounded-[6px] border border-red-200">
+            Hết hàng
           </div>
         )}
       </div>
 
       {/* Card Content */}
-      <div className="p-4 flex-1 flex flex-col justify-between space-y-3">
+      <div className="p-4 flex-1 flex flex-col justify-between gap-3">
         <div>
-          <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider truncate">
-            {product.category_name}
-          </div>
+          <div className="text-xs text-ink-muted truncate">{product.category_name}</div>
           <Link
             to={`/products/${product.product_id}`}
-            className="block font-bold text-sm text-slate-800 hover:text-smart-blue transition line-clamp-2 mt-1 leading-snug min-h-[2.5rem]"
+            className="block font-medium text-sm text-ink-primary hover:text-smart-blue transition-colors duration-150 ease-smooth line-clamp-2 mt-1 leading-snug min-h-[2.5rem]"
             title={product.name}
           >
             {product.name}
@@ -242,14 +233,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         </div>
 
         {/* Price & Action Buttons */}
-        <div className="pt-2 border-t border-slate-100 space-y-2.5">
-          <div className="flex items-baseline justify-between">
-            <span className="text-base md:text-lg font-black text-smart-blue">
+        <div className="pt-3 border-t border-slate-900/[0.06] space-y-2.5">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-base font-semibold font-mono tabular-nums text-ink-primary">
               {formatVND(product.price)}
             </span>
             <span
-              className={`text-[11px] font-semibold ${
-                product.in_stock ? 'text-emerald-600' : 'text-slate-400'
+              className={`text-xs ${
+                product.in_stock ? 'text-[#16A34A]' : 'text-ink-muted'
               }`}
             >
               {product.in_stock ? 'Còn hàng' : 'Tạm hết'}
@@ -260,24 +251,24 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             <button
               onClick={handleAddToCart}
               disabled={!product.in_stock}
-              className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-bold transition shadow-sm ${
+              className={`flex items-center justify-center gap-1.5 h-9 px-2.5 rounded-[8px] text-xs font-medium transition-[background-color,transform] duration-150 ease-smooth ${
                 product.in_stock
-                  ? 'bg-smart-blue hover:bg-blue-700 text-white shadow-blue-500/20 active:scale-95'
-                  : 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200'
+                  ? 'bg-smart-blue hover:bg-smart-blue-hover text-white active:scale-[0.98]'
+                  : 'bg-ink-raised text-ink-muted cursor-not-allowed border border-slate-900/[0.06]'
               }`}
-              title={product.in_stock ? 'Thêm vào giỏ hàng' : 'Sản phẩm tạm thời hết hàng'}
+              title={product.in_stock ? 'Thêm vào giỏ hàng' : 'Sản phẩm tạm hết hàng'}
             >
-              <ShoppingCart className="w-3.5 h-3.5" />
+              <ShoppingCart className="w-3.5 h-3.5" strokeWidth={1.5} />
               <span>{product.in_stock ? 'Thêm giỏ' : 'Hết hàng'}</span>
             </button>
 
             <button
               onClick={handleAddToBuilder}
-              className="flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-smart-cyan transition shadow-sm border border-slate-800 active:scale-95"
+              className="flex items-center justify-center gap-1.5 h-9 px-2.5 rounded-[8px] text-xs font-medium bg-ink-raised hover:bg-slate-200/80 text-ink-primary border border-slate-900/[0.08] transition-[background-color,transform] duration-150 ease-smooth active:scale-[0.98]"
               title="Đưa vào PC Builder để kiểm tra tương thích phần cứng"
             >
-              <Wrench className="w-3.5 h-3.5 text-smart-cyan" />
-              <span>+ Builder</span>
+              <Wrench className="w-3.5 h-3.5 text-ink-secondary" strokeWidth={1.5} />
+              <span>Builder</span>
             </button>
           </div>
         </div>

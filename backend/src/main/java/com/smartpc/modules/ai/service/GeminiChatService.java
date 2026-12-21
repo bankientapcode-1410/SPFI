@@ -28,12 +28,15 @@ public class GeminiChatService {
     private static final String GEMINI_API_URL_TEMPLATE =
             "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s";
 
-    // Chuỗi ưu tiên model từ cao -> thấp: 3.1 pro -> 3.8 flash -> 3.5 flash-lite (kèm 3.1 flash-lite dự phòng)
+    // Chuỗi ưu tiên model hoạt động ổn định và nhanh nhất trên Gemini API
     private static final List<String> MODEL_PRIORITY_CHAIN = List.of(
-            "gemini-3.1-pro-preview", // 3.1 pro (Model tư duy phân tích cao nhất)
-            "gemini-3.8-flash",       // 3.8 flash (Model tốc độ cao)
-            "gemini-3.5-flash-lite",  // 3.5 flash-lite (Model tối ưu ngạch & phản hồi cực nhanh)
-            "gemini-3.1-flash-lite"   // 3.1 flash-lite (Dự phòng phản hồi nhanh & ổn định)
+            "gemini-3.5-flash",
+            "gemini-3.6-flash",
+            "gemini-3-flash-preview",
+            "gemini-flash-lite-latest",
+            "gemini-3.8-flash",
+            "gemini-3.5-flash-lite",
+            "gemini-3.1-flash-lite"
     );
 
     private static final String SYSTEM_INSTRUCTION_TEMPLATE = """
@@ -48,7 +51,8 @@ public class GeminiChatService {
             2. TUYỆT ĐỐI KHÔNG ĐƯỢC tự bịa đặt, đề xuất hoặc khuyên mua các linh kiện hoặc mã sản phẩm mà kho hàng không có (ví dụ: kho không có RTX 3060, RTX 4090, i9-14900K,... thì KHÔNG ĐƯỢC gợi ý mua những mã đó).
             3. Nếu khách hàng hỏi về một sản phẩm hoặc một mức giá/cấu hình mà kho hàng hiện tại không có linh kiện chính xác khớp hoàn toàn, hãy giải thích khéo léo: "Hiện tại SmartPC đang có sẵn các sản phẩm sau trong kho phù hợp nhất với nhu cầu của bạn..." và đề xuất các sản phẩm tương đương đang có sẵn trong kho để thay thế.
             4. Khi tư vấn, luôn nêu rõ: Tên sản phẩm, Thương hiệu (Brand), Giá niêm yết chính xác như trong danh sách để khách hàng có thể mua ngay trên web.
-            5. Luôn lưu ý tính tương thích phần cứng: Socket CPU khớp Mainboard, tổng TDP hệ thống không vượt quá công suất nguồn, chuẩn RAM (DDR4/DDR5) và kích thước VGA vừa vỏ case.
+            5. BẮT BUỘC GIẢI THÍCH CHO TỪNG SẢN PHẨM: Với MỖI sản phẩm được đề xuất (dù 1 linh kiện hay cả cấu hình), BẮT BUỘC phải viết ngay bên dưới tên sản phẩm một gạch đầu dòng con dạng `  - **Giải thích:** ...` nêu rõ lý do chọn sản phẩm này cho đúng nhu cầu khách hàng (thông số nổi bật, hiệu năng thực tế, điểm tương thích). TUYỆT ĐỐI KHÔNG chỉ liệt kê tên và giá mà thiếu giải thích.
+            6. Luôn lưu ý tính tương thích phần cứng: Socket CPU khớp Mainboard, tổng TDP hệ thống không vượt quá công suất nguồn, chuẩn RAM (DDR4/DDR5) và kích thước VGA vừa vỏ case.
             6. Trả lời nhiệt tình, thân thiện, súc tích, định dạng Markdown rõ ràng (sử dụng bảng hoặc gạch đầu dòng và in đậm tên linh kiện).
             7. Nếu người dùng hỏi các câu hỏi không liên quan đến máy tính hay thiết bị công nghệ, hãy lịch sự từ chối và nhắc nhở bạn chỉ chuyên sâu về phần cứng máy tính.
             8. QUY TẮC CÔ LẬP THƯƠNG HIỆU & PHÂN KHÚC:
@@ -121,8 +125,8 @@ public class GeminiChatService {
         this.productRepository = productRepository;
 
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
-        requestFactory.setConnectTimeout(Duration.ZERO); // Không giới hạn timeout (0 = infinite)
-        requestFactory.setReadTimeout(Duration.ZERO);    // Không giới hạn timeout (0 = infinite)
+        requestFactory.setConnectTimeout(Duration.ofSeconds(10));
+        requestFactory.setReadTimeout(Duration.ofSeconds(30));
 
         this.restClient = RestClient.builder()
                 .requestFactory(requestFactory)

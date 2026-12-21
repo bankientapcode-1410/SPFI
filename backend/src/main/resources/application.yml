@@ -15,8 +15,15 @@ server:
 smartpc:
   jwt:
     secret: ${JWT_SECRET:9a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b}
+    access-expiration-ms: ${JWT_ACCESS_EXPIRATION_MS:3600000} # 1 hour
     expiration-ms: 86400000 # 1 day
-    refresh-expiration-ms: 604800000 # 7 days
+    refresh-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:86400000} # 1 day
+    remember-me-expiration-ms: ${JWT_REMEMBER_ME_EXPIRATION_MS:2592000000} # 30 days
+  auth:
+    max-failed-attempts: 5
+    lock-duration-minutes: 15
+    otp-expiration-minutes: 15
+    expose-dev-otp: ${EXPOSE_DEV_OTP:false}
   rule-engine:
     caffeine:
       expire-after-write-minutes: 60

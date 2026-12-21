@@ -910,6 +910,7 @@ sequenceDiagram
 5. **Output:** Sau khi tìm được phương án tối ưu (Hiệu năng tốt + Đúng ngân sách + Rule Engine báo tương thích an toàn), AI sẽ sinh văn bản giải thích lý luận của mình và trả về Frontend để người dùng tham khảo và bấm "Thêm vào giỏ".
 
 > **Tài liệu Thiết kế Chi tiết (Detailed Design - DD) theo từng phân hệ:**
+> * **Quản lý Tài khoản, Xác thực & Phân quyền (UC0, UC7 - WBS 7.1):** [docs/detail-design/dd-uc0-auth-security.md](docs/detail-design/dd-uc0-auth-security.md) | [Kế hoạch Triển khai](docs/implementation-plan/plan-uc0-auth-security.md)
 > * **Core Rule Engine - Quản lý Tập luật & Đánh giá Tương thích (UC6 - v1.2 Hardening):** [docs/detail-design/dd-uc6-core-rule-engine.md](docs/detail-design/dd-uc6-core-rule-engine.md) | [Kế hoạch Triển khai](docs/implementation-plan/plan-uc6-core-rule-engine.md)
 > * **Quản lý Sản phẩm & Danh mục (UC1a, UC5 - v1.6 Đa dạng hóa Đèn LED Bàn phím cơ & Mở rộng Bộ lọc led_type):** [docs/detail-design/dd-uc5-product-catalog.md](docs/detail-design/dd-uc5-product-catalog.md) | [Kế hoạch Triển khai](docs/implementation-plan/plan-uc5-product-catalog.md)
 > * **Chat Tư vấn Phần cứng với AI (UC1):** [docs/detail-design/dd-uc1-ai-chat.md](docs/detail-design/dd-uc1-ai-chat.md) | [Kế hoạch Triển khai](docs/implementation-plan/plan-uc1-ai-chat.md)
@@ -1061,11 +1062,13 @@ project1/
 ├── dev.cmd           # Wrapper khởi chạy nhanh môi trường Local Dev / Demo 1-click trên Windows
 └── docs/             # Tài liệu kỹ thuật dự án: Thư mục thiết kế chi tiết (docs/detail-design/), kế hoạch triển khai (docs/implementation-plan/), hình ảnh mockup giao diện (docs/screens/) và đặc tả kiến trúc
     ├── detail-design/
+    │   ├── dd-uc0-auth-security.md          # Thiết kế chi tiết Quản lý Tài khoản, Xác thực & Phân quyền (UC0, UC7)
     │   ├── dd-uc5-product-catalog.md      # Thiết kế chi tiết Quản lý Sản phẩm & Danh mục (UC1a, UC5 - v1.6 Đa dạng hóa Đèn LED Phím cơ & Mở rộng Bộ lọc)
     │   ├── dd-uc6-core-rule-engine.md     # Thiết kế chi tiết Core Rule Engine & Quản lý Tập luật (UC6 - v1.2)
     │   ├── dd-java-runtime-upgrade.md     # Thiết kế nâng cấp Java 25 LTS
     │   └── dd-local-dev-automation.md     # Thiết kế kịch bản tự động hóa Local Dev / Demo & Sinh kho hàng tự động (v1.2)
     └── implementation-plan/
+        ├── plan-uc0-auth-security.md      # Kế hoạch triển khai Quản lý Tài khoản & Xác thực (UC0, UC7 & WBS 7.1)
         └── plan-uc6-core-rule-engine.md   # Kế hoạch triển khai Core Rule Engine (UC6 & WBS 7.4)
 ```
 

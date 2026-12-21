@@ -38,3 +38,7 @@ logging:
   level:
     com.smartpc: DEBUG
     org.springframework.security: INFO
+
+smartpc:
+  auth:
+    expose-dev-otp: true

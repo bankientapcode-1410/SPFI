@@ -38,6 +38,9 @@ export const ChatAdviceRenderer: React.FC<ChatAdviceRendererProps> = ({
     // Tìm kiếm xem dòng text có đề cập tới sản phẩm nào trong danh sách đề xuất
     const findMatchingProduct = (str: string): AdminProductDTO | null => {
       const lower = str.toLowerCase();
+      const normalizedLine = lower.replace(/[\[\]()*`]/g, ' ').replace(/\s+/g, ' ').trim();
+      const isProductHeadingOrBullet = /^\s*(?:[\*\-•]|\d+\.|#{1,4})\s+/.test(str);
+
       for (const p of recommendedProducts) {
         if (assignedIds.has(p.product_id)) continue;
 
@@ -53,7 +56,18 @@ export const ChatAdviceRenderer: React.FC<ChatAdviceRendererProps> = ({
           )
           .trim();
 
-        if (shortName.length >= 8 && lower.includes(shortName)) return p;
+        if (shortName.length >= 8 && normalizedLine.includes(shortName)) return p;
+
+        // Khớp theo mã model đặc trưng (VD: 24G2SE, VG249Q3A, 24GN65R-B, i5-13600K) trên dòng tiêu đề/bullet
+        if (isProductHeadingOrBullet) {
+          const modelTokens = shortName.match(/\b[a-z0-9]+(?:-[a-z0-9]+)+\b|\b(?=.*\d)(?=.*[a-z])[a-z0-9]{5,}\b/gi) || [];
+          const strongTokens = modelTokens.filter(
+            (t) => !/^(144hz|165hz|180hz|240hz|1080p|1440p|2160p|ddr4|ddr5|5600mhz|6000mhz|3200mhz|500gb|1000gb|2000gb|16gb|32gb|24gb|12gb|8gb|1tb|2tb|360mm|240mm|550w|650w|750w|850w|1000w|pcie|nvme|gddr6x?|1000r)$/i.test(t)
+          );
+          if (strongTokens.some((token) => normalizedLine.includes(token.toLowerCase()))) {
+            return p;
+          }
+        }
       }
       return null;
     };
@@ -128,11 +142,21 @@ export const ChatAdviceRenderer: React.FC<ChatAdviceRendererProps> = ({
             );
           }
 
-          // Bullet list items
+          // Bullet list items (phân biệt bullet chính và sub-bullet giải thích)
+          const isSubBullet = /^\s{2,}[\*\-]\s+/.test(line);
           const isBullet = /^\s*[\*\-]\s+/.test(line);
           const cleanLine = isBullet ? line.replace(/^\s*[\*\-]\s+/, '') : line;
 
           const parsedContent = parseInlineFormatting(cleanLine);
+
+          if (isSubBullet) {
+            return (
+              <div key={idx} className="flex items-start gap-2 pl-6 my-0.5 text-slate-600">
+                <span className="text-smart-blue/80 font-bold text-xs mt-0.5">↳</span>
+                <div className="flex-1">{parsedContent}</div>
+              </div>
+            );
+          }
 
           if (isBullet) {
             return (

@@ -4,7 +4,6 @@ import {
   ChevronRight,
   ShoppingCart,
   Wrench,
-  Flame,
   CheckCircle2,
   AlertTriangle,
   ShieldCheck,
@@ -38,12 +37,12 @@ export const ProductDetailPage: React.FC = () => {
 
   const handleAddToCart = () => {
     if (!product || !product.in_stock) return;
-    showToast(`Đã thêm "${product.name}" vào giỏ hàng!`);
+    showToast(`Đã thêm "${product.name}" vào giỏ hàng`);
   };
 
   const handleAddToBuilder = () => {
     if (!product) return;
-    showToast(`Đã đưa linh kiện vào khe cắm ${product.category.category_code} trong PC Builder!`);
+    showToast(`Đã đưa linh kiện vào khe cắm ${product.category.category_code} trong PC Builder`);
   };
 
   if (isLoading) {
@@ -119,10 +118,10 @@ export const ProductDetailPage: React.FC = () => {
       </nav>
 
       {/* Product Main Section */}
-      <div className="bg-white rounded-3xl border border-slate-200 p-6 md:p-8 shadow-sm grid grid-cols-1 lg:grid-cols-12 gap-8">
+      <div className="bg-white rounded-2xl border border-slate-900/[0.08] p-6 md:p-8 shadow-ink-xs grid grid-cols-1 lg:grid-cols-12 gap-8">
         {/* Gallery (Left: 5 cols) */}
         <div className="lg:col-span-5 space-y-4">
-          <div className="relative aspect-square bg-slate-50 rounded-2xl border border-slate-200 p-6 flex items-center justify-center overflow-hidden">
+          <div className="relative aspect-square bg-ink-bg rounded-xl border border-slate-900/[0.06] p-6 flex items-center justify-center overflow-hidden">
             <img
               src={activeImage || getProductImageFallback(product.category?.category_code)}
               alt={product.name}
@@ -132,30 +131,29 @@ export const ProductDetailPage: React.FC = () => {
               }}
             />
             {product.benchmark_score > 0 && (
-              <div className="absolute top-4 left-4 bg-amber-500 text-white text-xs font-black px-3 py-1 rounded-xl shadow flex items-center gap-1">
-                <Flame className="w-4 h-4 fill-white" />
-                Benchmark: {product.benchmark_score} pts
+              <div className="absolute top-3 left-3 bg-white text-ink-primary font-mono text-xs font-medium tabular-nums px-2.5 py-1 rounded-[6px] border border-slate-900/[0.08]">
+                Benchmark {product.benchmark_score} pts
               </div>
             )}
             {!product.in_stock && (
-              <div className="absolute top-4 right-4 bg-smart-red text-white text-xs font-black px-3 py-1 rounded-xl shadow uppercase">
-                HẾT HÀNG
+              <div className="absolute top-3 right-3 bg-white text-smart-red text-xs font-medium px-2.5 py-1 rounded-[6px] border border-red-200">
+                Hết hàng
               </div>
             )}
           </div>
 
           {/* Thumbnails */}
           {allImages.length > 1 && (
-            <div className="flex gap-2.5 overflow-x-auto pb-1">
+            <div className="flex gap-2 overflow-x-auto pb-1">
               {allImages.map((img, idx) => (
                 <button
                   key={idx}
                   onClick={() => setSelectedImage(img)}
-                  className={`w-16 h-16 rounded-xl border-2 p-1 bg-white flex-shrink-0 transition overflow-hidden ${
-                    activeImage === img ? 'border-smart-blue shadow-sm' : 'border-slate-200 hover:border-slate-300'
+                  className={`w-16 h-16 rounded-lg border p-1 bg-white flex-shrink-0 transition-colors duration-150 ease-smooth overflow-hidden ${
+                    activeImage === img ? 'border-smart-blue' : 'border-slate-900/[0.08] hover:border-slate-900/[0.2]'
                   }`}
                 >
-                  <img src={img} alt={`Thumb ${idx}`} className="w-full h-full object-contain" />
+                  <img src={img} alt={`Ảnh ${idx + 1}`} className="w-full h-full object-contain" />
                 </button>
               ))}
             </div>
@@ -163,92 +161,90 @@ export const ProductDetailPage: React.FC = () => {
         </div>
 
         {/* Product Info & Actions (Right: 7 cols) */}
-        <div className="lg:col-span-7 flex flex-col justify-between space-y-6">
-          <div className="space-y-3">
-            <div className="flex items-center gap-2">
-              <span className="bg-blue-50 text-smart-blue border border-blue-200 text-xs font-black px-2.5 py-1 rounded-lg uppercase tracking-wider">
+        <div className="lg:col-span-7 flex flex-col justify-between gap-6">
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="spec-tag text-smart-blue bg-smart-blue/[0.06] border-smart-blue/20">
                 {product.brand}
               </span>
-              <span className="bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold px-2.5 py-1 rounded-lg">
-                {product.category.category_name}
-              </span>
+              <span className="spec-tag">{product.category.category_name}</span>
             </div>
 
-            <h1 className="text-xl md:text-2xl font-black text-slate-900 leading-snug">
+            <h1 className="text-xl md:text-2xl font-medium text-ink-primary leading-snug">
               {product.name}
             </h1>
 
             {/* Price Box */}
-            <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200/80 flex items-baseline justify-between">
+            <div className="bg-ink-bg p-4 rounded-xl border border-slate-900/[0.06] flex items-baseline justify-between gap-4">
               <div>
-                <span className="text-xs text-slate-400 font-semibold block">Giá bán chính hãng:</span>
-                <span className="text-2xl md:text-3xl font-black text-smart-blue">
+                <span className="text-xs text-ink-muted block">Giá bán chính hãng</span>
+                <span className="text-2xl md:text-[28px] font-semibold font-mono tabular-nums text-ink-primary">
                   {formatVND(product.price)}
                 </span>
               </div>
               <div className="text-right">
                 <span
-                  className={`text-xs font-bold px-2.5 py-1 rounded-full ${
+                  className={`text-xs font-medium px-2.5 py-1 rounded-[6px] border ${
                     product.in_stock
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : 'bg-red-100 text-smart-red'
+                      ? 'bg-emerald-50 text-[#16A34A] border-emerald-200'
+                      : 'bg-red-50 text-smart-red border-red-200'
                   }`}
                 >
-                  {product.in_stock ? 'Còn hàng' : 'Tạm thời hết hàng'}
+                  {product.in_stock ? 'Còn hàng' : 'Tạm hết hàng'}
                 </span>
               </div>
             </div>
 
             {/* Description */}
             {product.description && (
-              <div className="text-xs md:text-sm text-slate-600 leading-relaxed bg-white p-3 rounded-xl border border-slate-100">
+              <div className="text-sm text-ink-secondary leading-relaxed">
                 <p>{product.description}</p>
               </div>
             )}
           </div>
 
           {/* Action Buttons */}
-          <div className="space-y-4 pt-4 border-t border-slate-100">
+          <div className="space-y-4 pt-4 border-t border-slate-900/[0.06]">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button
                 onClick={handleAddToCart}
                 disabled={!product.in_stock}
-                className={`py-3.5 px-6 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 shadow-lg transition ${
+                className={`h-11 px-5 rounded-[10px] font-medium text-sm flex items-center justify-center gap-2 transition-[background-color,transform] duration-150 ease-smooth ${
                   product.in_stock
-                    ? 'bg-smart-blue hover:bg-blue-700 text-white shadow-blue-500/25 active:scale-95'
-                    : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
+                    ? 'bg-smart-blue hover:bg-smart-blue-hover text-white active:scale-[0.98]'
+                    : 'bg-ink-raised text-ink-muted border border-slate-900/[0.06] cursor-not-allowed'
                 }`}
               >
-                <ShoppingCart className="w-5 h-5" />
+                <ShoppingCart className="w-4 h-4" strokeWidth={1.5} />
                 <span>{product.in_stock ? 'Thêm vào giỏ hàng' : 'Hết hàng'}</span>
               </button>
 
               <button
                 onClick={handleAddToBuilder}
-                className="py-3.5 px-6 rounded-2xl font-bold text-sm bg-white hover:bg-blue-50 text-smart-blue flex items-center justify-center gap-2 shadow-sm border-2 border-smart-blue/80 transition active:scale-95"
+                className="h-11 px-5 rounded-[10px] font-medium text-sm bg-ink-raised hover:bg-slate-200/80 text-ink-primary flex items-center justify-center gap-2 border border-slate-900/[0.08] transition-[background-color,transform] duration-150 ease-smooth active:scale-[0.98]"
               >
-                <Wrench className="w-5 h-5 text-smart-blue" />
-                <span>+ Đưa vào PC Builder</span>
+                <Wrench className="w-4 h-4 text-ink-secondary" strokeWidth={1.5} />
+                <span>Đưa vào PC Builder</span>
               </button>
             </div>
 
-            {/* Trust Badges */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 text-slate-600 text-[11px] font-medium">
-              <div className="flex items-center gap-1.5 p-2 bg-slate-50 rounded-xl border border-slate-100">
-                <ShieldCheck className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-                <span>100% Chính hãng</span>
+            {/* Trust Meta */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-ink-secondary text-xs">
+              <div className="flex items-center gap-2 p-2.5 bg-ink-bg rounded-lg border border-slate-900/[0.06]">
+                <ShieldCheck className="w-4 h-4 text-ink-muted flex-shrink-0" strokeWidth={1.5} />
+                <span>Chính hãng 100%</span>
               </div>
-              <div className="flex items-center gap-1.5 p-2 bg-slate-50 rounded-xl border border-slate-100">
-                <Truck className="w-4 h-4 text-blue-600 flex-shrink-0" />
+              <div className="flex items-center gap-2 p-2.5 bg-ink-bg rounded-lg border border-slate-900/[0.06]">
+                <Truck className="w-4 h-4 text-ink-muted flex-shrink-0" strokeWidth={1.5} />
                 <span>Giao hàng 2H</span>
               </div>
-              <div className="flex items-center gap-1.5 p-2 bg-slate-50 rounded-xl border border-slate-100">
-                <RotateCcw className="w-4 h-4 text-amber-600 flex-shrink-0" />
+              <div className="flex items-center gap-2 p-2.5 bg-ink-bg rounded-lg border border-slate-900/[0.06]">
+                <RotateCcw className="w-4 h-4 text-ink-muted flex-shrink-0" strokeWidth={1.5} />
                 <span>Đổi mới 7 ngày</span>
               </div>
-              <div className="flex items-center gap-1.5 p-2 bg-slate-50 rounded-xl border border-slate-100">
-                <Cpu className="w-4 h-4 text-smart-blue flex-shrink-0" />
-                <span>Rule Check 2ms</span>
+              <div className="flex items-center gap-2 p-2.5 bg-ink-bg rounded-lg border border-slate-900/[0.06]">
+                <Cpu className="w-4 h-4 text-ink-muted flex-shrink-0" strokeWidth={1.5} />
+                <span className="font-mono">Rule &lt; 2ms</span>
               </div>
             </div>
           </div>
