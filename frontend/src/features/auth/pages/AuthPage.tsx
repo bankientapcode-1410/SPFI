@@ -472,7 +472,7 @@ export function AuthPage() {
               <div>
                 <h2 className="text-xl font-medium text-ink-primary">Tạo tài khoản SmartPC</h2>
                 <p className="text-xs text-ink-muted mt-1">
-                  Lưu cấu hình PC Profile, kiểm tra tương thích phần cứng và đặt hàng.
+                  Lưu cấu hình PC theo tài khoản, kiểm tra tương thích phần cứng và đặt hàng.
                 </p>
               </div>
 

@@ -40,6 +40,10 @@ public interface ProductRepository extends JpaRepository<Product, String>, JpaSp
     @Query("SELECT p FROM Product p JOIN FETCH p.category WHERE p.productId IN :ids AND p.isActive = true AND p.deletedAt IS NULL")
     List<Product> findAllActiveWithCategoryByIds(@Param("ids") java.util.Collection<String> ids);
 
+    /** Includes discontinued products, so a PC Builder configuration keeps the parts it already has. */
+    @Query("SELECT p FROM Product p JOIN FETCH p.category WHERE p.productId IN :ids")
+    List<Product> findAllWithCategoryByIds(@Param("ids") Collection<String> ids);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM Product p JOIN FETCH p.category WHERE p.productId IN :ids AND p.isActive = true AND p.deletedAt IS NULL ORDER BY p.productId ASC")
     List<Product> findAllActiveForUpdateOrderByIdAsc(@Param("ids") Collection<String> ids);

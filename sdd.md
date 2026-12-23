@@ -14,7 +14,7 @@ flowchart LR
         UC1(Tìm kiếm ngữ nghĩa & Chat với AI)
         UC1a(Duyệt sản phẩm theo danh mục)
         UC2(Xây dựng PC & Kiểm tra tương thích)
-        UC3(Quản lý PC Profile & Nhận đề xuất nâng cấp)
+        UC3(Nhận đề xuất nâng cấp trong PC Builder - làm sau)
         UC4(Quản lý Giỏ hàng & Đặt hàng)
         UC5(Quản lý Thông tin Sản phẩm)
         UC6(Quản lý Tập Luật Tương thích)
@@ -46,7 +46,7 @@ flowchart LR
 *   **Phạm vi:** 
     *   Hệ thống quản lý bán hàng cơ bản (Quản lý người dùng, Sản phẩm, Giỏ hàng, Thanh toán, Đơn hàng).
     *   **Công cụ kiểm tra tính tương thích (Compatibility Checker):** Tự động phát hiện xung đột phần cứng.
-    *   **Hồ sơ cấu hình (PC Profile) & Đề xuất nâng cấp:** Lưu trữ cấu hình hiện tại của người dùng, phân tích điểm nghẽn (bottleneck) và gợi ý lộ trình nâng cấp.
+    *   **Bản lưu cấu hình trong PC Builder & Đề xuất nâng cấp:** Khách và thành viên lưu tối đa 5 cấu hình, chia sẻ bằng mã cấu hình. Giai đoạn sau: phân tích điểm nghẽn (bottleneck) và gợi ý lộ trình nâng cấp.
     *   **Tích hợp AI suy luận (LLM - ví dụ: Gemini) vào Tìm kiếm:** Vượt ra ngoài việc tìm kiếm từ khóa hay chatbot thông thường, AI được sử dụng như một "chuyên gia phần cứng" có khả năng suy luận. AI giúp phân tích ngữ nghĩa truy vấn phức tạp của người dùng để tìm kiếm, tự động trích xuất thông số và đánh giá mức độ phù hợp của các linh kiện dựa trên nhu cầu cụ thể (ví dụ: render 3D vs. chơi game).
 *   **Bối cảnh:** Nhu cầu tự tùy biến và nâng cấp thiết bị công nghệ ngày càng cao. Người dùng cần một hệ thống không chỉ để "mua" mà còn để "được tư vấn" như một chuyên gia phần cứng thực thụ.
 *   **Tài liệu tham khảo:** Chuẩn tài liệu đặc tả yêu cầu phần mềm IEEE 830, tài liệu API tích hợp LLM (Gemini API / OpenAI API), tài liệu Elasticsearch.
@@ -223,7 +223,9 @@ flowchart TD
 *   *2a. Xung đột nghiêm trọng (ERROR):* Ở bước 4, nếu User chọn Mainboard socket AM5. Rule Engine trả về vi phạm mức ERROR. Hệ thống hiển thị cảnh báo đỏ ngay lập tức: "Mainboard không hỗ trợ CPU này (LGA1700 vs AM5)". Giao diện KHÔNG cho phép "Thêm toàn bộ vào giỏ hàng" cho đến khi lỗi được khắc phục. Hệ thống gợi ý danh sách Mainboard tương thích.
 *   *2b. Cảnh báo không tối ưu (WARNING/INFO):* User chọn Nguồn (PSU) 450W cho cấu hình có RTX 4070. Rule Engine trả về WARNING. Hệ thống hiển thị cảnh báo vàng: "Công suất nguồn có thể không đủ tải (Khuyến nghị >= 650W)". User VẪN CÓ THỂ tiếp tục mua hàng nếu phớt lờ cảnh báo, hệ thống yêu cầu xác nhận rủi ro.
 
-#### UC3: Quản lý PC Profile & Nhận đề xuất nâng cấp
+#### UC3: Nhận đề xuất nâng cấp (đã gộp PC Profile vào PC Builder)
+
+> **Thay đổi 2026-12-24:** Không còn trang PC Profile riêng. Phần lưu cấu hình chuyển thành **5 bản lưu trong PC Builder** cho cả khách và thành viên, xem [dd-uc2-saved-builds.md](docs/detail-design/uc2-pc-builder/dd-uc2-saved-builds.md). Phần phân tích điểm nghẽn và gợi ý nâng cấp bằng AI mô tả dưới đây **để lại làm sau**, là chức năng tương lai của PC Builder; "PC Profile" trong đặc tả này được hiểu là một bản lưu cấu hình.
 
 **Mô tả:** Người dùng lưu lại cấu hình PC hiện tại của mình. Hệ thống sử dụng AI và Rule Engine để phân tích điểm nghẽn (bottleneck) của cấu hình và đưa ra lộ trình nâng cấp phù hợp với ngân sách.
 **Actor chính:** Người dùng (User).
@@ -473,11 +475,11 @@ flowchart TD
         API_Routing["API Routing & Security"]
         User_Service["User & Auth"]
         Order_Cart["Order & Cart"]
-        PC_Profile_Manager["PC Profile Manager"]
+        PC_Builder_Manager["PC Builder & Saved Builds"]
         
         API_Routing --> User_Service
         API_Routing --> Order_Cart
-        API_Routing --> PC_Profile_Manager
+        API_Routing --> PC_Builder_Manager
         
         subgraph Rule_Engine_Module ["Hardware Rule Engine Module"]
             direction TB
@@ -485,7 +487,7 @@ flowchart TD
             Aggregate_Calculator["Aggregate Calculator"]
             Rule_Cache_Local["Rule Cache (In-Memory / Caffeine)"]
         end
-        PC_Profile_Manager --> Rule_Engine_Module
+        PC_Builder_Manager --> Rule_Engine_Module
         Order_Cart --> Rule_Engine_Module
     end
     
@@ -509,11 +511,11 @@ flowchart TD
 **Mô hình kiến trúc:**
 Dự án sử dụng mô hình **Client-Server** kết hợp với kiến trúc **Java Monolith** cho Core Backend. Lựa chọn này gộp tất cả các tính năng nghiệp vụ E-commerce, Rule Engine và AI Module thành một khối duy nhất, rất phù hợp với quy mô team nhỏ (2 người), loại bỏ độ trễ mạng gọi chéo, giảm thiểu các thành phần hạ tầng (không cần Message Queue và AI Server riêng), dễ bảo trì mà vẫn đảm bảo hiệu suất tốt.
 *   **Client (Frontend):** Ứng dụng Web (ReactJS).
-*   **Core Backend (Java Monolith):** Hệ thống nghiệp vụ cốt lõi (Java - Spring Boot). Đóng vai trò là khối trung tâm xử lý toàn bộ nghiệp vụ. Tự xử lý API Routing, CORS và Security (Spring Security). Phía sau nó xử lý quản lý người dùng, đơn hàng, giỏ hàng, hồ sơ PC Profile. **Hardware Rule Engine** được tích hợp như một module nội bộ, sử dụng `CompletableFuture` và `@Async` để đánh giá nhiều rule song song. Các request liên quan đến AI sẽ được xử lý trực tiếp thông qua **AI Module** nằm cùng trên Spring Boot.
+*   **Core Backend (Java Monolith):** Hệ thống nghiệp vụ cốt lõi (Java - Spring Boot). Đóng vai trò là khối trung tâm xử lý toàn bộ nghiệp vụ. Tự xử lý API Routing, CORS và Security (Spring Security). Phía sau nó xử lý quản lý người dùng, đơn hàng, giỏ hàng, bản lưu cấu hình PC. **Hardware Rule Engine** được tích hợp như một module nội bộ, sử dụng `CompletableFuture` và `@Async` để đánh giá nhiều rule song song. Các request liên quan đến AI sẽ được xử lý trực tiếp thông qua **AI Module** nằm cùng trên Spring Boot.
 *   **AI Module (Spring AI / LangChain4j):** Trái tim thông minh của hệ thống, được nhúng trực tiếp vào Core Backend. Giao tiếp trực tiếp với Vector Database (truy vấn nhanh qua mạng cục bộ) và các API Mô hình ngôn ngữ lớn (LLM như Gemini) để thực hiện tác vụ suy luận.
 
 **Phân rã hệ thống (Modules):**
-1.  **User & E-commerce Core Module (Java Spring Boot):** Quản lý tài khoản, danh mục, giỏ hàng, đơn hàng, hồ sơ PC Profile.
+1.  **User & E-commerce Core Module (Java Spring Boot):** Quản lý tài khoản, danh mục, giỏ hàng, đơn hàng, bản lưu cấu hình PC Builder.
 2.  **Hardware Rule Engine Module (Java Spring Boot — cùng ứng dụng):** Module nội bộ chuyên đánh giá tính tương thích phần cứng. Nhận danh sách linh kiện, tải luật từ DB (có cache in-memory bằng Caffeine), tính toán aggregate values, đánh giá song song các rule bằng `CompletableFuture` và trả về kết quả vi phạm. Giao tiếp với các module khác qua method call nội bộ (không cần gRPC hay REST).
 3.  **Semantic Search Subsystem (Java Spring AI):** Khác với tìm kiếm truyền thống, module này kết hợp Elasticsearch (Fuzzy Search) và vector hóa dữ liệu (Vector Database) để tìm kiếm dựa trên "ý nghĩa" câu chữ.
 4.  **AI Reasoning Subsystem (Java Spring AI):** Nhận đầu vào là các yêu cầu mơ hồ, sử dụng LLM để:
@@ -645,7 +647,9 @@ erDiagram
     PC_PROFILE {
         uuid profile_id PK
         uuid user_id FK
+        int slot_no "1..5, UNIQUE theo user_id"
         string profile_name "VD: PC Gaming cua toi"
+        bigint saved_total_price "Gia tai thoi diem luu"
         text description
         timestamp created_at
         timestamp updated_at
@@ -977,7 +981,7 @@ sequenceDiagram
 > * **Quản lý Tài khoản, Xác thực & Phân quyền (UC0, UC7 - WBS 7.1):** [docs/detail-design/dd-uc0-auth-security.md](docs/detail-design/dd-uc0-auth-security.md) | [Kế hoạch Triển khai](docs/implementation-plan/plan-uc0-auth-security.md)
 > * **Quản lý Giỏ hàng & Thanh toán ACID (UC4 - WBS 7.7, v1.1 tích hợp VNPAY Sandbox QR & Thẻ):** [docs/detail-design/dd-uc4-cart-checkout.md](docs/detail-design/dd-uc4-cart-checkout.md) | [Wave Plan](docs/implementation-plan/plan-uc4-cart-checkout.md)
 > * **Quyền lợi Thành viên, Ranh giới Auth Khách & Cá nhân hóa (UC9 - WBS 7.9):** [docs/detail-design/dd-uc9-member-benefits-personalization.md](docs/detail-design/dd-uc9-member-benefits-personalization.md) | [Wave Plan](docs/implementation-plan/plan-uc9-member-benefits-personalization.md)
-> * **Công cụ Xây dựng PC - PC Builder & Kiểm tra tương thích real-time (UC2 - WBS 7.5, v1.2 `SSD_SATA` 2.5" là khe nội bộ tùy chọn ngay dưới `SSD_M2`):** [docs/detail-design/dd-uc2-pc-builder.md](docs/detail-design/dd-uc2-pc-builder.md) | [Wave Plan](docs/implementation-plan/plan-uc2-pc-builder.md)
+> * **Công cụ Xây dựng PC - PC Builder & Kiểm tra tương thích real-time (UC2 - WBS 7.5, v1.3 gộp PC Profile thành 5 bản lưu cấu hình & mã cấu hình):** [docs/detail-design/dd-uc2-pc-builder.md](docs/detail-design/dd-uc2-pc-builder.md) | [Sub-DD Bản lưu cấu hình](docs/detail-design/uc2-pc-builder/dd-uc2-saved-builds.md) | [Wave Plan](docs/implementation-plan/plan-uc2-pc-builder.md)
 > * **Core Rule Engine - Quản lý Tập luật & Đánh giá Tương thích (UC6 - v1.2 Hardening):** [docs/detail-design/dd-uc6-core-rule-engine.md](docs/detail-design/dd-uc6-core-rule-engine.md) | [Kế hoạch Triển khai](docs/implementation-plan/plan-uc6-core-rule-engine.md)
 > * **Quản lý Sản phẩm & Danh mục (UC1a, UC5 - v1.7 Bổ sung Ổ cứng `SSD_SATA` 2.5" theo PA1):** [docs/detail-design/dd-uc5-product-catalog.md](docs/detail-design/dd-uc5-product-catalog.md) | [Sub-DD SSD_SATA](docs/detail-design/uc5-product-catalog/dd-uc5-ssd-sata.md) | [Kế hoạch Triển khai](docs/implementation-plan/plan-uc5-product-catalog.md)
 > * **Chat Tư vấn Phần cứng với AI (UC1):** [docs/detail-design/dd-uc1-ai-chat.md](docs/detail-design/dd-uc1-ai-chat.md) | [Kế hoạch Triển khai](docs/implementation-plan/plan-uc1-ai-chat.md)
@@ -996,7 +1000,6 @@ flowchart TD
     Search["Tìm kiếm<br>(Search)"]
     Category["Danh mục<br>(Category)"]
     Builder["PC Builder<br>(Compat Checker)"]
-    Profile["PC Profile<br>(Cấu hình của tôi)"]
     Account["Tài khoản<br>(Account / Order History)"]
     Detail["Chi tiết SP<br>(Product Detail)"]
     Cart["Giỏ hàng<br>(Cart)"]
@@ -1009,7 +1012,6 @@ flowchart TD
     Home --> Search
     Home --> Category
     Home --> Builder
-    Home --> Profile
     Home --> Account
 
     Search --> Detail
@@ -1018,7 +1020,7 @@ flowchart TD
 
     Detail --> Cart
     Builder --> CompatResult
-    Profile --> UpgradeSuggest
+    Builder -.->|Làm sau| UpgradeSuggest
     UpgradeSuggest --> Detail
 
     Cart --> Checkout
@@ -1047,7 +1049,7 @@ flowchart TD
 | 2 | Trang chủ → Danh mục → Chi tiết SP | Duyệt sản phẩm theo danh mục |
 | 3 | Trang chủ → PC Builder → Chọn linh kiện → Kết quả Tương thích | Xây dựng cấu hình và kiểm tra tương thích real-time |
 | 4 | PC Builder → Chi tiết SP → Giỏ hàng | Từ builder, xem chi tiết rồi thêm cả bộ vào giỏ |
-| 5 | Trang chủ → PC Profile → Đề xuất Nâng cấp → Chi tiết SP → Giỏ hàng | Xem cấu hình, nhận gợi ý nâng cấp, xem chi tiết và mua |
+| 5 | PC Builder → Bản lưu cấu hình / Nhập mã → Bản nháp → Giỏ hàng | Mở lại cấu hình đã lưu hoặc cấu hình được chia sẻ bằng mã. Đề xuất nâng cấp bằng AI làm sau |
 | 6 | Trang chủ → Tài khoản | Xem lịch sử đơn hàng, chỉnh sửa thông tin cá nhân |
 | 7 | Đăng nhập (Admin) → Dashboard → Quản lý SP / Đơn hàng / Luật / Người dùng | Luồng quản trị hệ thống |
 
@@ -1113,6 +1115,8 @@ flowchart TD
 
 #### Màn hình 8: PC Profile & Đề xuất nâng cấp (Upgrade Suggestion)
 
+> *Mockup tham khảo cho phần đề xuất nâng cấp làm sau. Trang PC Profile riêng đã được gộp vào PC Builder.*
+
 ![PC Profile & Nâng cấp](docs/screens/screen6.png)
 
 > *Ghi chú: Toàn bộ bộ prompt chi tiết tạo giao diện qua Google Stitch đã được tách và lưu trữ độc lập tại tài liệu [docs/stitch_prompts.md](docs/stitch_prompts.md).*
@@ -1122,7 +1126,7 @@ flowchart TD
 ```text
 project1/
 ├── .github/          # Cấu hình CI/CD workflows (GitHub Actions tự động build & test) và template Pull Request
-├── backend/          # Mã nguồn Core Backend (Spring Boot 3.5.x + Java 25 LTS): Toàn bộ REST API, Spring Security, các module nghiệp vụ (Auth, Product, Rule Engine, PC Builder, PC Profile, AI, Cart, Order, Dashboard), Flyway DB migrations và bộ kiểm thử (Unit & Integration Tests)
+├── backend/          # Mã nguồn Core Backend (Spring Boot 3.5.x + Java 25 LTS): Toàn bộ REST API, Spring Security, các module nghiệp vụ (Auth, Product, Rule Engine, PC Builder, AI, Cart, Order, Dashboard), Flyway DB migrations và bộ kiểm thử (Unit & Integration Tests)
 ├── frontend/         # Mã nguồn Web Frontend (React 18 + Vite + TailwindCSS): Giao diện Storefront người dùng, PC Builder, Admin Portal, atomic components, Zustand state stores và kết nối Axios API
 ├── docker/           # Cấu hình container hóa và Docker Compose cho môi trường phát triển cục bộ (MySQL 8.0, Redis...)
 ├── scripts/          # Kịch bản tự động hóa Local Dev/Demo (dev.ps1) và script nạp dữ liệu mẫu khởi tạo (Seed data, tập luật tương thích)
@@ -1131,7 +1135,7 @@ project1/
     ├── detail-design/
     │   ├── dd-uc0-auth-security.md          # Thiết kế chi tiết Quản lý Tài khoản, Xác thực & Phân quyền (UC0, UC7)
     │   ├── dd-uc2-pc-builder.md           # Master DD Công cụ Xây dựng PC - PC Builder (UC2 & WBS 7.5)
-    │   ├── uc2-pc-builder/                # 6 Sub-DD chức năng UC2 (7.5.1 slot-picker -> 7.5.6 add-to-cart)
+    │   ├── uc2-pc-builder/                # 7 Sub-DD chức năng UC2 (7.5.1 slot-picker -> 7.5.7 saved-builds)
     │   ├── dd-uc4-cart-checkout.md        # Master DD Quản lý Giỏ hàng & Thanh toán ACID (UC4 & WBS 7.7 - v1.1 VNPAY Sandbox)
     │   ├── uc4-cart-checkout/             # 6 Sub-DD chức năng UC4 (7.7.1 cart-management -> 7.7.6 vnpay-sandbox-payment)
     │   ├── dd-uc9-member-benefits-personalization.md # Master DD Quyền lợi Thành viên, Guest Auth Boundary & Cá nhân hóa (UC9 & WBS 7.9)
@@ -1195,10 +1199,10 @@ Nền tảng TMĐT Linh kiện Thông minh
 │     ├──── Hiển thị thông báo màu sắc theo mức độ (ERROR, WARNING)
 │     ├──── Thuật toán chặn/cảnh báo rủi ro khi có vi phạm xung đột
 │     ├──── Gợi ý linh kiện thay thế tương thích (Quick Fix Suggestions)
-│     └──── Chức năng đẩy toàn bộ cấu hình PC vào giỏ hàng
+│     ├──── Chức năng đẩy toàn bộ cấu hình PC vào giỏ hàng
+│     └──── 5 bản lưu cấu hình (Guest & User), sao chép & nhập mã cấu hình
 │
-├──── Hồ sơ PC & Đề xuất nâng cấp (UC3)
-│     ├──── Chức năng tạo, xem và lưu Hồ sơ cấu hình cá nhân (PC Profile)
+├──── Đề xuất nâng cấp trong PC Builder (UC3 - làm sau)
 │     ├──── Prompt Engineering để AI phân tích điểm nghẽn (Bottleneck)
 │     ├──── Thuật toán AI tìm linh kiện thay thế phù hợp ngân sách
 │     ├──── Chạy Rule Engine kiểm tra nguồn, mainboard cho món được đề xuất

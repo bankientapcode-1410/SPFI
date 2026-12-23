@@ -60,6 +60,11 @@ export interface SlotDiagnosticDTO {
   violation_rule_ids: string[];
 }
 
+export type StockIssueType =
+  | 'OUT_OF_STOCK'
+  | 'INSUFFICIENT_STOCK'
+  | 'DISCONTINUED';
+
 export interface StockIssueDTO {
   product_id: string;
   name: string;
@@ -67,6 +72,7 @@ export interface StockIssueDTO {
   requested_quantity: number;
   available_stock: number;
   reason: string;
+  issue_type: StockIssueType;
 }
 
 export interface PCBuilderEvaluateResponse {
@@ -256,8 +262,31 @@ export interface ResolvedSlotItemDTO {
 
 export interface ResolveBuildResponseDTO {
   resolved_items: ResolvedSlotItemDTO[];
+  /** Chỉ gồm ID không tồn tại trong DB; món ngừng bán nằm trong evaluation.stock_issues. */
   dropped_product_ids: string[];
   evaluation: PCBuilderEvaluateResponse;
+}
+
+// =========================================================================
+// WBS 7.5.7: Saved Builds Types
+// =========================================================================
+
+/** Một ô lưu cấu hình, dùng chung cho Guest (localStorage) và User (API). */
+export interface SavedBuild {
+  slot_no: number;
+  name: string;
+  items: BuildItemInput[];
+  /** Số linh kiện khác nhau, không cộng số lượng. */
+  items_count: number;
+  /** Tổng giá tại thời điểm lưu, không phải giá hiện hành. */
+  saved_total_price: number;
+  updated_at: string;
+}
+
+export interface SaveBuildRequest {
+  name: string;
+  overwrite: boolean;
+  items: BuildItemInput[];
 }
 
 

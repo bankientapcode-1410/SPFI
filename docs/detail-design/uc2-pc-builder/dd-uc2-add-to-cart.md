@@ -115,6 +115,7 @@ sequenceDiagram
    * **Khi là Khách vãng lai (`userId == null`):** Không ghi bảng `carts` (vì cột `user_id` trong `V1` thiết kế `NOT NULL` trỏ tới `users`), trả `cart_persisted = false` kèm danh sách `ValidatedCartItemDTO` để `useCartStore` lưu vào `localStorage` (`smartpc_cart_v1`).
 
 ### 3.2. Chia sẻ Cấu hình qua URL (`Share Link` & `/resolve`)
+> **Thay đổi từ `7.5.7`:** Bỏ nút `Chia sẻ` tạo link, thay bằng mã cấu hình ([dd-uc2-saved-builds.md](dd-uc2-saved-builds.md) §3.1). Phần **đọc** `?items=` và `/resolve` bên dưới vẫn giữ cho trang Xác nhận đơn hàng và các link đã gửi, có hỏi trước khi thay nháp chưa lưu. `/resolve` giữ lại món ngừng bán kèm thông báo; `dropped_product_ids` chỉ còn chứa ID không tồn tại trong DB (§3.6, §3.7).
 * **Định dạng URL:** `/builder?items=<productId1>:<qty1>,<productId2>:<qty2>` (VD: `/builder?items=e001:1,e002:1,e003:2`). Chỉ mã hóa ID + số lượng giúp link ngắn gọn, không lưu giá phía URL để tránh lỗi giá cũ.
 * **Khôi phục qua `/resolve`:** Khi `PCBuilderPage` mount và phát hiện query param `items`:
   1. Parse chuỗi tối đa `30` cặp `id:qty` (bỏ qua token sai cú pháp, kẹp `qty` trong `[1..16]`).

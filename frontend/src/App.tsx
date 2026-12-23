@@ -15,7 +15,6 @@ import {
   Layers,
   FolderTree,
   ShieldAlert,
-  Bot,
   Search,
   Phone,
   User,
@@ -330,14 +329,6 @@ function Header() {
             </Link>
 
             <a
-              href="/#profile"
-              className="px-2.5 py-1.5 rounded-lg hover:text-ink-primary hover:bg-ink-bg flex items-center gap-1.5 transition-colors duration-150 ease-smooth whitespace-nowrap"
-            >
-              <Bot className="w-4 h-4 text-smart-blue" strokeWidth={1.5} />
-              <span>PC Profile</span>
-            </a>
-
-            <a
               href="/#support"
               className="px-2.5 py-1.5 rounded-lg hover:text-ink-primary hover:bg-ink-bg flex items-center gap-1.5 transition-colors duration-150 ease-smooth whitespace-nowrap"
             >
@@ -502,11 +493,6 @@ function Footer() {
                 <Link to="/builder" className="hover:text-ink-primary transition-colors duration-150 ease-smooth">
                   Công cụ Build PC &amp; Rule Engine
                 </Link>
-              </li>
-              <li>
-                <a href="/#profile" className="hover:text-ink-primary transition-colors duration-150 ease-smooth">
-                  Phân tích nghẽn cổ chai PC Profile
-                </a>
               </li>
               <li>
                 <Link to="/admin/products" className="hover:text-ink-primary transition-colors duration-150 ease-smooth">

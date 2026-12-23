@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { CART_STORAGE_KEY, useCartStore } from './useCartStore';
 import { useAuthStore } from './useAuthStore';
 import { usePCBuilderStore } from './usePCBuilderStore';
+import { decodeBuildCode } from '@/features/pc-builder/utils/buildCode';
 import { pcBuilderService } from '@/services/pcBuilderService';
 import { productService } from '@/services/productService';
 import { ProductCard } from '@/features/product-catalog/components/ProductCard';
@@ -464,7 +465,7 @@ describe('useCartStore & UC2 Wave 5 Integration (WBS 7.5.6)', () => {
       expect(useCartStore.getState().subtotalPrice()).toBe(cpu.price);
     });
 
-    it('copies Share URL via clipboard and triggers A4 Print Quote modal', async () => {
+    it('TC-UC2-51: copies the build code via clipboard (no share button) and triggers A4 Print Quote modal', async () => {
       const cpu = makeCpuSummary();
       const evalRes = makeEvaluation({ gate_status: 'READY_SAFE' });
       usePCBuilderStore.getState().loadFromResolved(
@@ -491,15 +492,21 @@ describe('useCartStore & UC2 Wave 5 Integration (WBS 7.5.6)', () => {
         )
       );
 
-      fireEvent.click(screen.getByTestId('builder-share-btn'));
+      expect(screen.queryByText('Chia sẻ')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('builder-copy-code-btn'));
 
       await waitFor(() => {
         expect(writeTextMock).toHaveBeenCalledTimes(1);
       });
-      expect(writeTextMock.mock.calls[0][0]).toContain(
-        `/builder?items=${cpu.product_id}:1`
+      const copiedCode = writeTextMock.mock.calls[0][0] as string;
+      expect(copiedCode).toMatch(/^SPC1\./);
+      expect(decodeBuildCode(copiedCode)).toEqual({
+        ok: true,
+        items: [{ product_id: cpu.product_id, quantity: 1 }],
+      });
+      expect(await screen.findByTestId('builder-gate-feedback')).toHaveTextContent(
+        'Đã sao chép mã'
       );
-      expect(await screen.findByTestId('builder-share-notice')).toBeInTheDocument();
 
       fireEvent.click(screen.getByTestId('builder-print-btn'));
       expect(

@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import {
   AlertTriangle,
   CheckCircle2,
+  ClipboardPaste,
+  Save,
   ShieldCheck,
   Trash2,
   Wrench,
@@ -11,83 +12,52 @@ import {
 } from 'lucide-react';
 import type {
   AllBuilderSlotCode,
-  BuildItemInput,
   BuilderGateStatus,
   BuilderSlotCode,
+  SavedBuild,
   ValidatedCartItemDTO,
 } from '@/features/pc-builder/types/builder.types';
 import {
   CORE_SLOT_CODES,
   CORE_SLOT_CONFIGS,
-  MAX_DISTINCT_BUILD_PRODUCTS,
-  MAX_SLOT_QUANTITY,
   PERIPHERAL_SLOT_CODES,
   TOTAL_CORE_SLOTS,
 } from '@/features/pc-builder/constants/slotConfig';
 import { pcBuilderService } from '@/services/pcBuilderService';
 import { useCartStore } from '@/stores/useCartStore';
-import { usePCBuilderStore } from '@/stores/usePCBuilderStore';
+import {
+  getBuildSignature,
+  usePCBuilderStore,
+} from '@/stores/usePCBuilderStore';
+import {
+  GUEST_OWNER,
+  toActiveBuild,
+  useSavedBuildsStore,
+} from '@/stores/useSavedBuildsStore';
+import {
+  copyBuildCode,
+  useDraftSources,
+} from '@/features/pc-builder/hooks/useDraftSources';
+import { BuildCodeField } from '@/features/pc-builder/components/BuildCodeField';
 import { BuilderBottomBar } from '@/features/pc-builder/components/BuilderBottomBar';
 import { BuilderPrintSheetModal } from '@/features/pc-builder/components/BuilderPrintSheetModal';
 import { BuilderSlotList } from '@/features/pc-builder/components/BuilderSlotList';
 import { BuilderTelemetryBar } from '@/features/pc-builder/components/BuilderTelemetryBar';
 import { ClearBuildConfirmModal } from '@/features/pc-builder/components/ClearBuildConfirmModal';
 import { ComponentPickerModal } from '@/features/pc-builder/components/ComponentPickerModal';
+import { ImportBuildCodeModal } from '@/features/pc-builder/components/ImportBuildCodeModal';
 import { QuickFixPanel } from '@/features/pc-builder/components/QuickFixPanel';
+import { ReplaceDraftModal } from '@/features/pc-builder/components/ReplaceDraftModal';
 import { RiskConfirmationModal } from '@/features/pc-builder/components/RiskConfirmationModal';
 import {
   RuleDiagnosticsSidebar,
   type BuildItemDetailInput,
 } from '@/features/pc-builder/components/RuleDiagnosticsSidebar';
+import { SaveBuildModal } from '@/features/pc-builder/components/SaveBuildModal';
+import { SavedBuildsPanel } from '@/features/pc-builder/components/SavedBuildsPanel';
 import { SlotViolationBanner } from '@/features/pc-builder/components/SlotViolationBanner';
 
-function parseShareItemsParam(rawItems: string): BuildItemInput[] {
-  const merged = new Map<string, number>();
-  const tokens = rawItems.split(',');
-
-  for (const rawToken of tokens) {
-    const token = rawToken.trim();
-    if (!token) continue;
-
-    const colonIdx = token.lastIndexOf(':');
-    const rawId = colonIdx > 0 ? token.slice(0, colonIdx).trim() : token;
-    const rawQty = colonIdx > 0 ? token.slice(colonIdx + 1).trim() : '1';
-
-    let productId = rawId;
-    try {
-      productId = decodeURIComponent(rawId).trim();
-    } catch {
-      productId = rawId;
-    }
-
-    if (!productId || productId.length > 64) {
-      continue;
-    }
-
-    const parsedQty = Number.parseInt(rawQty, 10);
-    const clampedQty =
-      Number.isFinite(parsedQty) && parsedQty > 0
-        ? Math.min(MAX_SLOT_QUANTITY, parsedQty)
-        : 1;
-
-    if (!merged.has(productId) && merged.size >= MAX_DISTINCT_BUILD_PRODUCTS) {
-      continue;
-    }
-    merged.set(
-      productId,
-      Math.min(MAX_SLOT_QUANTITY, (merged.get(productId) ?? 0) + clampedQty)
-    );
-  }
-
-  const items: BuildItemInput[] = [];
-  merged.forEach((quantity, product_id) => {
-    items.push({ product_id, quantity });
-  });
-  return items;
-}
-
 export const PCBuilderPage: React.FC = () => {
-  const [searchParams, setSearchParams] = useSearchParams();
   const {
     coreSlots,
     peripherals,
@@ -96,10 +66,11 @@ export const PCBuilderPage: React.FC = () => {
     highlightedSlotCode,
     acknowledgedWarnings,
     slotNotice,
+    activeBuild,
     selectProduct,
     removeSlotProduct,
     updateSlotQuantity,
-    loadFromResolved,
+    setActiveBuild,
     clearBuild,
     setHighlightedSlot,
     setAcknowledgedWarnings,
@@ -107,6 +78,27 @@ export const PCBuilderPage: React.FC = () => {
     getSelectedItemsInput,
     triggerEvaluate,
   } = usePCBuilderStore();
+  const {
+    owner,
+    builds: savedBuilds,
+    status: savedBuildsStatus,
+    errorMessage: savedBuildsError,
+    guestBuildsCount,
+    load: loadSavedBuilds,
+    save: saveBuild,
+    remove: removeSavedBuild,
+  } = useSavedBuildsStore();
+  const {
+    notice: sourceNotice,
+    setNotice: setSourceNotice,
+    isOpening: isOpeningSource,
+    pendingSourceLabel,
+    pendingSlotNo,
+    openSavedBuild,
+    openBuildCode,
+    openPendingSource,
+    cancelPendingSource,
+  } = useDraftSources();
 
   const [activePickerSlot, setActivePickerSlot] =
     useState<AllBuilderSlotCode | null>(null);
@@ -114,13 +106,12 @@ export const PCBuilderPage: React.FC = () => {
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
   const [isClearModalOpen, setIsClearModalOpen] = useState(false);
   const [isSubmittingCart, setIsSubmittingCart] = useState(false);
-  const [shareNotice, setShareNotice] = useState<{
-    tone: 'success' | 'warning';
-    message: string;
-  } | null>(null);
+  const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [gateFeedback, setGateFeedback] = useState<{
     tone: 'success' | 'warning' | 'error';
     message: string;
+    code?: string;
   } | null>(null);
 
   const selectedItems = useMemo(
@@ -154,89 +145,20 @@ export const PCBuilderPage: React.FC = () => {
     return total;
   }, [coreSlots, peripherals]);
 
-  const rawItemsParam = searchParams.get('items');
-
-  // Evaluate persisted configuration on initial mount when no Share URL ?items= param is present
+  // Evaluate the persisted configuration on initial mount
   useEffect(() => {
-    if (!searchParams.get('items') && selectedItems.length > 0 && !evaluation) {
+    if (selectedItems.length > 0 && !evaluation) {
       void triggerEvaluate({ immediate: true });
     }
     // Only run on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Resolve Share URL ?items=productId:qty,... into Builder slots + evaluation
+  // Nạp bản lưu khi vào trang và mỗi khi đổi phiên đăng nhập
   useEffect(() => {
-    if (!rawItemsParam || !rawItemsParam.trim()) {
-      return;
-    }
-
-    const parsedItems = parseShareItemsParam(rawItemsParam);
-    const clearShareQueryParam = () => {
-      const nextParams = new URLSearchParams(searchParams);
-      if (nextParams.has('items')) {
-        nextParams.delete('items');
-        setSearchParams(nextParams, { replace: true });
-      }
-    };
-
-    if (parsedItems.length === 0) {
-      setShareNotice({
-        tone: 'warning',
-        message: 'Liên kết chia sẻ cấu hình không hợp lệ hoặc không chứa linh kiện nào.',
-      });
-      clearShareQueryParam();
-      return;
-    }
-
-    let isCancelled = false;
-    const controller = new AbortController();
-    setGateFeedback(null);
-
-    void pcBuilderService
-      .resolveShareBuild({ items: parsedItems }, controller.signal)
-      .then((response) => {
-        if (isCancelled) return;
-        const {
-          resolved_items,
-          dropped_product_ids,
-          evaluation: resolvedEvaluation,
-        } = response.data;
-
-        loadFromResolved(resolved_items, resolvedEvaluation);
-
-        if (dropped_product_ids.length > 0) {
-          setShareNotice({
-            tone: 'warning',
-            message:
-              resolved_items.length > 0
-                ? `Một số linh kiện (${dropped_product_ids.length} mã: ${dropped_product_ids.join(', ')}) đã hết hàng hoặc ngừng kinh doanh và đã được gỡ khỏi cấu hình.`
-                : `Tất cả linh kiện trong liên kết chia sẻ (${dropped_product_ids.join(', ')}) đã hết hàng hoặc ngừng kinh doanh.`,
-          });
-        } else if (resolved_items.length > 0) {
-          setShareNotice({
-            tone: 'success',
-            message: `Đã khôi phục ${resolved_items.length} linh kiện từ liên kết chia sẻ cấu hình.`,
-          });
-        }
-
-        clearShareQueryParam();
-      })
-      .catch((err) => {
-        if (isCancelled || axios.isCancel(err)) return;
-        setShareNotice({
-          tone: 'warning',
-          message: 'Không thể khôi phục cấu hình từ liên kết chia sẻ. Vui lòng thử lại.',
-        });
-        clearShareQueryParam();
-      });
-
-    return () => {
-      isCancelled = true;
-      controller.abort();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rawItemsParam]);
+    setIsSaveModalOpen(false);
+    void loadSavedBuilds();
+  }, [owner, loadSavedBuilds]);
 
   // Scroll & clear highlight after 1500ms when highlightedSlotCode changes (hooked by Wave 3)
   useEffect(() => {
@@ -521,67 +443,60 @@ export const PCBuilderPage: React.FC = () => {
     setIsRiskModalOpen(false);
     setIsPrintModalOpen(false);
     setGateFeedback(null);
-    setShareNotice({
+    setSourceNotice({
       tone: 'success',
       message: 'Đã xóa tất cả thiết bị đã chọn khỏi cấu hình PC.',
     });
-  }, [clearBuild]);
+  }, [clearBuild, setSourceNotice]);
 
-  const handleShareBuild = useCallback(async () => {
-    if (selectedItems.length === 0) {
-      setShareNotice({
-        tone: 'warning',
-        message: 'Vui lòng chọn ít nhất một linh kiện trước khi tạo liên kết chia sẻ.',
-      });
-      return;
-    }
+  const hasDraftChanges =
+    activeBuild !== null &&
+    getBuildSignature(selectedItems) !== activeBuild.signature;
 
-    const encodedItems = selectedItems
-      .map((item) => `${encodeURIComponent(item.product_id)}:${item.quantity}`)
-      .join(',');
-    const origin =
-      typeof window !== 'undefined' && window.location?.origin
-        ? window.location.origin
-        : '';
-    const shareUrl = `${origin}/builder?items=${encodedItems}`;
+  const handleCopyDraftCode = async () => {
+    setGateFeedback(await copyBuildCode(selectedItems, 'cấu hình đang ráp'));
+  };
 
-    let copied = false;
-    if (
-      typeof navigator !== 'undefined' &&
-      navigator.clipboard &&
-      typeof navigator.clipboard.writeText === 'function'
-    ) {
-      try {
-        await navigator.clipboard.writeText(shareUrl);
-        copied = true;
-      } catch {
-        copied = false;
-      }
-    }
+  const handleCopySavedCode = async (build: SavedBuild) => {
+    setSourceNotice(await copyBuildCode(build.items, `bản lưu “${build.name}”`));
+  };
 
-    if (!copied && typeof document !== 'undefined') {
-      try {
-        const textarea = document.createElement('textarea');
-        textarea.value = shareUrl;
-        textarea.setAttribute('readonly', '');
-        textarea.style.position = 'fixed';
-        textarea.style.opacity = '0';
-        document.body.appendChild(textarea);
-        textarea.select();
-        copied = document.execCommand('copy');
-        document.body.removeChild(textarea);
-      } catch {
-        copied = false;
-      }
-    }
-
-    setShareNotice({
-      tone: 'success',
-      message: copied
-        ? `Đã sao chép liên kết chia sẻ cấu hình (${selectedItems.length} linh kiện) vào bộ nhớ tạm!`
-        : `Liên kết chia sẻ cấu hình: ${shareUrl}`,
+  const handleSaveBuild = async (input: {
+    slotNo: number;
+    name: string;
+    overwrite: boolean;
+  }) => {
+    const saved = await saveBuild(input.slotNo, {
+      name: input.name,
+      overwrite: input.overwrite,
+      items: selectedItems,
+      totalPrice: displayTotalPrice,
     });
-  }, [selectedItems]);
+    if (!saved) return;
+
+    setActiveBuild(toActiveBuild(owner, saved));
+    setIsSaveModalOpen(false);
+    if (pendingSourceLabel) {
+      openPendingSource();
+    } else {
+      setSourceNotice({
+        tone: 'success',
+        message: `Đã lưu “${saved.name}” vào ô ${saved.slot_no}.`,
+      });
+    }
+  };
+
+  const handleDeleteSavedBuild = async (build: SavedBuild) => {
+    try {
+      await removeSavedBuild(build.slot_no);
+      setSourceNotice({
+        tone: 'success',
+        message: `Đã xóa bản lưu “${build.name}”.`,
+      });
+    } catch (error) {
+      setSourceNotice({ tone: 'warning', message: (error as Error).message });
+    }
+  };
 
   return (
     <div className="bg-smart-bg min-h-[calc(100vh-11rem)] py-6 pb-24">
@@ -605,7 +520,46 @@ export const PCBuilderPage: React.FC = () => {
               <p className="text-xs sm:text-sm text-slate-500 mt-1">
                 Chọn từng linh kiện theo khe cắm chuẩn — hệ thống tự động kiểm tra tương thích & ước lượng công suất nguồn.
               </p>
+              {activeBuild && (
+                <p
+                  data-testid="builder-active-build"
+                  className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-600"
+                >
+                  <span>
+                    Đang mở:{' '}
+                    <strong className="text-smart-navy">{activeBuild.name}</strong>
+                  </span>
+                  {hasDraftChanges && (
+                    <span className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-300 text-amber-800 text-[11px] font-bold">
+                      Chưa lưu thay đổi
+                    </span>
+                  )}
+                </p>
+              )}
             </div>
+          </div>
+
+          <div className="flex items-center gap-2.5 flex-shrink-0">
+            <button
+              type="button"
+              data-testid="builder-import-code-btn"
+              disabled={isOpeningSource}
+              onClick={() => setIsImportModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold transition disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <ClipboardPaste className="w-3.5 h-3.5 text-smart-blue" />
+              <span>Nhập mã</span>
+            </button>
+            <button
+              type="button"
+              data-testid="builder-save-build-btn"
+              disabled={selectedItems.length === 0 || isOpeningSource}
+              onClick={() => setIsSaveModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-smart-blue hover:bg-blue-700 text-white text-xs font-extrabold transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>Lưu cấu hình</span>
+            </button>
           </div>
         </div>
 
@@ -626,33 +580,51 @@ export const PCBuilderPage: React.FC = () => {
           </div>
         )}
 
-        {/* Notice Banner for Share URL Restore / Copy */}
-        {shareNotice && (
+        {/* Notice Banner for saved builds, build codes and ?items= links */}
+        {sourceNotice && (
           <div
             data-testid="builder-share-notice"
-            className={`rounded-xl px-4 py-3 flex items-center justify-between gap-3 text-xs font-semibold border ${
-              shareNotice.tone === 'warning'
+            role="status"
+            className={`rounded-xl px-4 py-3 space-y-2 text-xs font-semibold border ${
+              sourceNotice.tone === 'warning'
                 ? 'bg-amber-50 border-amber-300 text-amber-900'
                 : 'bg-emerald-50 border-emerald-300 text-emerald-900'
             }`}
           >
-            <div className="flex items-center gap-2">
-              {shareNotice.tone === 'warning' ? (
-                <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0" />
-              ) : (
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-              )}
-              <span>{shareNotice.message}</span>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 min-w-0 break-words">
+                {sourceNotice.tone === 'warning' ? (
+                  <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0" />
+                ) : (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                )}
+                <span className="min-w-0">{sourceNotice.message}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSourceNotice(null)}
+                className="font-bold underline-offset-2 hover:underline flex-shrink-0"
+              >
+                Đóng
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setShareNotice(null)}
-              className="font-bold underline-offset-2 hover:underline flex-shrink-0"
-            >
-              Đóng
-            </button>
+            {sourceNotice.code && <BuildCodeField code={sourceNotice.code} />}
           </div>
         )}
+
+        <SavedBuildsPanel
+          builds={savedBuilds}
+          isGuest={owner === GUEST_OWNER}
+          guestBuildsCount={guestBuildsCount}
+          isLoading={savedBuildsStatus === 'loading'}
+          loadError={savedBuildsError}
+          activeSlotNo={activeBuild?.slot_no ?? null}
+          isBusy={isOpeningSource}
+          onOpen={openSavedBuild}
+          onCopyCode={(build) => void handleCopySavedCode(build)}
+          onDelete={(build) => void handleDeleteSavedBuild(build)}
+          onRetryLoad={() => void loadSavedBuilds()}
+        />
 
         {/* Wave 3A: BuilderTelemetryBar */}
         <div data-testid="builder-telemetry-region">
@@ -675,6 +647,7 @@ export const PCBuilderPage: React.FC = () => {
               coreSlots={coreSlots}
               peripherals={peripherals}
               slotStatuses={evaluation?.slot_statuses}
+              stockIssues={evaluation?.stock_issues}
               highlightedSlotCode={highlightedSlotCode}
               onOpenPicker={(slotCode) => setActivePickerSlot(slotCode)}
               onRemoveItem={(slotCode, productId) =>
@@ -751,13 +724,13 @@ export const PCBuilderPage: React.FC = () => {
           </aside>
         </div>
 
-        {/* Wave 4: BuilderBottomBar (Risk Gatekeeper & Cart/Share/Print actions) */}
+        {/* Wave 4: BuilderBottomBar (Risk Gatekeeper & Cart/Copy code/Print actions) */}
         <div data-testid="builder-bottom-bar-region" className="pt-2 space-y-3">
           {gateFeedback && (
             <div
               data-testid="builder-gate-feedback"
               role="status"
-              className={`rounded-xl border px-4 py-3 flex items-center justify-between gap-3 text-xs font-semibold ${
+              className={`rounded-xl border px-4 py-3 space-y-2 text-xs font-semibold ${
                 gateFeedback.tone === 'success'
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                   : gateFeedback.tone === 'warning'
@@ -765,23 +738,26 @@ export const PCBuilderPage: React.FC = () => {
                     : 'bg-red-50 border-red-200 text-smart-red'
               }`}
             >
-              <div className="flex items-center gap-2">
-                {gateFeedback.tone === 'success' ? (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-                ) : gateFeedback.tone === 'warning' ? (
-                  <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0" />
-                ) : (
-                  <XCircle className="w-4 h-4 text-smart-red flex-shrink-0" />
-                )}
-                <span>{gateFeedback.message}</span>
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  {gateFeedback.tone === 'success' ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                  ) : gateFeedback.tone === 'warning' ? (
+                    <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0" />
+                  ) : (
+                    <XCircle className="w-4 h-4 text-smart-red flex-shrink-0" />
+                  )}
+                  <span>{gateFeedback.message}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setGateFeedback(null)}
+                  className="font-bold opacity-80 hover:opacity-100"
+                >
+                  Đóng
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setGateFeedback(null)}
-                className="font-bold opacity-80 hover:opacity-100"
-              >
-                Đóng
-              </button>
+              {gateFeedback.code && <BuildCodeField code={gateFeedback.code} />}
             </div>
           )}
 
@@ -799,7 +775,7 @@ export const PCBuilderPage: React.FC = () => {
             onOpenRiskModal={() => setIsRiskModalOpen(true)}
             onClearBuild={() => setIsClearModalOpen(true)}
             onAddToCart={() => void handleAddToCartGate(false)}
-            onShareBuild={() => void handleShareBuild()}
+            onCopyCode={() => void handleCopyDraftCode()}
             onPrintQuote={() => setIsPrintModalOpen(true)}
           />
         </div>
@@ -840,6 +816,37 @@ export const PCBuilderPage: React.FC = () => {
         onConfirm={handleConfirmClearBuild}
         onCancel={() => setIsClearModalOpen(false)}
       />
+
+      {/* Saved builds & build code dialogs */}
+      {isImportModalOpen && (
+        <ImportBuildCodeModal
+          onImport={(items) => {
+            setIsImportModalOpen(false);
+            openBuildCode(items);
+          }}
+          onClose={() => setIsImportModalOpen(false)}
+        />
+      )}
+      {pendingSourceLabel && !isSaveModalOpen && (
+        <ReplaceDraftModal
+          sourceLabel={pendingSourceLabel}
+          onSaveFirst={() => setIsSaveModalOpen(true)}
+          onReplace={openPendingSource}
+          onCancel={cancelPendingSource}
+        />
+      )}
+      {isSaveModalOpen && (
+        <SaveBuildModal
+          builds={savedBuilds}
+          isReady={savedBuildsStatus === 'ready'}
+          loadError={savedBuildsError}
+          activeSlotNo={activeBuild?.slot_no ?? null}
+          reservedSlotNo={pendingSlotNo}
+          onRetryLoad={() => void loadSavedBuilds()}
+          onSave={handleSaveBuild}
+          onClose={() => setIsSaveModalOpen(false)}
+        />
+      )}
     </div>
   );
 };

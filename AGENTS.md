@@ -22,7 +22,7 @@
     * `docs/detail-design/dd-uc0-auth-security.md` (Xác thực, JWT, OAuth2)
     * `docs/detail-design/dd-uc1-semantic-search.md` (Tìm kiếm ngữ nghĩa & AI Chatbot)
     * `docs/detail-design/dd-uc2-pc-builder.md` (PC Builder & Kiểm tra tương thích real-time)
-    * `docs/detail-design/dd-uc3-pc-profile.md` (PC Profile & Bottleneck Detection)
+    * `docs/detail-design/uc2-pc-builder/dd-uc2-saved-builds.md` (UC3 PC Profile đã gộp vào PC Builder dưới dạng bản lưu cấu hình; phần AI phân tích nghẽn & gợi ý nâng cấp để làm sau)
     * `docs/detail-design/dd-uc4-cart-checkout.md` (Giỏ hàng & Thanh toán ACID)
     * `docs/detail-design/dd-uc5-product-catalog.md` (Quản lý sản phẩm & JSON Specs)
     * `docs/detail-design/dd-uc7-order-user-admin.md` (Quản lý đơn hàng & người dùng)
@@ -195,12 +195,11 @@ Khi phân hệ đã chia thành **Master DD + Sub-DD**, áp dụng mô hình **C
      * **Chuyển đổi `Store` / `Admin`:** Hộp pill (`bg-slate-100 p-1 rounded-xl border border-slate-200`), nút `Store` (`/products`, active `bg-smart-blue text-white`), nút `Admin` (`/admin/products`, kèm icon `ShieldAlert`, active `bg-amber-500 text-white`).
      * **Giỏ hàng & Đăng nhập:** Icon `ShoppingCart` kèm badge số lượng đỏ (`bg-smart-red`) và nút `Đăng nhập` kèm icon `User` (`bg-blue-50 text-smart-blue border border-blue-200/80`).
 3. **Tầng 2 — Thanh Điều hướng Nghiệp vụ (`bg-white border-b border-slate-200/70`, chiều cao `h-11`):**
-   * **Menu điều hướng bên trái (`font-semibold text-slate-700`):** Hiển thị đúng 5 mục theo thứ tự:
+   * **Menu điều hướng bên trái (`font-semibold text-slate-700`):** Hiển thị đúng 4 mục theo thứ tự (`PC Profile` đã gộp vào `PC Builder`, **không** thêm lại):
      1. `Sản phẩm` (`/products`)
      2. `Danh mục linh kiện` (`/products?category=CPU`)
      3. `PC Builder` (`/#builder`, kèm icon `Wrench` màu `text-smart-blue` — **TUYỆT ĐỐI chỉ hiển thị nhãn `PC Builder`, KHÔNG ghi `PC Builder (AI)` và KHÔNG gắn badge/icon `PRO` bên cạnh**)
-     4. `PC Profile` (`/#profile`, kèm icon `Bot` màu `text-smart-blue`)
-     5. `Hỗ trợ kỹ thuật` (`/#support`, kèm icon `Headphones` màu `text-slate-500`)
+     4. `Hỗ trợ kỹ thuật` (`/#support`, kèm icon `Headphones` màu `text-slate-500`)
    * **Huy hiệu cam kết bên phải:** `Chính hãng 100%` (icon `CheckCircle2` màu `text-emerald-600`) | `Giao nhanh 2h` (icon `Zap` màu `text-amber-500`, chữ `text-smart-blue`).
 4. **Tầng 3 — Thanh Ngữ cảnh theo Route (Storefront vs Admin):**
    * **Trên các route Storefront:** Thanh danh mục phổ biến (`bg-slate-50/90 px-4 py-2`) hiển thị nhãn `Phổ biến:` kèm danh sách 8 danh mục chuẩn (`CPU`, `GPU`, `MOTHERBOARD`, `RAM`, `SSD_M2`, `PSU`, `CASE`, `CPU_COOLER`) dẫn tới `/products?category=<code>`, bên phải là badge `AI Compatibility Engine V4.2 Sẵn sàng` và `Bảo hành 36T 1 đổi 1 tận nơi`.

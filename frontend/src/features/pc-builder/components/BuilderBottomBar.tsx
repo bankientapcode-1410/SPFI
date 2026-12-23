@@ -2,10 +2,10 @@ import React from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  Copy,
   Loader2,
   PackageX,
   Printer,
-  Share2,
   ShoppingCart,
   Trash2,
   Wrench,
@@ -27,7 +27,7 @@ export interface BuilderBottomBarProps {
   onAddToCart: () => void | Promise<void>;
   onOpenRiskModal?: () => void;
   onClearBuild?: () => void;
-  onShareBuild?: () => void;
+  onCopyCode?: () => void;
   onPrintQuote?: () => void;
 }
 
@@ -76,15 +76,19 @@ function resolveGatePresentation(params: {
 
     case 'BLOCKED_OUT_OF_STOCK':
       return {
-        label: 'Có linh kiện vượt tồn kho',
-        tooltip: 'Một hoặc nhiều linh kiện đã hết hàng hoặc vượt quá tồn kho hiện có',
+        label:
+          stockIssuesCount > 0
+            ? `Có ${stockIssuesCount} linh kiện hết hàng / ngừng bán`
+            : 'Có linh kiện hết hàng / ngừng bán',
+        tooltip:
+          'Hãy đổi hoặc bỏ các linh kiện hết hàng, không đủ số lượng hoặc đã ngừng kinh doanh để thêm vào giỏ',
         disabled: true,
         buttonClass:
           'bg-smart-red/85 text-white border border-red-700/20 cursor-not-allowed opacity-75',
         statusBadgeLabel:
           stockIssuesCount > 0
-            ? `${stockIssuesCount} linh kiện không đủ tồn kho`
-            : 'Vượt tồn kho',
+            ? `${stockIssuesCount} linh kiện không mua được`
+            : 'Có linh kiện không mua được',
         statusBadgeClass: 'bg-red-50 text-smart-red border-red-200',
         Icon: PackageX,
       };
@@ -146,7 +150,7 @@ export const BuilderBottomBar: React.FC<BuilderBottomBarProps> = ({
   onAddToCart,
   onOpenRiskModal,
   onClearBuild,
-  onShareBuild,
+  onCopyCode,
   onPrintQuote,
 }) => {
   const presentation = resolveGatePresentation({
@@ -224,7 +228,7 @@ export const BuilderBottomBar: React.FC<BuilderBottomBarProps> = ({
         </span>
       </div>
 
-      {/* Right: Secondary utilities (Clear/Share/Print) + Primary Gatekeeper CTA */}
+      {/* Right: Secondary utilities (Clear/Copy code/Print) + Primary Gatekeeper CTA */}
       <div className="flex flex-wrap items-center justify-end gap-2.5">
         <button
           type="button"
@@ -240,18 +244,14 @@ export const BuilderBottomBar: React.FC<BuilderBottomBarProps> = ({
 
         <button
           type="button"
-          data-testid="builder-share-btn"
-          onClick={onShareBuild}
-          disabled={!onShareBuild || isEmpty || isSubmitting}
-          title={
-            onShareBuild
-              ? 'Sao chép liên kết chia sẻ cấu hình'
-              : 'Tính năng chia sẻ cấu hình sẽ kích hoạt ở bước tích hợp giỏ hàng'
-          }
+          data-testid="builder-copy-code-btn"
+          onClick={onCopyCode}
+          disabled={!onCopyCode || hasNoItems || isSubmitting}
+          title="Sao chép mã của cấu hình đang ráp"
           className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold transition disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          <Share2 className="w-3.5 h-3.5 text-smart-blue" />
-          <span>Chia sẻ</span>
+          <Copy className="w-3.5 h-3.5 text-smart-blue" />
+          <span>Sao chép mã</span>
         </button>
 
         <button

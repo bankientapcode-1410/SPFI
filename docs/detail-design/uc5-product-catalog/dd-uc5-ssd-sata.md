@@ -97,7 +97,7 @@ Thay thế biến đơn `String detectedCat` trong `ProductSpecifications` (Back
 4. **Ràng buộc an toàn:** Nếu kết quả có 1 mã $\rightarrow$ `cb.equal(...)`; nếu $\ge 2$ mã $\rightarrow$ `cb.upper(...).in(detectedCats)`.
 
 ### 3.3. Cập nhật UI & Tài nguyên Hiển thị (Frontend)
-* **`POPULAR_CATEGORIES` (`App.tsx`):** Giữ nguyên cấu trúc 3 tầng Header (`AGENTS.md` §4) và 5 liên kết nav Tầng 2 (`Sản phẩm`, `Danh mục linh kiện`, `PC Builder`, `PC Profile`, `Hỗ trợ kỹ thuật`). Tại Tầng 3 Storefront, đổi nhãn `'Ổ cứng SSD'` thành `{ label: 'SSD M.2 NVMe', code: 'SSD_M2' }` và bổ sung `{ label: 'SSD SATA 2.5"', code: 'SSD_SATA' }`.
+* **`POPULAR_CATEGORIES` (`App.tsx`):** Giữ nguyên cấu trúc 3 tầng Header (`AGENTS.md` §4) và 4 liên kết nav Tầng 2 (`Sản phẩm`, `Danh mục linh kiện`, `PC Builder`, `Hỗ trợ kỹ thuật`). Tại Tầng 3 Storefront, đổi nhãn `'Ổ cứng SSD'` thành `{ label: 'SSD M.2 NVMe', code: 'SSD_M2' }` và bổ sung `{ label: 'SSD SATA 2.5"', code: 'SSD_SATA' }`.
 * **Icon & Fallback Ảnh:**
   * `CategoryHierarchyNav.tsx`: ánh xạ `case 'SSD_SATA'` sang `<HardDrive className="w-4 h-4" />`.
   * `productImageFallback.ts`: ánh xạ `case 'SSD_SATA'` sang `/images/products/ssd-sata-fallback.svg`.

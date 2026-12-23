@@ -284,7 +284,7 @@ describe('RiskConfirmationModal, BuilderBottomBar & Store Auto-Reset (WBS 7.5.4)
     );
     ctaBtn = screen.getByTestId('builder-gate-cta-btn');
     expect(ctaBtn).toBeDisabled();
-    expect(ctaBtn).toHaveTextContent('Có linh kiện vượt tồn kho');
+    expect(ctaBtn).toHaveTextContent('Có 1 linh kiện hết hàng / ngừng bán');
 
     rerender(
       <BuilderBottomBar

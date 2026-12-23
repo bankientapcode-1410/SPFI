@@ -107,12 +107,11 @@ describe('Final Wave Integration: App Header Compliance (TC-UC2-30) & End-to-End
     const header = document.querySelector('header');
     expect(header).not.toBeNull();
     const navLinks = header!.querySelectorAll('nav a');
-    expect(navLinks).toHaveLength(5);
+    expect(navLinks).toHaveLength(4);
     expect(Array.from(navLinks).map((el) => el.textContent?.trim())).toEqual([
       'Sản phẩm',
       'Danh mục linh kiện',
       'PC Builder',
-      'PC Profile',
       'Hỗ trợ kỹ thuật',
     ]);
 
@@ -125,6 +124,7 @@ describe('Final Wave Integration: App Header Compliance (TC-UC2-30) & End-to-End
     const footer = document.querySelector('footer');
     expect(footer).not.toBeNull();
     expect(footer!.textContent).not.toMatch(/\bUC\d/i);
+    expect(document.body.textContent).not.toContain('PC Profile');
 
     // Tier 1 cart badge displays live count 3 from useCartStore
     expect(screen.getByTestId('header-cart-badge')).toHaveTextContent('3');

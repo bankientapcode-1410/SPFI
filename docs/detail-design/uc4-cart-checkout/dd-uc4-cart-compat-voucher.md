@@ -107,7 +107,7 @@ sequenceDiagram
    * `recommended_psu_w = estimated_tdp_w > 0 ? ceilTo50(estimated_tdp_w * 1.35 + 50) : 0` (làm tròn bội số `50W`, tối thiểu `450W` nếu có ít nhất 1 linh kiện nội bộ tiêu thụ điện).
    * Xác định `selected_psu_wattage_w` từ sản phẩm thuộc danh mục `PSU` có trong giỏ (nếu có nhiều PSU lấy mức lớn nhất).
    * Xác định `power_status`: `NO_PSU` (chưa có nguồn trong giỏ), `SAFE` (tải $\le 75\%$), `TIGHT` ($75\% < \text{tải} \le 90\%$), `OVERLOAD` ($> 90\%$).
-4. **Nút chuyển nhanh sang PC Builder (`builder_fix_url`):**
+4. **Nút chuyển nhanh sang PC Builder (`builder_fix_url`):** *(Thay đổi từ `7.5.7`: nút chỉ mở `/builder`, không mang món trong giỏ sang và không ghi đè bản nháp; Frontend không dùng `builder_fix_url` nữa. Xem [dd-uc2-saved-builds.md](../uc2-pc-builder/dd-uc2-saved-builds.md) §3.8.)*
    * Sinh chuỗi `/builder?items=<id1>:<qty1>,<id2>:<qty2>` từ các linh kiện phần cứng đang chọn để khách có thể bấm 1 nút chuyển sang PC Builder sửa xung đột bằng Quick Fix.
 
 ### 3.2. Thuật toán Xác thực & Tính Giảm giá Voucher (`VoucherService`)

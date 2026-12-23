@@ -171,7 +171,7 @@ class PCBuilderGatekeeperTest {
                 .specs(Map.of("rated_wattage_w", 450))
                 .build();
 
-        when(productRepository.findAllActiveWithCategoryByIds(anyCollection()))
+        when(productRepository.findAllWithCategoryByIds(anyCollection()))
                 .thenReturn(List.of(cpu, outOfStockAm5Mb, weakPsu));
 
         List<BuildItemInput> items = List.of(

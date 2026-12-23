@@ -873,7 +873,7 @@ Bám sát bộ màn hình mẫu trong `docs/screens/screen0.png` $\rightarrow$ `
      * **Chuyển đổi Store / Admin (`Store` | `Admin`):** Hộp pill nền sáng (`bg-slate-100 border border-slate-200`), nút active nổi bật (`bg-smart-blue text-white` cho Store, `bg-amber-500 text-white` cho Admin).
      * **Giỏ hàng & Tài khoản:** Nút giỏ hàng sáng kèm badge số lượng màu đỏ `#E30019` (`bg-smart-red`) và nút `Đăng nhập` sáng (`bg-smart-blue text-white` hoặc `bg-blue-50 text-smart-blue`).
 2. **Tầng 2 — Thanh Điều hướng Nghiệp vụ (`bg-white border-b border-slate-200/80`):**
-   * **Menu chính bên trái:** `Sản phẩm`, `Danh mục linh kiện`, `PC Builder` (kèm icon `Wrench` màu xanh `#1A44D8`, không có hậu tố `(AI)` và không có badge `PRO`), `PC Profile`, `Hỗ trợ kỹ thuật` với chữ tối `text-slate-700` và trạng thái active màu xanh `#1A44D8` (`text-smart-blue font-bold`).
+   * **Menu chính bên trái:** `Sản phẩm`, `Danh mục linh kiện`, `PC Builder` (kèm icon `Wrench` màu xanh `#1A44D8`, không có hậu tố `(AI)` và không có badge `PRO`), `Hỗ trợ kỹ thuật` với chữ tối `text-slate-700` và trạng thái active màu xanh `#1A44D8` (`text-smart-blue font-bold`).
    * **Huy hiệu cam kết bên phải:** `✓ Chính hãng 100%` (`text-emerald-600`) và `⚡ Giao nhanh 2h` (`text-smart-blue`).
 3. **Tầng 3 — Thanh Danh mục Phổ biến / Submenu Quản trị (Sáng):**
    * **Trên các trang Storefront:** Nền xám sáng (`bg-slate-50/90 border-b border-slate-200/70`) hiển thị lối tắt `Phổ biến:` (`CPU / Vi xử lý`, `VGA / Card đồ họa`, `Mainboard / Bo mạch chủ`, `RAM`, `Ổ cứng SSD`, `Nguồn PSU`, `Vỏ Case`, `Tản nhiệt & Phụ kiện`) liên kết trực tiếp tới `?category=<code>`, cùng huy hiệu trạng thái xanh lá `● AI Compatibility Engine V4.2 Sẵn sàng`.

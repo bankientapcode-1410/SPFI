@@ -203,6 +203,8 @@ export function evaluateBuildOffline(items: BuildItemInput[]): PCBuilderEvaluate
           product.stock_quantity === 0
             ? 'Sản phẩm đã hết hàng'
             : `Tồn kho không đủ (còn ${product.stock_quantity}, yêu cầu ${qty})`,
+        issue_type:
+          product.stock_quantity === 0 ? 'OUT_OF_STOCK' : 'INSUFFICIENT_STOCK',
       });
     }
 

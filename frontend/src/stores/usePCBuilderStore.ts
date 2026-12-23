@@ -80,6 +80,33 @@ export interface ResolvedBuilderSlotItem {
   product: ProductSummaryDTO;
 }
 
+/** Ô lưu mà bản nháp đang gắn với. */
+export interface ActiveBuild {
+  /** 'guest' hoặc user_id của chủ ô lưu. */
+  owner: string;
+  slot_no: number;
+  name: string;
+  /** Chữ ký của bản lưu, so với bản nháp để biết có thay đổi chưa lưu hay không. */
+  signature: string;
+}
+
+export function getBuildSignature(items: BuildItemInput[]): string {
+  return items
+    .map((item) => `${item.product_id}:${item.quantity}`)
+    .sort()
+    .join(',');
+}
+
+function isActiveBuild(value: unknown): value is ActiveBuild {
+  const candidate = value as Partial<ActiveBuild> | null | undefined;
+  return (
+    typeof candidate?.owner === 'string' &&
+    typeof candidate.slot_no === 'number' &&
+    typeof candidate.name === 'string' &&
+    typeof candidate.signature === 'string'
+  );
+}
+
 export interface PCBuilderStoreState {
   coreSlots: Record<BuilderSlotCode, SelectedSlotItem[]>;
   peripherals: Record<PeripheralSlotCode, SelectedSlotItem[]>;
@@ -89,6 +116,7 @@ export interface PCBuilderStoreState {
   highlightedSlotCode: string | null;
   acknowledgedWarnings: boolean;
   slotNotice: string | null;
+  activeBuild: ActiveBuild | null;
 
   selectProduct: (slotCode: AllBuilderSlotCode, product: ProductSummaryDTO) => void;
   removeSlotProduct: (slotCode: AllBuilderSlotCode, productId: string) => void;
@@ -102,8 +130,10 @@ export interface PCBuilderStoreState {
   ) => void;
   loadFromResolved: (
     resolvedItems: ResolvedBuilderSlotItem[],
-    evaluation?: PCBuilderEvaluateResponse | null
+    evaluation?: PCBuilderEvaluateResponse | null,
+    activeBuild?: ActiveBuild | null
   ) => void;
+  setActiveBuild: (activeBuild: ActiveBuild | null) => void;
   clearBuild: () => void;
   setEvaluation: (evaluation: PCBuilderEvaluateResponse | null) => void;
   setHighlightedSlot: (slotCode: string | null) => void;
@@ -112,6 +142,14 @@ export interface PCBuilderStoreState {
   clearSlotNotice: () => void;
   getSelectedItemsInput: () => BuildItemInput[];
   triggerEvaluate: (options?: { immediate?: boolean }) => Promise<void> | void;
+}
+
+/** Bản nháp có linh kiện và khác với ô lưu đang mở (hoặc chưa gắn với ô nào). */
+export function hasUnsavedDraft(state: PCBuilderStoreState): boolean {
+  const items = state.getSelectedItemsInput();
+  return (
+    items.length > 0 && getBuildSignature(items) !== state.activeBuild?.signature
+  );
 }
 
 export const usePCBuilderStore = create<PCBuilderStoreState>()(
@@ -177,6 +215,7 @@ export const usePCBuilderStore = create<PCBuilderStoreState>()(
         highlightedSlotCode: null,
         acknowledgedWarnings: false,
         slotNotice: null,
+        activeBuild: null,
 
         selectProduct: (slotCode, product) => {
           const slotMeta = ALL_SLOT_CONFIG_MAP[slotCode];
@@ -449,7 +488,7 @@ export const usePCBuilderStore = create<PCBuilderStoreState>()(
           void get().triggerEvaluate();
         },
 
-        loadFromResolved: (resolvedItems, evaluation = null) => {
+        loadFromResolved: (resolvedItems, evaluation = null, activeBuild = null) => {
           clearPendingDebounce();
           abortInFlightEvaluation();
           const nextSeq = get().evaluationSeq + 1;
@@ -546,11 +585,16 @@ export const usePCBuilderStore = create<PCBuilderStoreState>()(
             highlightedSlotCode: null,
             acknowledgedWarnings: false,
             slotNotice: null,
+            activeBuild,
           });
 
           if (!evaluation && distinctIds.size > 0) {
             void get().triggerEvaluate({ immediate: true });
           }
+        },
+
+        setActiveBuild: (activeBuild) => {
+          set({ activeBuild });
         },
 
         clearBuild: () => {
@@ -567,6 +611,7 @@ export const usePCBuilderStore = create<PCBuilderStoreState>()(
             highlightedSlotCode: null,
             acknowledgedWarnings: false,
             slotNotice: null,
+            activeBuild: null,
           });
 
           try {
@@ -645,6 +690,7 @@ export const usePCBuilderStore = create<PCBuilderStoreState>()(
       partialize: (state) => ({
         coreSlots: state.coreSlots,
         peripherals: state.peripherals,
+        activeBuild: state.activeBuild,
       }),
       merge: (persistedState, currentState) => {
         const persisted = persistedState as
@@ -675,6 +721,9 @@ export const usePCBuilderStore = create<PCBuilderStoreState>()(
           ...currentState,
           coreSlots: mergedCoreSlots,
           peripherals: mergedPeripherals,
+          activeBuild: isActiveBuild(persisted?.activeBuild)
+            ? persisted.activeBuild
+            : null,
         };
       },
     }

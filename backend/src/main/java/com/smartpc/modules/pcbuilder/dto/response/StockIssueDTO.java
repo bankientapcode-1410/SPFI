@@ -1,6 +1,7 @@
 package com.smartpc.modules.pcbuilder.dto.response;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.smartpc.modules.pcbuilder.model.StockIssueType;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -30,4 +31,7 @@ public class StockIssueDTO {
     private int availableStock;
 
     private String reason;
+
+    @JsonProperty("issue_type")
+    private StockIssueType issueType;
 }

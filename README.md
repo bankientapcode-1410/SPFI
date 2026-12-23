@@ -9,7 +9,7 @@
 SmartPC là giải pháp thương mại điện tử chuyên sâu cho lĩnh vực phần cứng công nghệ và máy tính lắp ráp (Custom PC), tích hợp:
 1. **Hardware Rule Engine:** Đánh giá tương thích phần cứng đa chiều (Socket, Chuẩn RAM, Tổng công suất nguồn TDP, Chiều dài VGA vs Vỏ Case...) song song với độ trễ `< 2ms`.
 2. **AI Semantic Search & Reasoning (Google Gemini):** Trích xuất nhu cầu bằng ngôn ngữ tự nhiên, tìm kiếm theo độ tương tự vector và đóng vai trò "chuyên gia tư vấn phần cứng".
-3. **PC Profile & Bottleneck Detection:** Phân tích điểm nghẽn của cấu hình người dùng và đưa ra lộ trình nâng cấp tối ưu chi phí.
+3. **PC Builder & Bản lưu cấu hình:** Ráp cấu hình, lưu tối đa 5 bản và chia sẻ bằng mã cấu hình. Phân tích điểm nghẽn và gợi ý nâng cấp bằng AI sẽ bổ sung sau.
 
 ---
 
@@ -65,8 +65,7 @@ flowchart TD
 │   │       ├── auth/                # UC0: Đăng ký, Đăng nhập, OAuth2
 │   │       ├── product/             # UC1a, UC5: Sản phẩm, Danh mục, JSON Specs
 │   │       ├── ruleengine/          # UC6: Hardware Rule Engine, Caffeine Cache
-│   │       ├── pcbuilder/           # UC2: PC Builder & Real-time Rule Check
-│   │       ├── pcprofile/           # UC3: PC Profile & Bottleneck Detector
+│   │       ├── pcbuilder/           # UC2: PC Builder, Real-time Rule Check & Bản lưu cấu hình
 │   │       ├── ai/                  # UC1: Semantic Search, Gemini LLM Client
 │   │       ├── cart/                # UC4: Quản lý giỏ hàng & kiểm tra chéo
 │   │       ├── order/               # UC4, UC7: Checkout ACID, Quản lý đơn hàng

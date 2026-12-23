@@ -55,6 +55,9 @@ public enum ErrorCode {
     BUILDER_COMPATIBILITY_CONFLICT(HttpStatus.CONFLICT, "Cấu hình đang có xung đột phần cứng mức ERROR. Vui lòng khắc phục trước khi thêm vào giỏ"),
     BUILDER_WARNING_ACK_REQUIRED(HttpStatus.CONFLICT, "Cấu hình có cảnh báo kỹ thuật (WARNING). Vui lòng xác nhận rủi ro để tiếp tục"),
     BUILDER_PRODUCT_UNAVAILABLE(HttpStatus.CONFLICT, "Một hoặc nhiều linh kiện không tồn tại hoặc đã ngừng kinh doanh"),
+    SAVED_BUILD_INVALID_SLOT(HttpStatus.BAD_REQUEST, "Ô lưu cấu hình phải từ 1 đến 5"),
+    SAVED_BUILD_NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy bản lưu cấu hình"),
+    SAVED_BUILD_SLOT_OCCUPIED(HttpStatus.CONFLICT, "Ô lưu này đã có cấu hình. Vui lòng xác nhận ghi đè hoặc chọn ô khác"),
 
     // Cart, Order Checkout & VNPAY Payment Subsystem (UC4)
     CART_ITEM_NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy sản phẩm yêu cầu trong giỏ hàng"),

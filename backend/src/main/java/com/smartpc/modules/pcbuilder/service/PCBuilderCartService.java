@@ -221,8 +221,9 @@ public class PCBuilderCartService {
     }
 
     /**
-     * WBS 7.5.6: Khôi phục cấu hình chia sẻ từ URL (?items=id:qty,...) qua 1 lần fetch DB duy nhất,
-     * lọc bỏ linh kiện đã ngừng bán vào `dropped_product_ids` và đánh giá lại tương thích ngay.
+     * WBS 7.5.6 & 7.5.7: Nạp lại cấu hình từ bản lưu, mã cấu hình hoặc URL (?items=id:qty,...) qua 1 lần fetch DB
+     * và đánh giá lại tương thích ngay. Linh kiện ngừng bán vẫn được giữ và báo qua `stock_issues`;
+     * `dropped_product_ids` chỉ chứa ID không tồn tại trong DB.
      */
     public ResolveBuildResponseDTO resolveShareBuild(ResolveBuildRequest request) {
         List<BuildItemInput> items = request != null && request.getItems() != null
@@ -231,11 +232,11 @@ public class PCBuilderCartService {
 
         Map<String, Integer> qtyMap = requestValidator.validateEvaluateItems(items, true);
 
-        List<Product> fetched = productRepository.findAllActiveWithCategoryByIds(qtyMap.keySet());
-        List<Product> activeProducts = fetched != null ? fetched : Collections.emptyList();
+        List<Product> fetched = productRepository.findAllWithCategoryByIds(qtyMap.keySet());
+        List<Product> existingProducts = fetched != null ? fetched : Collections.emptyList();
 
         Map<String, Product> productById = new LinkedHashMap<>();
-        for (Product product : activeProducts) {
+        for (Product product : existingProducts) {
             if (product != null && product.getProductId() != null) {
                 productById.put(product.getProductId(), product);
             }

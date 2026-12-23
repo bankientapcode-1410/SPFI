@@ -49,7 +49,7 @@ export const CartCompatibilityBanner: React.FC<CartCompatibilityBannerProps> = (
             </div>
           </div>
           <Link
-            to={evaluation.builder_fix_url || '/builder'}
+            to="/builder"
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-smart-red hover:bg-red-700 text-white text-xs font-bold whitespace-nowrap transition self-start sm:self-center"
           >
             <Wrench className="w-3.5 h-3.5" />
@@ -87,7 +87,7 @@ export const CartCompatibilityBanner: React.FC<CartCompatibilityBannerProps> = (
             </div>
           </div>
           <Link
-            to={evaluation.builder_fix_url || '/builder'}
+            to="/builder"
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold whitespace-nowrap transition self-start sm:self-center"
           >
             <Wrench className="w-3.5 h-3.5" />

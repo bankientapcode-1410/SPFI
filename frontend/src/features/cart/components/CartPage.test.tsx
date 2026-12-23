@@ -4,6 +4,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { CartPage } from '../pages/CartPage';
 import { useCartStore } from '@/stores/useCartStore';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { usePCBuilderStore } from '@/stores/usePCBuilderStore';
+import { SAVED_BUILDS_STORAGE_KEY } from '@/stores/useSavedBuildsStore';
 import { cartService } from '@/services/cartService';
 
 describe('TC-UC4-12: CartPage Compatibility Banner & Highlight Items', () => {
@@ -17,7 +19,7 @@ describe('TC-UC4-12: CartPage Compatibility Banner & Highlight Items', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders error compatibility banner, highlights violating items, and links to PC Builder fix URL', async () => {
+  it('renders error compatibility banner, highlights violating items, and opens PC Builder without replacing the draft (TC-UC2-56)', async () => {
     useAuthStore.getState().setSession(
       {
         access_token: 'tok-test',
@@ -85,6 +87,40 @@ describe('TC-UC4-12: CartPage Compatibility Banner & Highlight Items', () => {
       },
     });
 
+    usePCBuilderStore.getState().loadFromResolved([
+      {
+        slot_code: 'GPU',
+        quantity: 1,
+        product: {
+          product_id: 'p-gpu-draft',
+          name: 'RTX 4070',
+          brand: 'ASUS',
+          category_code: 'GPU',
+          category_name: 'GPU',
+          image_url: '',
+          price: 18000000,
+          in_stock: true,
+          benchmark_score: 90,
+          key_specs: {},
+        },
+      },
+    ]);
+    const draftBefore = usePCBuilderStore.getState().getSelectedItemsInput();
+    const savedBefore = JSON.stringify({
+      version: 1,
+      builds: [
+        {
+          slot_no: 1,
+          name: 'Bản lưu',
+          items: [{ product_id: 'p-cpu-1', quantity: 1 }],
+          items_count: 1,
+          saved_total_price: 1000,
+          updated_at: '2026-12-24T03:15:00Z',
+        },
+      ],
+    });
+    localStorage.setItem(SAVED_BUILDS_STORAGE_KEY, savedBefore);
+
     vi.spyOn(cartService, 'evaluateCart').mockResolvedValue({
       success: true,
       status_code: 200,
@@ -129,12 +165,19 @@ describe('TC-UC4-12: CartPage Compatibility Banner & Highlight Items', () => {
     expect(banner).toHaveTextContent(/CPU socket LGA1700/i);
 
     const fixLink = screen.getByRole('link', { name: /Chỉnh sửa trong PC Builder/i });
-    expect(fixLink).toHaveAttribute('href', '/builder?items=p-cpu-1:1,p-mb-1:1');
+    expect(fixLink).toHaveAttribute('href', '/builder');
 
     await waitFor(() => {
       expect(screen.getByTestId('cart-item-row-p-cpu-1').className).toContain('border-red-300');
       expect(screen.getByTestId('cart-item-row-p-mb-1').className).toContain('border-red-300');
     });
+
+    useCartStore.getState().updateItemQuantity('p-cpu-1', 3);
+    useCartStore.getState().removeItem('p-mb-1');
+    expect(usePCBuilderStore.getState().getSelectedItemsInput()).toEqual(draftBefore);
+    expect(localStorage.getItem(SAVED_BUILDS_STORAGE_KEY)).toBe(savedBefore);
+    localStorage.removeItem(SAVED_BUILDS_STORAGE_KEY);
+    usePCBuilderStore.getState().clearBuild();
   });
 
   it('TC-UC9-08: hides voucher input for Guest and shows login prompt + stateless evaluate', async () => {

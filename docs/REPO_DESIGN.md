@@ -81,12 +81,9 @@ project1/
 │   │   │   │       │   ├── model/RuleSeverity.java, RuleOperator.java
 │   │   │   │       │   └── dto/CompatibilityResult.java
 │   │   │   │       ├── pcbuilder/         # UC2: PC Builder & Real-time Check
-│   │   │   │       │   ├── controller/PCBuilderController.java
-│   │   │   │       │   └── service/PCBuilderService.java
-│   │   │   │       ├── pcprofile/         # UC3: Hồ sơ PC, Bottleneck & Nâng cấp
-│   │   │   │       │   ├── controller/PCProfileController.java
-│   │   │   │       │   ├── service/PCProfileService.java
-│   │   │   │       │   └── entity/PCProfile.java, ProfileComponent.java
+│   │   │   │       │   ├── controller/PCBuilderController.java, SavedBuildController.java
+│   │   │   │       │   ├── service/PCBuilderService.java, SavedBuildService.java
+│   │   │   │       │   └── entity/SavedBuild.java, SavedBuildComponent.java
 │   │   │   │       ├── ai/                # UC1, UC3: Gemini LLM & pgvector Search
 │   │   │   │       │   ├── controller/AISearchController.java
 │   │   │   │       │   ├── service/AISearchService.java
@@ -127,10 +124,9 @@ project1/
 │   │   │   ├── home/                      # Screen 1: Trang chủ SmartPC
 │   │   │   ├── ai-search/                 # Screen 2a, 2b, 2c: Giao diện AI Search & Fallback
 │   │   │   ├── product-detail/            # Screen 3: Chi tiết SP & Mini Compat Checker
-│   │   │   ├── pc-builder/                # Screen 4: 8-slot PC Builder & Rule Diagnostics
+│   │   │   ├── pc-builder/                # Screen 4: 8-slot PC Builder, Rule Diagnostics & Bản lưu cấu hình
 │   │   │   ├── cart/                      # Screen 5a: Giỏ hàng & cảnh báo ẩn
 │   │   │   ├── checkout/                  # Screen 5b, 5c: One-page checkout & xác nhận đơn
-│   │   │   ├── pc-profile/                # Screen 6: PC Profile & Lộ trình nâng cấp AI
 │   │   │   └── admin/                     # Quản lý SP, Đơn hàng, Luật, Dashboard KPI
 │   │   ├── services/                      # Axios API clients
 │   │   ├── stores/                        # Zustand Global State

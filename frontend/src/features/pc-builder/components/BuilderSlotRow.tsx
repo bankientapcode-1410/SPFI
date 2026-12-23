@@ -26,6 +26,7 @@ import type {
   SlotDiagnosticDTO,
   SlotMetadata,
   SlotStatusLevel,
+  StockIssueDTO,
 } from '@/features/pc-builder/types/builder.types';
 import { getProductImageFallback } from '@/utils/productImageFallback';
 
@@ -33,6 +34,8 @@ interface BuilderSlotRowProps {
   config: SlotMetadata;
   items: SelectedSlotItem[];
   diagnostic?: SlotDiagnosticDTO;
+  /** undefined khi cấu hình chưa được đánh giá lần nào. */
+  stockIssues?: StockIssueDTO[];
   isHighlighted?: boolean;
   onOpenPicker: (slotCode: AllBuilderSlotCode) => void;
   onRemoveItem: (slotCode: AllBuilderSlotCode, productId: string) => void;
@@ -174,10 +177,66 @@ function renderStatusBadge(status: SlotStatusLevel, hasItems: boolean) {
   }
 }
 
+interface StockPresentation {
+  label: string;
+  /** Nội dung cần khách xử lý, null khi mua được bình thường. */
+  notice: string | null;
+  isDiscontinued: boolean;
+}
+
+function getStockPresentation(
+  item: SelectedSlotItem,
+  stockIssues: StockIssueDTO[] | undefined
+): StockPresentation {
+  const issue = stockIssues?.find(
+    (candidate) => candidate.product_id === item.product.product_id
+  );
+  if (issue?.issue_type === 'DISCONTINUED') {
+    return {
+      label: 'Ngừng kinh doanh',
+      notice:
+        'Sản phẩm đã ngừng kinh doanh. Hãy đổi sang linh kiện khác để thêm vào giỏ hàng.',
+      isDiscontinued: true,
+    };
+  }
+  if (issue && issue.available_stock > 0) {
+    return {
+      label: `Chỉ còn ${issue.available_stock} sản phẩm`,
+      notice: `Bạn đang chọn ${issue.requested_quantity} nhưng chỉ còn ${issue.available_stock} sản phẩm. Hãy giảm số lượng để thêm vào giỏ hàng.`,
+      isDiscontinued: false,
+    };
+  }
+  if (issue || (!stockIssues && !item.product.in_stock)) {
+    return {
+      label: 'Hết hàng',
+      notice:
+        'Sản phẩm đã hết hàng. Hãy đổi sang linh kiện khác để thêm vào giỏ hàng.',
+      isDiscontinued: false,
+    };
+  }
+  return { label: 'Còn hàng', notice: null, isDiscontinued: false };
+}
+
+/** Link tới trang chi tiết, trừ khi sản phẩm đã ngừng bán (trang đó không còn). */
+const ProductLink: React.FC<{
+  productId: string;
+  isDisabled: boolean;
+  className: string;
+  children: React.ReactNode;
+}> = ({ productId, isDisabled, className, children }) =>
+  isDisabled ? (
+    <span className={className}>{children}</span>
+  ) : (
+    <Link to={`/products/${productId}`} className={className}>
+      {children}
+    </Link>
+  );
+
 export const BuilderSlotRow: React.FC<BuilderSlotRowProps> = ({
   config,
   items,
   diagnostic,
+  stockIssues,
   isHighlighted = false,
   onOpenPicker,
   onRemoveItem,
@@ -255,6 +314,7 @@ export const BuilderSlotRow: React.FC<BuilderSlotRowProps> = ({
           {items.map((item) => {
             const { product, quantity } = item;
             const lineTotal = product.price * quantity;
+            const stock = getStockPresentation(item, stockIssues);
             const specTags = config.highlight_specs
               .map((spec) => {
                 const formatted = formatSpecValue(
@@ -272,8 +332,9 @@ export const BuilderSlotRow: React.FC<BuilderSlotRowProps> = ({
               >
                 {/* Left: Image & Info */}
                 <div className="flex items-start gap-3 min-w-0 flex-1">
-                  <Link
-                    to={`/products/${product.product_id}`}
+                  <ProductLink
+                    productId={product.product_id}
+                    isDisabled={stock.isDiscontinued}
                     className="w-16 h-16 rounded-xl bg-white border border-slate-200 p-1.5 flex items-center justify-center flex-shrink-0 overflow-hidden"
                   >
                     <img
@@ -288,7 +349,7 @@ export const BuilderSlotRow: React.FC<BuilderSlotRowProps> = ({
                           getProductImageFallback(product.category_code);
                       }}
                     />
-                  </Link>
+                  </ProductLink>
 
                   <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex items-center gap-2 flex-wrap">
@@ -297,21 +358,34 @@ export const BuilderSlotRow: React.FC<BuilderSlotRowProps> = ({
                       </span>
                       <span
                         className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                          product.in_stock
-                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                            : 'bg-red-50 text-smart-red border border-red-200'
+                          stock.notice
+                            ? 'bg-red-50 text-smart-red border border-red-200'
+                            : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                         }`}
                       >
-                        {product.in_stock ? 'Còn hàng' : 'Hết hàng'}
+                        {stock.label}
                       </span>
                     </div>
 
-                    <Link
-                      to={`/products/${product.product_id}`}
-                      className="block text-sm font-bold text-slate-800 hover:text-smart-blue transition line-clamp-2 leading-snug"
+                    <ProductLink
+                      productId={product.product_id}
+                      isDisabled={stock.isDiscontinued}
+                      className={`block text-sm font-bold text-slate-800 transition line-clamp-2 leading-snug ${
+                        stock.isDiscontinued ? '' : 'hover:text-smart-blue'
+                      }`}
                     >
                       {product.name}
-                    </Link>
+                    </ProductLink>
+
+                    {stock.notice && (
+                      <p
+                        data-testid={`stock-notice-${product.product_id}`}
+                        className="flex items-start gap-1.5 text-xs font-semibold text-smart-red"
+                      >
+                        <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 mt-px" />
+                        <span>{stock.notice}</span>
+                      </p>
+                    )}
 
                     {specTags.length > 0 && (
                       <div className="flex flex-wrap gap-1.5">

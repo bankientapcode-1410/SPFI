@@ -6,6 +6,7 @@ import type {
   PeripheralSlotCode,
   SelectedSlotItem,
   SlotDiagnosticDTO,
+  StockIssueDTO,
 } from '@/features/pc-builder/types/builder.types';
 import {
   CORE_SLOT_CONFIGS,
@@ -18,6 +19,8 @@ interface BuilderSlotListProps {
   coreSlots: Record<BuilderSlotCode, SelectedSlotItem[]>;
   peripherals: Record<PeripheralSlotCode, SelectedSlotItem[]>;
   slotStatuses?: Record<string, SlotDiagnosticDTO>;
+  /** undefined khi cấu hình chưa được đánh giá lần nào. */
+  stockIssues?: StockIssueDTO[];
   highlightedSlotCode?: string | null;
   onOpenPicker: (slotCode: AllBuilderSlotCode) => void;
   onRemoveItem: (slotCode: AllBuilderSlotCode, productId: string) => void;
@@ -33,6 +36,7 @@ export const BuilderSlotList: React.FC<BuilderSlotListProps> = ({
   coreSlots,
   peripherals,
   slotStatuses,
+  stockIssues,
   highlightedSlotCode,
   onOpenPicker,
   onRemoveItem,
@@ -120,6 +124,7 @@ export const BuilderSlotList: React.FC<BuilderSlotListProps> = ({
                 config={config}
                 items={coreSlots[slotCode] || []}
                 diagnostic={slotStatuses?.[slotCode]}
+                stockIssues={stockIssues}
                 isHighlighted={highlightedSlotCode === slotCode}
                 onOpenPicker={onOpenPicker}
                 onRemoveItem={onRemoveItem}
@@ -167,6 +172,7 @@ export const BuilderSlotList: React.FC<BuilderSlotListProps> = ({
                   key={slotCode}
                   config={config}
                   items={peripherals[slotCode] || []}
+                  stockIssues={stockIssues}
                   isHighlighted={highlightedSlotCode === slotCode}
                   onOpenPicker={onOpenPicker}
                   onRemoveItem={onRemoveItem}

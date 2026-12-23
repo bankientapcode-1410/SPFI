@@ -149,7 +149,7 @@ class PCBuilderEvaluationServiceTest {
                 .specs(Map.of("supported_sockets", List.of("AM5")))
                 .build();
 
-        when(productRepository.findAllActiveWithCategoryByIds(anyCollection()))
+        when(productRepository.findAllWithCategoryByIds(anyCollection()))
                 .thenReturn(List.of(cpu, motherboard));
 
         List<BuildItemInput> items = List.of(
@@ -225,7 +225,7 @@ class PCBuilderEvaluationServiceTest {
                 .specs(Map.of("rated_wattage_w", 650))
                 .build();
 
-        when(productRepository.findAllActiveWithCategoryByIds(anyCollection()))
+        when(productRepository.findAllWithCategoryByIds(anyCollection()))
                 .thenReturn(List.of(cpu, gpu, cooler, psu));
 
         List<BuildItemInput> items = List.of(
@@ -406,7 +406,7 @@ class PCBuilderEvaluationServiceTest {
                 .specs(Map.of("interface_type", "SATA III 6Gb/s", "form_factor", "2.5 inch", "capacity_gb", 500, "tdp_w", 2))
                 .build();
 
-        when(productRepository.findAllActiveWithCategoryByIds(anyCollection()))
+        when(productRepository.findAllWithCategoryByIds(anyCollection()))
                 .thenReturn(List.of(motherboard, ssdM2, ssdSata));
 
         List<BuildItemInput> items = List.of(

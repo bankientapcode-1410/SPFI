@@ -140,7 +140,7 @@ class PCBuilderQuickFixServiceTest {
         Product cpu14700k = product("cpu-14700k", "Intel Core i7-14700K", "INTEL", "CPU", 10_890_000, 10, 94.0,
                 Map.of("socket_type", "LGA1700", "tdp_w", 125));
 
-        when(productRepository.findAllActiveWithCategoryByIds(anyCollection()))
+        when(productRepository.findAllWithCategoryByIds(anyCollection()))
                 .thenReturn(List.of(cpuI9, mbB650));
 
         when(productRepository.findAll(any(Specification.class), any(Pageable.class)))
@@ -216,7 +216,7 @@ class PCBuilderQuickFixServiceTest {
         Product mbLga1700Ddr5 = product("mb-z790-d5", "GIGABYTE Z790 AORUS ELITE AX", "GIGABYTE", "MOTHERBOARD", 6_990_000, 12, 88.0,
                 Map.of("supported_sockets", List.of("LGA1700"), "supported_memory_types", List.of("DDR5")));
 
-        when(productRepository.findAllActiveWithCategoryByIds(anyCollection()))
+        when(productRepository.findAllWithCategoryByIds(anyCollection()))
                 .thenReturn(List.of(cpuI9, mbB650, ramDdr5));
 
         when(productRepository.findAll(any(Specification.class), any(Pageable.class)))
@@ -264,7 +264,7 @@ class PCBuilderQuickFixServiceTest {
         Product mbC = product("mb-c", "Board C (Clean 95pts)", "GIGABYTE", "MOTHERBOARD", 6_500_000, 10, 95.0,
                 Map.of("supported_sockets", List.of("LGA1700"), "m2_slots", 3));
 
-        when(productRepository.findAllActiveWithCategoryByIds(anyCollection()))
+        when(productRepository.findAllWithCategoryByIds(anyCollection()))
                 .thenReturn(List.of(cpuI9, mbOld, ssd1));
         when(productRepository.findAll(any(Specification.class), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(mbA, mbB, mbC)))
@@ -316,7 +316,7 @@ class PCBuilderQuickFixServiceTest {
         Product gpuExact = product("gpu-320", "RTX 4070 Ti Slim (320mm)", "MSI", "GPU", 24_490_000, 8, 92.0,
                 Map.of("length_mm", 320, "vram_gb", 16, "tdp_w", 285));
 
-        when(productRepository.findAllActiveWithCategoryByIds(anyCollection()))
+        when(productRepository.findAllWithCategoryByIds(anyCollection()))
                 .thenReturn(List.of(pcCase));
         when(productRepository.findAll(any(Specification.class), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(gpuTooLong, gpuShort, gpuExact)));
@@ -390,7 +390,7 @@ class PCBuilderQuickFixServiceTest {
         Product psu850 = product("psu-850", "Corsair RM850e", "CORSAIR", "PSU", 3_390_000, 15, 88.0,
                 Map.of("rated_wattage_w", 850));
 
-        when(productRepository.findAllActiveWithCategoryByIds(anyCollection()))
+        when(productRepository.findAllWithCategoryByIds(anyCollection()))
                 .thenReturn(List.of(cpu, gpu, psu650));
         when(productRepository.findAll(any(Specification.class), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(psu550, psu850)));

@@ -3,8 +3,8 @@
 
 * **Mã kế hoạch:** `PLAN-UC2-PC-BUILDER`
 * **Master DD:** [dd-uc2-pc-builder.md](../detail-design/dd-uc2-pc-builder.md) — Feature Index §3 & Shared-File Ownership §3.1 (nguồn chuẩn về `Owned Files` / `Test Target`, plan này không lặp lại)
-* **Use-Case & WBS:** `UC2` — `7.5.1` $\rightarrow$ `7.5.6` (phụ thuộc `UC6` Rule Engine & `UC5` Catalog đã `DONE`)
-* **Trạng thái tổng:** `DONE`
+* **Use-Case & WBS:** `UC2` — `7.5.1` $\rightarrow$ `7.5.7` (phụ thuộc `UC6` Rule Engine & `UC5` Catalog đã `DONE`)
+* **Trạng thái tổng:** `7.5.1..7.5.7` `DONE`
 
 ---
 
@@ -25,7 +25,8 @@ flowchart LR
     W2 --> W3a & W3b
     W3a --> W4
     W3b --> W4
-    W4 --> W5 --> WF
+    W6["Wave 6<br/>7.5.7 Saved Builds & Code"]
+    W4 --> W5 --> WF --> W6
 ```
 
 ---
@@ -42,6 +43,7 @@ flowchart LR
 | `Wave 4` | `7.5.4` Risk Gatekeeper ([dd-uc2-risk-gatekeeper.md](../detail-design/uc2-pc-builder/dd-uc2-risk-gatekeeper.md)) | `Scoped Subagent` | `PCBuilderEvaluationService.java`, tạo `PCBuilderCartService.java`, `PCBuilderPage.tsx`, `usePCBuilderStore.ts`, `builder.types.ts` | `Wave 3` (`7.5.3`) | `PCBuilderGatekeeperTest` (`TC-UC2-15..18`) + FE `TC-UC2-19` | `DONE` |
 | `Wave 5` | `7.5.6` Add-to-Cart, `+ Builder` & Share URL ([dd-uc2-add-to-cart.md](../detail-design/uc2-pc-builder/dd-uc2-add-to-cart.md)) | `Scoped Subagent` | `PCBuilderController.java` (`/add-to-cart`, `/resolve`), `PCBuilderCartService.java`, `PCBuilderPage.tsx`, `builder.types.ts`, `ProductCard.tsx`, `ProductDetailPage.tsx` | `Wave 4` | `PCBuilderCartServiceTest` (`TC-UC2-25..26`, `28`; `TC-UC2-27` hoãn tới `UC0`/`UC4`) + FE `TC-UC2-29` | `DONE` |
 | `Final Wave` | Integration: `App.tsx` route `/builder` + badge `useCartStore` (7.5.6 §3.3, Header `AGENTS.md` §4), gắn `QuickFixPanel` vào `SlotViolationBanner.renderQuickFix`, smoke flow chọn linh kiện $\rightarrow$ evaluate $\rightarrow$ quick-fix $\rightarrow$ add-to-cart | `Coordinator` | `App.tsx`, `PCBuilderPage.tsx` | `Wave 5` | `TC-UC2-30` + `mvn test` + `npm --prefix frontend run build` pass | `DONE` |
+| `Wave 6` | `7.5.7` 5 bản lưu, mã cấu hình & gỡ `PC Profile` ([dd-uc2-saved-builds.md](../detail-design/uc2-pc-builder/dd-uc2-saved-builds.md)) | `Coordinator` | `V16__saved_pc_builds.sql`, `ErrorCode.java`, `builder.types.ts`, `usePCBuilderStore.ts`, `PCBuilderPage.tsx`, `BuilderBottomBar.tsx`, `BuilderSlotRow.tsx`, `App.tsx`, `CartCompatibilityBanner.tsx`, `ProductRepository.java`, `StockIssueDTO.java`, 4 service `PCBuilder{Evaluation,Cart,Candidate,QuickFix}Service.java` | `Final Wave`, `UC0`, `UC4` | `TC-UC2-35..57` + `mvn test` + `npm --prefix frontend test` + `npm --prefix frontend run build` pass | `DONE` |
 
 * Trạng thái: `TODO` / `IN_PROGRESS` / `DONE` / `BLOCKED` (ghi rõ lý do).
 * `Wave 3` là Wave song song duy nhất: `7.5.3` (chỉ FE) và `7.5.5` không ghi chung file nào.
@@ -53,4 +55,4 @@ flowchart LR
 1. **Test runner Frontend (Đã chốt):** User đồng ý bổ sung `vitest`, `@testing-library/react`, `@testing-library/jest-dom` và `jsdom` (tương thích Node 20 CI/Docker & Vite 5.4) kèm script `test` trong `frontend/package.json`, mở khóa toàn bộ 11 FE tests (`TC-UC2-03..04`, `10..14`, `19`, `24`, `29..30`).
 2. **Ranh giới `UC0`/`UC4` chưa hoàn thiện:** `7.5.6` chỉ chạy luồng Guest (`cart_persisted = false`); nhánh ghi `carts`/`cart_items` cho user đăng nhập để trống tới khi có `UC0`/`UC4` (Master §2.4) — `TC-UC2-27` (ACID persistence) ở trạng thái hoãn.
 3. **Nhánh liên UC1:** `7.5.3` chỉ thêm listener `smartpc:ask-ai-build` vào `AIChatWidget.tsx`; không đổi contract `POST /api/v1/ai/chat`.
-4. **Không có Flyway mới:** UC2 không tạo bảng (Master §2.1); nếu Sub-DD phát sinh nhu cầu DDL, Coordinator đặt số `V12__*.sql` sau khi cập nhật DD.
+4. **Flyway:** `7.5.1..7.5.6` không có migration; `7.5.7` dùng `V16` để mở rộng `pc_profiles` & `profile_components`. Với `7.5.1..7.5.6` UC2 không tạo bảng (Master §2.1); nếu Sub-DD phát sinh nhu cầu DDL, Coordinator đặt số `V12__*.sql` sau khi cập nhật DD.

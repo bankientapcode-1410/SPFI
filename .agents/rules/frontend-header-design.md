@@ -9,12 +9,11 @@ Mọi AI Agent khi phát triển hoặc chỉnh sửa giao diện Frontend của
    - **Phải:** Cụm tiện ích gồm Tổng đài tư vấn (`1900 8899`), bộ chọn ngôn ngữ (`VN`), bộ chuyển đổi chế độ `Store` / `Admin`, nút Giỏ hàng có badge số lượng (`bg-smart-red`), và nút `Đăng nhập`.
 
 2. **Tầng 2 — Secondary Navigation Bar (`bg-white border-b border-slate-200/70`, `h-11`):**
-   - **Menu bên trái:** Gồm đúng 5 mục theo thứ tự:
+   - **Menu bên trái:** Gồm đúng 4 mục theo thứ tự (`PC Profile` đã gộp vào `PC Builder`, không thêm lại):
      1. `Sản phẩm` (`/products`)
      2. `Danh mục linh kiện` (`/products?category=CPU`)
      3. `PC Builder` (`/#builder`, kèm icon `Wrench` màu `text-smart-blue` — **chỉ để tên `PC Builder`, tuyệt đối KHÔNG thêm `(AI)` và KHÔNG thêm badge/icon `PRO` bên cạnh**)
-     4. `PC Profile` (`/#profile`, kèm icon `Bot` màu `text-smart-blue`)
-     5. `Hỗ trợ kỹ thuật` (`/#support`, kèm icon `Headphones` màu `text-slate-500`)
+     4. `Hỗ trợ kỹ thuật` (`/#support`, kèm icon `Headphones` màu `text-slate-500`)
    - **Bên phải:** Huy hiệu cam kết `Chính hãng 100%` và `Giao nhanh 2h`.
 
 3. **Tầng 3 — Context Bar (Storefront vs Admin):**

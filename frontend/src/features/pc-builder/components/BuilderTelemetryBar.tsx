@@ -283,8 +283,8 @@ export const BuilderTelemetryBar: React.FC<BuilderTelemetryBarProps> = ({
               Chỉ số cân bằng
             </span>
             <span
-              title="Ước lượng nhanh dựa trên benchmark_score của CPU/GPU; phân tích nghẽn cổ chai theo từng tựa game sẽ có tại PC Profile"
-              aria-label="Ước lượng nhanh dựa trên benchmark_score của CPU/GPU; phân tích nghẽn cổ chai theo từng tựa game sẽ có tại PC Profile"
+              title="Ước lượng nhanh dựa trên benchmark_score của CPU/GPU; phân tích nghẽn cổ chai theo từng tựa game sẽ được bổ sung sau"
+              aria-label="Ước lượng nhanh dựa trên benchmark_score của CPU/GPU; phân tích nghẽn cổ chai theo từng tựa game sẽ được bổ sung sau"
               className="text-slate-400 hover:text-smart-blue cursor-help inline-flex items-center"
             >
               <Info className="w-3.5 h-3.5" />

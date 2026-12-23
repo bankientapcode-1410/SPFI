@@ -173,9 +173,10 @@ describe('BuilderTelemetryBar (WBS 7.5.3)', () => {
       'bg-amber-500'
     );
     const balanceTooltip = screen.getByLabelText(
-      /phân tích nghẽn cổ chai.*PC Profile$/i
+      /phân tích nghẽn cổ chai.*bổ sung sau$/i
     );
     expect(balanceTooltip).toBeInTheDocument();
+    expect(balanceTooltip.getAttribute('aria-label')).not.toMatch(/PC Profile/i);
     expect(balanceTooltip.getAttribute('aria-label')).not.toMatch(/\bUC\d/i);
   });
 });

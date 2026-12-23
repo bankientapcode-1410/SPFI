@@ -154,7 +154,7 @@ export const AdminRuleListPage: React.FC = () => {
             Quản lý tập luật tương thích phần cứng
           </h1>
           <p className="text-sm text-ink-muted mt-1">
-            Cấu hình tập luật kiểm tra cho PC Builder, PC Profile và Giỏ hàng · Caffeine Cache &lt; 2 ms
+            Cấu hình tập luật kiểm tra cho PC Builder và Giỏ hàng · Caffeine Cache &lt; 2 ms
           </p>
         </div>
 

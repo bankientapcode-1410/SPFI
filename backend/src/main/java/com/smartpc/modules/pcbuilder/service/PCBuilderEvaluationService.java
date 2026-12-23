@@ -8,6 +8,7 @@ import com.smartpc.modules.pcbuilder.dto.response.StockIssueDTO;
 import com.smartpc.modules.pcbuilder.model.BuilderGateStatus;
 import com.smartpc.modules.pcbuilder.model.BuilderSlotCode;
 import com.smartpc.modules.pcbuilder.model.SlotStatusLevel;
+import com.smartpc.modules.pcbuilder.model.StockIssueType;
 import com.smartpc.modules.pcbuilder.validator.PCBuilderRequestValidator;
 import com.smartpc.modules.product.entity.Product;
 import com.smartpc.modules.product.repository.ProductRepository;
@@ -52,8 +53,9 @@ public class PCBuilderEvaluationService {
             return buildEmptyResponse(startNs);
         }
 
-        // Single-fetch DB ngắn hạn, giải phóng connection ngay trước khi tính toán Rule Engine
-        List<Product> fetched = productRepository.findAllActiveWithCategoryByIds(qtyMap.keySet());
+        // Single-fetch DB ngắn hạn, giải phóng connection ngay trước khi tính toán Rule Engine.
+        // Lấy cả sản phẩm ngừng bán để chúng còn nằm trong cấu hình và được báo qua stock_issues.
+        List<Product> fetched = productRepository.findAllWithCategoryByIds(qtyMap.keySet());
         List<Product> products = fetched != null ? fetched : Collections.emptyList();
 
         Set<String> foundIds = products.stream()
@@ -108,19 +110,9 @@ public class PCBuilderEvaluationService {
             long unitPrice = product.getPrice() != null ? Math.max(0L, product.getPrice().longValue()) : 0L;
             totalPrice += unitPrice * quantity;
 
-            int availableStock = product.getStockQuantity() != null ? Math.max(0, product.getStockQuantity()) : 0;
-            if (availableStock < quantity) {
-                String reason = availableStock == 0
-                        ? "Sản phẩm đã hết hàng"
-                        : "Tồn kho không đủ (còn " + availableStock + ", yêu cầu " + quantity + ")";
-                stockIssues.add(StockIssueDTO.builder()
-                        .productId(product.getProductId())
-                        .name(product.getName())
-                        .slotCode(categoryCode)
-                        .requestedQuantity(quantity)
-                        .availableStock(availableStock)
-                        .reason(reason)
-                        .build());
+            StockIssueDTO stockIssue = detectStockIssue(product, categoryCode, quantity);
+            if (stockIssue != null) {
+                stockIssues.add(stockIssue);
             }
 
             BuilderSlotCode.fromCode(categoryCode).ifPresent(slot ->
@@ -198,6 +190,39 @@ public class PCBuilderEvaluationService {
                 .gateStatus(gateStatus)
                 .stockIssues(stockIssues)
                 .missingRecommendedSlots(missingRecommendedSlots)
+                .build();
+    }
+
+    private StockIssueDTO detectStockIssue(Product product, String categoryCode, int quantity) {
+        boolean discontinued = Boolean.FALSE.equals(product.getIsActive()) || product.getDeletedAt() != null;
+        // Sản phẩm ngừng bán không mua được dù DB còn ghi nhận tồn kho.
+        int availableStock = !discontinued && product.getStockQuantity() != null
+                ? Math.max(0, product.getStockQuantity())
+                : 0;
+        if (availableStock >= quantity) {
+            return null;
+        }
+
+        StockIssueType issueType;
+        String reason;
+        if (discontinued) {
+            issueType = StockIssueType.DISCONTINUED;
+            reason = "Sản phẩm đã ngừng kinh doanh";
+        } else if (availableStock == 0) {
+            issueType = StockIssueType.OUT_OF_STOCK;
+            reason = "Sản phẩm đã hết hàng";
+        } else {
+            issueType = StockIssueType.INSUFFICIENT_STOCK;
+            reason = "Tồn kho không đủ (còn " + availableStock + ", yêu cầu " + quantity + ")";
+        }
+        return StockIssueDTO.builder()
+                .productId(product.getProductId())
+                .name(product.getName())
+                .slotCode(categoryCode)
+                .requestedQuantity(quantity)
+                .availableStock(availableStock)
+                .reason(reason)
+                .issueType(issueType)
                 .build();
     }
 

@@ -12,7 +12,9 @@ import com.smartpc.modules.pcbuilder.dto.request.ResolveBuildRequest;
 import com.smartpc.modules.pcbuilder.dto.response.AddBuildToCartResponseDTO;
 import com.smartpc.modules.pcbuilder.dto.response.ResolveBuildResponseDTO;
 import com.smartpc.modules.pcbuilder.dto.response.ValidatedCartItemDTO;
+import com.smartpc.modules.pcbuilder.dto.response.StockIssueDTO;
 import com.smartpc.modules.pcbuilder.model.BuilderGateStatus;
+import com.smartpc.modules.pcbuilder.model.StockIssueType;
 import com.smartpc.modules.pcbuilder.service.PCBuilderCandidateService;
 import com.smartpc.modules.pcbuilder.service.PCBuilderCartService;
 import com.smartpc.modules.pcbuilder.service.PCBuilderEvaluationService;
@@ -403,7 +405,7 @@ class PCBuilderCartServiceTest {
                 .specs(Map.of("socket_type", "LGA1700", "core_count", 14, "tdp_w", 125))
                 .build();
 
-        when(productRepository.findAllActiveWithCategoryByIds(anyCollection()))
+        when(productRepository.findAllWithCategoryByIds(anyCollection()))
                 .thenReturn(List.of(validCpu));
 
         ResolveBuildRequest request = ResolveBuildRequest.builder()
@@ -415,7 +417,7 @@ class PCBuilderCartServiceTest {
 
         ResolveBuildResponseDTO result = cartService.resolveShareBuild(request);
 
-        verify(productRepository, times(1)).findAllActiveWithCategoryByIds(anyCollection());
+        verify(productRepository, times(1)).findAllWithCategoryByIds(anyCollection());
 
         assertEquals(1, result.getResolvedItems().size());
         assertEquals("CPU", result.getResolvedItems().get(0).getSlotCode());
@@ -468,6 +470,8 @@ class PCBuilderCartServiceTest {
                 .build();
 
         when(productRepository.findAllActiveWithCategoryByIds(anyCollection()))
+                .thenReturn(List.of(ssdSata));
+        when(productRepository.findAllWithCategoryByIds(anyCollection()))
                 .thenReturn(List.of(ssdSata));
 
         AddBuildToCartRequest addReq = AddBuildToCartRequest.builder()
@@ -543,5 +547,90 @@ class PCBuilderCartServiceTest {
         assertTrue(res.isCartPersisted());
         assertEquals("cart-db-999", res.getCartId());
         verify(persistentCartService, times(1)).mergeItems(eq("user-auth-1"), eq(Map.of(cpu.getProductId(), 1)));
+    }
+
+    @Test
+    @DisplayName("TC-UC2-53: /resolve giữ món ngừng bán và hết hàng trong cấu hình, báo qua stock_issues và tính đủ giá")
+    void testResolveKeepsDiscontinuedAndOutOfStockItems() throws Exception {
+        when(ruleCacheManager.getPreIndexedRules())
+                .thenReturn(new PreIndexedRuleCache(Collections.emptyMap(), Collections.emptyList()));
+        when(productRepository.findAllWithCategoryByIds(anyCollection()))
+                .thenReturn(List.of(discontinuedCpu(), outOfStockRam()));
+
+        ResolveBuildResponseDTO result = cartService.resolveShareBuild(ResolveBuildRequest.builder()
+                .items(List.of(
+                        BuildItemInput.builder().productId("cpu-discontinued").quantity(1).slotCode("CPU").build(),
+                        BuildItemInput.builder().productId("ram-oos").quantity(1).slotCode("RAM").build()
+                ))
+                .build());
+
+        assertEquals(2, result.getResolvedItems().size());
+        assertTrue(result.getDroppedProductIds().isEmpty());
+        assertEquals(BuilderGateStatus.BLOCKED_OUT_OF_STOCK, result.getEvaluation().getGateStatus());
+        assertEquals(11_280_000L, result.getEvaluation().getTelemetry().getTotalPrice());
+
+        List<StockIssueDTO> issues = result.getEvaluation().getStockIssues();
+        assertEquals(2, issues.size());
+        assertEquals("cpu-discontinued", issues.get(0).getProductId());
+        assertEquals(StockIssueType.DISCONTINUED, issues.get(0).getIssueType());
+        assertEquals(0, issues.get(0).getAvailableStock());
+        assertEquals(StockIssueType.OUT_OF_STOCK, issues.get(1).getIssueType());
+
+        mockMvc.perform(post("/api/v1/pc-builder/resolve")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"items\":[{\"product_id\":\"cpu-discontinued\",\"quantity\":1}]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.evaluation.stock_issues[0].issue_type").value("DISCONTINUED"))
+                .andExpect(jsonPath("$.data.evaluation.stock_issues[0].reason").value("Sản phẩm đã ngừng kinh doanh"));
+    }
+
+    @Test
+    @DisplayName("TC-UC2-54: /add-to-cart vẫn chặn món ngừng bán (409 BUILDER_PRODUCT_UNAVAILABLE) và hết hàng (409 PROD_OUT_OF_STOCK)")
+    void testAddToCartStillBlocksDiscontinuedAndOutOfStockItems() {
+        when(productRepository.findAllActiveWithCategoryByIds(anyCollection())).thenReturn(Collections.emptyList());
+        BusinessException discontinuedEx = assertThrows(BusinessException.class,
+                () -> cartService.addBuildToCart(singleItemRequest("cpu-discontinued"), null));
+        assertEquals(HttpStatus.CONFLICT, discontinuedEx.getHttpStatus());
+        assertEquals(ErrorCode.BUILDER_PRODUCT_UNAVAILABLE.getCode(), discontinuedEx.getErrorCode());
+
+        when(ruleCacheManager.getPreIndexedRules())
+                .thenReturn(new PreIndexedRuleCache(Collections.emptyMap(), Collections.emptyList()));
+        when(productRepository.findAllActiveWithCategoryByIds(anyCollection())).thenReturn(List.of(outOfStockRam()));
+        BusinessException outOfStockEx = assertThrows(BusinessException.class,
+                () -> cartService.addBuildToCart(singleItemRequest("ram-oos"), null));
+        assertEquals(HttpStatus.CONFLICT, outOfStockEx.getHttpStatus());
+        assertEquals(ErrorCode.PROD_OUT_OF_STOCK.getCode(), outOfStockEx.getErrorCode());
+
+        verify(productRepository, never()).findAllWithCategoryByIds(anyCollection());
+    }
+
+    private AddBuildToCartRequest singleItemRequest(String productId) {
+        return AddBuildToCartRequest.builder()
+                .items(List.of(BuildItemInput.builder().productId(productId).quantity(1).build()))
+                .acknowledgedWarnings(true)
+                .build();
+    }
+
+    private Product discontinuedCpu() {
+        return Product.builder()
+                .productId("cpu-discontinued")
+                .name("Intel Core i5-14600K")
+                .category(Category.builder().categoryCode("CPU").categoryName("CPU").build())
+                .price(7_990_000)
+                .stockQuantity(12)
+                .isActive(false)
+                .specs(Map.of("socket_type", "LGA1700", "tdp_w", 125))
+                .build();
+    }
+
+    private Product outOfStockRam() {
+        return Product.builder()
+                .productId("ram-oos")
+                .name("Corsair Vengeance 32GB DDR5")
+                .category(Category.builder().categoryCode("RAM").categoryName("RAM").build())
+                .price(3_290_000)
+                .stockQuantity(0)
+                .specs(Map.of("memory_type", "DDR5"))
+                .build();
     }
 }

@@ -218,7 +218,7 @@ public class PCBuilderCandidateService {
             return Collections.emptyList();
         }
 
-        List<Product> fetched = productRepository.findAllActiveWithCategoryByIds(qtyMap.keySet());
+        List<Product> fetched = productRepository.findAllWithCategoryByIds(qtyMap.keySet());
         if (fetched == null || fetched.isEmpty()) {
             return Collections.emptyList();
         }

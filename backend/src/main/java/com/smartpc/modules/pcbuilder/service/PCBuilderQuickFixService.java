@@ -71,7 +71,7 @@ public class PCBuilderQuickFixService {
         int limit = clampLimit(request.getLimitPerStrategy());
         String targetRuleId = request.getViolationRuleId().trim();
 
-        List<Product> fetched = productRepository.findAllActiveWithCategoryByIds(qtyMap.keySet());
+        List<Product> fetched = productRepository.findAllWithCategoryByIds(qtyMap.keySet());
         List<Product> currentProducts = fetched != null ? fetched : Collections.emptyList();
         if (currentProducts.isEmpty()) {
             return QuickFixResponse.builder()

@@ -60,7 +60,7 @@ function resolveCompatBadge(
   }
   if (gateStatus === 'BLOCKED_OUT_OF_STOCK') {
     return {
-      label: 'Có linh kiện hết hàng / vượt tồn kho',
+      label: 'Có linh kiện hết hàng / ngừng bán',
       className: 'bg-red-50 text-smart-red border-red-200',
       Icon: AlertTriangle,
     };
