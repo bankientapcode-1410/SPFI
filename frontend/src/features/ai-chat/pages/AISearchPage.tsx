@@ -8,11 +8,11 @@ import {
   Cpu,
   Loader2,
 } from 'lucide-react';
-import { aiChatService, extractProductsFromAiReply } from '../../../services/aiChatService';
+import { aiChatService } from '../../../services/aiChatService';
 import { productService } from '../../../services/productService';
-import { ProductSummaryDTO, AdminProductDTO } from '../../product-catalog/types/product.types';
-import { MOCK_PRODUCTS } from '../../../services/mockData';
-import { ChatResponse } from '../types/chat.types';
+import { ProductSummaryDTO } from '../../product-catalog/types/product.types';
+import { ChatAdvice } from '../types/chat.types';
+import { resolveChatAdvice } from '../utils/resolveChatAdvice';
 import { ProductCard } from '../../product-catalog/components/ProductCard';
 import { ChatAdviceRenderer } from '../components/ChatAdviceRenderer';
 
@@ -29,8 +29,9 @@ export function AISearchPage() {
 
   const [inputQuery, setInputQuery] = useState(initialQuery);
   const [activeQuery, setActiveQuery] = useState(initialQuery);
-  const [aiData, setAiData] = useState<ChatResponse | null>(null);
-  const [chatRecommendedProducts, setChatRecommendedProducts] = useState<AdminProductDTO[]>([]);
+  const [advice, setAdvice] = useState<ChatAdvice | null>(null);
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [retryCount, setRetryCount] = useState(0);
   const [products, setProducts] = useState<ProductSummaryDTO[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -51,62 +52,35 @@ export function AISearchPage() {
     const q = searchParams.get('q') || '';
     setInputQuery(q);
     setActiveQuery(q);
-    if (q.trim()) {
-      executeAISearch(q);
-    }
-  }, [searchParams]);
+    if (!q.trim()) return;
 
-  const executeAISearch = async (queryText: string) => {
-    setIsLoading(true);
-    try {
-      // 1. Gọi Chat AI Gemini để phân tích và tư vấn
-      const aiRes = await aiChatService.sendMessage({ message: queryText });
-
-      // 2. Trích xuất sản phẩm trực tiếp từ AI đề xuất ("AI đề xuất gì thì kèm theo sản phẩm đó trên đoạn chat")
-      // Ưu tiên danh sách recommended_product_ids mà AI trả về, kết hợp trích xuất từ nội dung phản hồi
-      const { cleanReply, recommendedProducts: extractedProducts } = extractProductsFromAiReply(
-        aiRes?.reply,
-        MOCK_PRODUCTS
-      );
-
-      const recommendedProducts: AdminProductDTO[] = [];
-      const seenIds = new Set<string>();
-
-      if (Array.isArray(aiRes?.recommended_product_ids)) {
-        for (const id of aiRes.recommended_product_ids) {
-          const matched = MOCK_PRODUCTS.find((p) => p.product_id === id);
-          if (matched && !seenIds.has(matched.product_id)) {
-            seenIds.add(matched.product_id);
-            recommendedProducts.push(matched);
-          }
-        }
+    // Người dùng đã tìm câu khác thì bỏ kết quả của câu cũ
+    let isCurrent = true;
+    const executeAISearch = async () => {
+      setIsLoading(true);
+      try {
+        const response = await aiChatService.sendMessage({ message: q });
+        const nextAdvice = resolveChatAdvice(response);
+        // Các sản phẩm phù hợp nhu cầu nhưng không trùng với sản phẩm trong câu tư vấn
+        const others = await productService.getOtherRecommendedProducts(
+          q,
+          nextAdvice.products.map((p) => p.product_id)
+        );
+        if (!isCurrent) return;
+        setAdvice(nextAdvice);
+        setSuggestions(response.suggestions ?? []);
+        setProducts(others.data?.content ?? []);
+      } catch (err) {
+        console.error('Lỗi khi gọi tìm kiếm AI:', err);
+      } finally {
+        if (isCurrent) setIsLoading(false);
       }
-
-      for (const p of extractedProducts) {
-        if (!seenIds.has(p.product_id)) {
-          seenIds.add(p.product_id);
-          recommendedProducts.push(p);
-        }
-      }
-
-      setAiData({
-        ...aiRes,
-        reply: cleanReply || aiRes?.reply || '',
-      });
-      setChatRecommendedProducts(recommendedProducts);
-
-      // 3. Lấy danh sách "Các sản phẩm đề xuất khác" (phù hợp nhu cầu nhưng KHÔNG trùng với sản phẩm trên chat)
-      const chatProductIds = recommendedProducts.map((p) => p.product_id);
-      const otherRes = await productService.getOtherRecommendedProducts(queryText, chatProductIds);
-      if (otherRes && otherRes.data && otherRes.data.content) {
-        setProducts(otherRes.data.content);
-      }
-    } catch (err) {
-      console.error('Lỗi khi gọi tìm kiếm AI:', err);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+    };
+    void executeAISearch();
+    return () => {
+      isCurrent = false;
+    };
+  }, [searchParams, retryCount]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -212,7 +186,7 @@ export function AISearchPage() {
       )}
 
       {/* AI Analysis Panel */}
-      {!isLoading && aiData && (
+      {!isLoading && advice && (
         <div className="bg-white border border-slate-900/[0.08] rounded-2xl p-6 sm:p-8 shadow-ink-xs space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-900/[0.06] pb-4">
             <div className="flex items-center gap-3">
@@ -229,23 +203,22 @@ export function AISearchPage() {
               </div>
             </div>
 
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] bg-emerald-50 border border-emerald-200 text-[#16A34A] text-xs font-medium self-start sm:self-auto">
-              <ShieldCheck className="w-4 h-4" strokeWidth={1.5} />
-              <span>Đã đối soát tương thích</span>
-            </div>
+            {advice.isBuildVerified && (
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] bg-emerald-50 border border-emerald-200 text-[#16A34A] text-xs font-medium self-start sm:self-auto">
+                <ShieldCheck className="w-4 h-4" strokeWidth={1.5} />
+                <span>Đã đối soát tương thích</span>
+              </div>
+            )}
           </div>
 
           {/* AI Advice with Inline ChatProductCards */}
-          <ChatAdviceRenderer
-            reply={aiData.reply}
-            recommendedProducts={chatRecommendedProducts}
-          />
+          <ChatAdviceRenderer advice={advice} onRetry={() => setRetryCount((count) => count + 1)} />
 
           {/* Suggestions */}
-          {aiData.suggestions && aiData.suggestions.length > 0 && (
+          {suggestions.length > 0 && (
             <div className="pt-4 border-t border-slate-900/[0.06] flex flex-wrap items-center gap-2">
               <span className="text-xs text-ink-muted">Câu hỏi tiếp theo:</span>
-              {aiData.suggestions.map((sug, idx) => (
+              {suggestions.map((sug, idx) => (
                 <button
                   key={idx}
                   onClick={() => handlePromptClick(sug)}

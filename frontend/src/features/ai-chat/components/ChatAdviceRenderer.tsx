@@ -1,10 +1,15 @@
 import React from 'react';
+import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { AdminProductDTO } from '../../product-catalog/types/product.types';
+import { ChatAdvice } from '../types/chat.types';
 import { ChatProductCard } from './ChatProductCard';
 
 interface ChatAdviceRendererProps {
-  reply: string;
-  recommendedProducts: AdminProductDTO[];
+  advice: ChatAdvice;
+  /** `compact` dành cho khung chat hẹp. */
+  variant?: 'page' | 'compact';
+  /** Gửi lại câu hỏi khi câu trả lời bị ngắt giữa chừng. */
+  onRetry?: () => void;
 }
 
 interface Segment {
@@ -13,9 +18,12 @@ interface Segment {
 }
 
 export const ChatAdviceRenderer: React.FC<ChatAdviceRendererProps> = ({
-  reply,
-  recommendedProducts,
+  advice,
+  variant = 'page',
+  onRetry,
 }) => {
+  const { reply, products: recommendedProducts, warnings, isTruncated } = advice;
+
   // Bóc tách nội dung tư vấn thành các phân đoạn tương ứng với từng sản phẩm được đề xuất
   const { segments, unassignedProducts } = React.useMemo(() => {
     if (!reply) return { segments: [], unassignedProducts: [] };
@@ -85,7 +93,7 @@ export const ChatAdviceRenderer: React.FC<ChatAdviceRendererProps> = ({
         i++;
         while (i < lines.length) {
           const nextLine = lines[i];
-          if (/^###\s+/.test(nextLine)) break;
+          if (/^\s*(#{1,4}\s+|-{3,}\s*$)/.test(nextLine)) break;
           const nextMatch = findMatchingProduct(nextLine);
           if (nextMatch) break;
 
@@ -133,11 +141,15 @@ export const ChatAdviceRenderer: React.FC<ChatAdviceRendererProps> = ({
           const trimmed = line.trim();
           if (!trimmed) return <div key={idx} className="h-1" />;
 
-          // Header ###
-          if (line.startsWith('### ')) {
+          if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+            return <hr key={idx} className="my-2 border-slate-900/[0.08]" />;
+          }
+
+          // Header # đến ####
+          if (/^#{1,4}\s+/.test(trimmed)) {
             return (
               <h4 key={idx} className="font-extrabold text-sm sm:text-base text-smart-navy pt-2 pb-1 border-b border-blue-200/50">
-                {parseInlineFormatting(line.replace(/^###\s+/, ''))}
+                {parseInlineFormatting(trimmed.replace(/^#{1,4}\s+/, ''))}
               </h4>
             );
           }
@@ -178,7 +190,7 @@ export const ChatAdviceRenderer: React.FC<ChatAdviceRendererProps> = ({
   };
 
   const parseInlineFormatting = (text: string) => {
-    const parts = text.split(/(\*\*[^*]+\*\*)/g);
+    const parts = text.split(/(\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/g);
     return parts.map((part, pIdx) => {
       if (part.startsWith('**') && part.endsWith('**')) {
         return (
@@ -187,16 +199,33 @@ export const ChatAdviceRenderer: React.FC<ChatAdviceRendererProps> = ({
           </strong>
         );
       }
+      if (part.length > 2 && part.startsWith('*') && part.endsWith('*')) {
+        return <em key={pIdx}>{part.slice(1, -1)}</em>;
+      }
       return part;
     });
   };
 
   return (
     <div className="space-y-3">
+      {warnings.length > 0 && (
+        <div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+          <div className="flex items-center gap-1.5 font-medium">
+            <AlertTriangle className="w-4 h-4 flex-shrink-0" strokeWidth={1.5} />
+            <span>Cấu hình này cần xem lại</span>
+          </div>
+          <ul className="mt-1.5 list-disc pl-5 space-y-0.5">
+            {warnings.map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {segments.map((seg, idx) => (
         <React.Fragment key={idx}>
           {renderFormattedBlock(seg.text, `seg-text-${idx}`)}
-          {seg.product && <ChatProductCard product={seg.product} />}
+          {seg.product && <ChatProductCard product={seg.product} variant={variant} />}
         </React.Fragment>
       ))}
 
@@ -208,9 +237,25 @@ export const ChatAdviceRenderer: React.FC<ChatAdviceRendererProps> = ({
           </h4>
           <div className="grid grid-cols-1 gap-2.5">
             {unassignedProducts.map((p) => (
-              <ChatProductCard key={p.product_id} product={p} />
+              <ChatProductCard key={p.product_id} product={p} variant={variant} />
             ))}
           </div>
+        </div>
+      )}
+
+      {isTruncated && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-900/[0.08] bg-ink-bg px-3 py-2 text-xs text-ink-secondary">
+          <span>Câu trả lời bị ngắt giữa chừng.</span>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="inline-flex items-center gap-1 font-medium text-smart-blue hover:underline"
+            >
+              <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.5} />
+              Thử lại
+            </button>
+          )}
         </div>
       )}
     </div>

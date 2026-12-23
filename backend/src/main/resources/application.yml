@@ -31,8 +31,8 @@ smartpc:
   ai:
     gemini:
       api-key: ${GEMINI_API_KEY:}
-      model: gemini-3.1-flash-lite
-      timeout-seconds: 8
+    deepseek:
+      api-key: ${DEEPSEEK_API_KEY:}
   checkout:
     allow-demo-user-fallback: false
   mail:

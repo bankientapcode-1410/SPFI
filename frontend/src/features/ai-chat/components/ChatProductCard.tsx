@@ -1,21 +1,29 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ShoppingCart, Wrench, CheckCircle } from 'lucide-react';
+import { ShoppingCart, Wrench, CheckCircle, AlertTriangle } from 'lucide-react';
 import { ProductSummaryDTO, AdminProductDTO } from '../../product-catalog/types/product.types';
 import { getProductImageFallback } from '@/utils/productImageFallback';
+import { isBuilderSlotCode } from '@/features/pc-builder/constants/slotConfig';
+import { usePCBuilderStore } from '@/stores/usePCBuilderStore';
+import { useCartStore } from '@/stores/useCartStore';
 
 interface ChatProductCardProps {
   product: ProductSummaryDTO | AdminProductDTO;
-  onAddToCart?: (product: any) => void;
-  onAddToBuilder?: (product: any) => void;
+  /** `compact` dành cho khung chat hẹp. */
+  variant?: 'page' | 'compact';
+}
+
+interface CardToast {
+  tone: 'success' | 'warning';
+  message: string;
 }
 
 export const ChatProductCard: React.FC<ChatProductCardProps> = ({
   product,
-  onAddToCart,
-  onAddToBuilder,
+  variant = 'page',
 }) => {
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toast, setToast] = useState<CardToast | null>(null);
+  const isCompact = variant === 'compact';
 
   // Normalize product properties whether it's AdminProductDTO or ProductSummaryDTO
   const productId = product.product_id;
@@ -41,20 +49,35 @@ export const ChatProductCard: React.FC<ChatProductCardProps> = ({
     }).format(val);
   };
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 2500);
+  const summary: ProductSummaryDTO = {
+    product_id: productId,
+    name: productName,
+    brand,
+    category_code: categoryCode,
+    category_name: categoryName,
+    image_url: product.image_url || '',
+    price,
+    in_stock: inStock,
+    benchmark_score: benchmarkScore,
+    key_specs: rawSpecs,
   };
 
-  const handleAddToCart = (e: React.MouseEvent) => {
+  const showToast = (tone: CardToast['tone'], message: string) => {
+    setToast({ tone, message });
+    setTimeout(() => setToast(null), 2500);
+  };
+
+  const handleAddToCart = async (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
     if (!inStock) return;
 
-    if (onAddToCart) {
-      onAddToCart(product);
-    } else {
-      showToast('Đã thêm sản phẩm vào giỏ hàng');
+    try {
+      await useCartStore.getState().addItemAndSync(summary, 1);
+      showToast('success', 'Đã thêm vào giỏ hàng');
+    } catch (err: unknown) {
+      const apiMessage = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      showToast('warning', apiMessage || 'Không thể thêm vào giỏ hàng. Vui lòng thử lại.');
     }
   };
 
@@ -62,11 +85,13 @@ export const ChatProductCard: React.FC<ChatProductCardProps> = ({
     e.preventDefault();
     e.stopPropagation();
 
-    if (onAddToBuilder) {
-      onAddToBuilder(product);
-    } else {
-      showToast(`Đã thêm vào PC Builder (${categoryCode})`);
+    if (!isBuilderSlotCode(categoryCode)) {
+      showToast('warning', `Danh mục "${categoryName}" chưa hỗ trợ khe PC Builder.`);
+      return;
     }
+    usePCBuilderStore.getState().selectProduct(categoryCode, summary);
+    const notice = usePCBuilderStore.getState().slotNotice;
+    showToast(notice ? 'warning' : 'success', notice || `Đã đưa vào khe ${categoryCode} trong PC Builder`);
   };
 
   const formatSpecBadge = (key: string, value: unknown): string | null => {
@@ -157,17 +182,30 @@ export const ChatProductCard: React.FC<ChatProductCardProps> = ({
   };
 
   return (
-    <div className="group bg-white rounded-xl border border-slate-900/[0.08] hover:border-slate-900/[0.18] transition-colors duration-150 ease-smooth p-4 my-2.5 shadow-ink-xs relative overflow-hidden flex flex-col sm:flex-row items-center sm:items-stretch gap-4">
+    <div
+      data-testid="chat-product-card"
+      className={`group bg-white rounded-xl border border-slate-900/[0.08] hover:border-slate-900/[0.18] transition-colors duration-150 ease-smooth my-2.5 shadow-ink-xs relative overflow-hidden flex ${
+        isCompact ? 'p-2.5 gap-2.5 items-start' : 'p-4 gap-4 flex-col sm:flex-row items-center sm:items-stretch'
+      }`}
+    >
       {/* Toast Notification Overlay */}
-      {toastMessage && (
+      {toast && (
         <div className="absolute top-2 inset-x-2 z-30 bg-ink-primary text-white text-xs font-medium py-2 px-3 rounded-lg shadow-ink-float flex items-center justify-center gap-1.5">
-          <CheckCircle className="w-3.5 h-3.5 text-[#4CC38A]" strokeWidth={1.75} />
-          <span>{toastMessage}</span>
+          {toast.tone === 'warning' ? (
+            <AlertTriangle className="w-3.5 h-3.5 text-amber-300 flex-shrink-0" strokeWidth={1.75} />
+          ) : (
+            <CheckCircle className="w-3.5 h-3.5 text-[#4CC38A] flex-shrink-0" strokeWidth={1.75} />
+          )}
+          <span>{toast.message}</span>
         </div>
       )}
 
       {/* Left: Product Image Box */}
-      <div className="relative w-28 h-28 sm:w-32 sm:h-32 flex-shrink-0 bg-ink-bg rounded-lg p-2 border border-slate-900/[0.06] flex items-center justify-center overflow-hidden">
+      <div
+        className={`relative flex-shrink-0 bg-ink-bg rounded-lg border border-slate-900/[0.06] flex items-center justify-center overflow-hidden ${
+          isCompact ? 'w-16 h-16 p-1' : 'w-28 h-28 sm:w-32 sm:h-32 p-2'
+        }`}
+      >
         <Link to={`/products/${productId}`} className="w-full h-full flex items-center justify-center">
           <img
             src={imageUrl}
@@ -180,11 +218,13 @@ export const ChatProductCard: React.FC<ChatProductCardProps> = ({
           />
         </Link>
 
-        <span className="absolute top-1.5 left-1.5 bg-white/95 text-ink-secondary font-mono text-[10px] font-medium px-1.5 py-0.5 rounded-[4px] border border-slate-900/[0.08]">
-          {brand}
-        </span>
+        {!isCompact && (
+          <span className="absolute top-1.5 left-1.5 bg-white/95 text-ink-secondary font-mono text-[10px] font-medium px-1.5 py-0.5 rounded-[4px] border border-slate-900/[0.08]">
+            {brand}
+          </span>
+        )}
 
-        {benchmarkScore > 0 && (
+        {!isCompact && benchmarkScore > 0 && (
           <span className="absolute bottom-1.5 right-1.5 bg-white/95 text-ink-primary font-mono text-[10px] font-medium tabular-nums px-1.5 py-0.5 rounded-[4px] border border-slate-900/[0.08]">
             {benchmarkScore} pts
           </span>
@@ -203,12 +243,14 @@ export const ChatProductCard: React.FC<ChatProductCardProps> = ({
           <div className="text-xs text-ink-muted">{categoryName}</div>
           <Link
             to={`/products/${productId}`}
-            className="block font-medium text-sm sm:text-base text-ink-primary hover:text-smart-blue transition-colors duration-150 ease-smooth line-clamp-2 leading-snug mt-0.5"
+            className={`block font-medium text-ink-primary hover:text-smart-blue transition-colors duration-150 ease-smooth line-clamp-2 leading-snug mt-0.5 ${
+              isCompact ? 'text-xs' : 'text-sm sm:text-base'
+            }`}
             title={productName}
           >
             {productName}
           </Link>
-          {renderKeySpecs()}
+          {!isCompact && renderKeySpecs()}
         </div>
 
         {/* Price & Action Buttons Bar */}

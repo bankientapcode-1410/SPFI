@@ -1,49 +1,65 @@
 package com.smartpc.modules.ai.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.smartpc.modules.ai.dto.ChatMessage;
 import com.smartpc.modules.ai.dto.ChatRequest;
 import com.smartpc.modules.ai.dto.ChatResponse;
+import com.smartpc.modules.ai.service.LlmClient.LlmCallException;
+import com.smartpc.modules.ai.service.LlmClient.ModelOption;
+import com.smartpc.modules.ai.service.LlmClient.ModelReply;
+import com.smartpc.modules.ai.service.LlmClient.Provider;
+import com.smartpc.modules.ai.service.LlmClient.Turn;
 import com.smartpc.modules.product.entity.Product;
 import com.smartpc.modules.product.repository.ProductRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.MediaType;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestClient;
-import jakarta.annotation.PostConstruct;
 
+import java.text.Normalizer;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
+/**
+ * Tư vấn phần cứng bằng AI: chọn model, giới hạn thời gian, kiểm tra cấu hình và fallback (DD-UC1 §4).
+ */
 @Service
 public class GeminiChatService {
 
     private static final Logger log = LoggerFactory.getLogger(GeminiChatService.class);
 
-    private static final String GEMINI_API_URL_TEMPLATE =
-            "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s";
-
-    // Chuỗi ưu tiên model hoạt động ổn định và nhanh nhất trên Gemini API
-    private static final List<String> MODEL_PRIORITY_CHAIN = List.of(
-            "gemini-3.5-flash",
-            "gemini-3.6-flash",
-            "gemini-3-flash-preview",
-            "gemini-flash-lite-latest",
-            "gemini-3.8-flash",
-            "gemini-3.5-flash-lite",
-            "gemini-3.1-flash-lite"
+    /** DeepSeek đứng trước model Gemini cuối vì các model Gemini thường nghẽn cùng lúc (DD-UC1 §4.5). */
+    private static final List<ModelOption> MODEL_CHAIN = List.of(
+            new ModelOption(Provider.GEMINI, "gemini-3.5-flash-lite", Duration.ofSeconds(8)),
+            new ModelOption(Provider.GEMINI, "gemini-3.1-flash-lite", Duration.ofSeconds(7)),
+            new ModelOption(Provider.DEEPSEEK, "deepseek-flash", Duration.ofSeconds(12)),
+            new ModelOption(Provider.GEMINI, "gemini-3-flash-preview", Duration.ofSeconds(15))
     );
+
+    private static final Duration TOTAL_TIME_LIMIT = Duration.ofSeconds(25);
+    /** Chỉ sửa khi câu đầu đến trong khoảng này, và lần sửa cũng không được lâu hơn. */
+    private static final Duration CORRECTION_TIME_LIMIT = Duration.ofSeconds(8);
+    private static final int MAX_HISTORY_MESSAGES = 6;
+
+    private static final Pattern PRODUCT_IDS =
+            Pattern.compile("\"recommended_product_ids\"\\s*:\\s*\\[([^\\]]*)");
+    private static final Pattern QUOTED = Pattern.compile("\"([^\"]+)\"");
+    /** Khối JSON mã sản phẩm, có hoặc không có hàng rào ```; cũng khớp khi khối bị cắt giữa chừng. */
+    private static final Pattern PRODUCT_IDS_BLOCK = Pattern.compile(
+            "```(?:json)?\\s*\\{[^`]*\"recommended_product_ids\"[^`]*(?:```|$)"
+                    + "|\\{\\s*\"recommended_product_ids\"[^}]*(?:}|$)");
+    private static final Pattern INLINE_ID = Pattern.compile("\\s*\\[ID:[^\\]]*]");
 
     private static final String SYSTEM_INSTRUCTION_TEMPLATE = """
             Bạn là "Chuyên gia AI SmartPC" — trợ lý AI của sàn thương mại điện tử linh kiện máy tính SmartPC.
 
             === DANH SÁCH MẶT HÀNG ĐANG CÓ SẴN TRONG KHO SMARTPC ===
-            %s
+            {CATALOG}
             ======================================================
 
             QUY TẮC BẮT BUỘC VỀ KHO HÀNG & TƯ VẤN (GROUNDING CONSTRAINTS):
@@ -53,13 +69,19 @@ public class GeminiChatService {
             4. Khi tư vấn, luôn nêu rõ: Tên sản phẩm, Thương hiệu (Brand), Giá niêm yết chính xác như trong danh sách để khách hàng có thể mua ngay trên web.
             5. BẮT BUỘC GIẢI THÍCH CHO TỪNG SẢN PHẨM: Với MỖI sản phẩm được đề xuất (dù 1 linh kiện hay cả cấu hình), BẮT BUỘC phải viết ngay bên dưới tên sản phẩm một gạch đầu dòng con dạng `  - **Giải thích:** ...` nêu rõ lý do chọn sản phẩm này cho đúng nhu cầu khách hàng (thông số nổi bật, hiệu năng thực tế, điểm tương thích). TUYỆT ĐỐI KHÔNG chỉ liệt kê tên và giá mà thiếu giải thích.
             6. Luôn lưu ý tính tương thích phần cứng: Socket CPU khớp Mainboard, tổng TDP hệ thống không vượt quá công suất nguồn, chuẩn RAM (DDR4/DDR5) và kích thước VGA vừa vỏ case.
-            6. Trả lời nhiệt tình, thân thiện, súc tích, định dạng Markdown rõ ràng (sử dụng bảng hoặc gạch đầu dòng và in đậm tên linh kiện).
-            7. Nếu người dùng hỏi các câu hỏi không liên quan đến máy tính hay thiết bị công nghệ, hãy lịch sự từ chối và nhắc nhở bạn chỉ chuyên sâu về phần cứng máy tính.
-            8. QUY TẮC CÔ LẬP THƯƠNG HIỆU & PHÂN KHÚC:
+            7. Trả lời nhiệt tình, thân thiện, súc tích, định dạng Markdown rõ ràng (sử dụng bảng hoặc gạch đầu dòng và in đậm tên linh kiện).
+            8. Nếu người dùng hỏi các câu hỏi không liên quan đến máy tính hay thiết bị công nghệ, hãy lịch sự từ chối và nhắc nhở bạn chỉ chuyên sâu về phần cứng máy tính.
+            9. QUY TẮC CÔ LẬP THƯƠNG HIỆU & PHÂN KHÚC:
                - Khi khách hàng hỏi về một thương hiệu cụ thể (VD: "ASUS", "MSI", "Gigabyte", "Corsair", "Kingston", "Logitech",...): BẮT BUỘC CHỈ tư vấn và đề xuất sản phẩm thuộc ĐÚNG thương hiệu đó. TUYỆT ĐỐI KHÔNG đề xuất sản phẩm của hãng khác (Hỏi ASUS thì TUYỆT ĐỐI KHÔNG giới thiệu MSI hay Gigabyte, hỏi MSI thì không giới thiệu ASUS).
                - Khi khách hàng hỏi về tầm giá cụ thể (VD: "card trên 30 triệu", "card dưới 10 triệu"): BẮT BUỘC CHỈ đề xuất các sản phẩm khớp đúng điều kiện giá đó.
                - Khi khách hàng hỏi về phân khúc hay dòng cụ thể (VD: "RTX", "RX", "i5", "Ryzen 5", "RAM 16GB DDR5"): Chỉ tư vấn chính xác dòng đó, KHÔNG lẫn lộn (Hỏi RTX không được đề xuất RX, hỏi i5 không được đề xuất i7, hỏi RAM 16GB DDR5 không được đề xuất 32GB hay DDR4).
-            9. QUY TẮC BẮT BUỘC VỀ HIỂN THỊ DANH MỤC SẢN PHẨM (RECOMMENDED PRODUCTS JSON):
+            10. QUY TẮC BUILD PC:
+               - Tổng giá phải nằm trong khoảng 90%-103% ngân sách khách nêu. Cộng giá từng món trước khi trả lời; nếu vượt thì hạ cấp linh kiện, KHÔNG được trình bày cấu hình vượt ngân sách.
+               - Phải đủ CPU, Mainboard, RAM, SSD, Nguồn, Case và Card màn hình. Chỉ được bỏ Card màn hình khi CPU có đồ họa tích hợp (integrated_graphics: true). CPU Intel đuôi F/KF và Ryzen 5 7500F KHÔNG có đồ họa tích hợp.
+               - Nếu kho không đủ linh kiện để có Card màn hình rời trong ngân sách, hãy nói rõ điều đó và đề xuất cấu hình dùng đồ họa tích hợp.
+               - Tản nhiệt CPU là tùy chọn, bỏ qua nếu làm vượt ngân sách.
+               - Mỗi danh mục chỉ chọn một sản phẩm. Viết tên sản phẩm đúng như trong kho. Mỗi phần Giải thích tối đa 25 từ. Không viết nháp, không nhắc lại các quy tắc này.
+            11. QUY TẮC BẮT BUỘC VỀ HIỂN THỊ DANH MỤC SẢN PHẨM (RECOMMENDED PRODUCTS JSON):
                - Khi bạn đề xuất bất kỳ linh kiện nào cho khách hàng (dù là 1 linh kiện hay dàn PC), ở CUỐI CÙNG CỦA PHẢN HỒI, bạn BẮT BUỘC phải đính kèm một khối JSON chứa danh sách mã ID của các sản phẩm bạn đã chọn để hệ thống hiển thị trực tiếp danh sách thẻ sản phẩm cho khách hàng:
             ```json
             {
@@ -108,105 +130,234 @@ public class GeminiChatService {
             - [Tản nhiệt CPU] Tản nhiệt nước AIO NZXT Kraken 360 RGB Black | Thương hiệu: NZXT | Giá: 4.790.000 đ | Tồn kho: 15 | Thông số: Tản nước AIO 360mm, Socket LGA1700 / AM5 / AM4, Màn LCD 1.54 inch, Bơm Asetek Gen 7.
             """;
 
-    @Value("${GEMINI_API_KEY:${smartpc.ai.gemini.api-key:}}")
-    private String apiKey;
+    /** Câu trả lời đã tách mã sản phẩm và kiểm tra cấu hình. */
+    private record Advice(String text, boolean complete, List<String> productIds,
+                          boolean verified, List<String> issues) {}
 
-    private final RestClient restClient;
-    private final ObjectMapper objectMapper;
+    private final LlmClient llmClient;
+    private final BuildAdviceValidator buildAdviceValidator;
+    private final BuildFeasibilityCalculator feasibilityCalculator;
     private final ProductRepository productRepository;
+    private final List<ModelOption> modelChain;
+    private final Duration totalTimeLimit;
 
-    public GeminiChatService(ObjectMapper objectMapper) {
-        this(objectMapper, null);
-    }
+    private final Map<String, Instant> cooldownUntil = new ConcurrentHashMap<>();
+    private final Cache<String, ChatResponse> replyCache = Caffeine.newBuilder()
+            .expireAfterWrite(Duration.ofMinutes(5))
+            .maximumSize(200)
+            .build();
 
     @Autowired
-    public GeminiChatService(ObjectMapper objectMapper, @Autowired(required = false) ProductRepository productRepository) {
-        this.objectMapper = objectMapper;
+    public GeminiChatService(
+            LlmClient llmClient,
+            BuildAdviceValidator buildAdviceValidator,
+            BuildFeasibilityCalculator feasibilityCalculator,
+            ProductRepository productRepository
+    ) {
+        this(llmClient, buildAdviceValidator, feasibilityCalculator, productRepository, MODEL_CHAIN, TOTAL_TIME_LIMIT);
+    }
+
+    GeminiChatService(
+            LlmClient llmClient,
+            BuildAdviceValidator buildAdviceValidator,
+            BuildFeasibilityCalculator feasibilityCalculator,
+            ProductRepository productRepository,
+            List<ModelOption> modelChain,
+            Duration totalTimeLimit
+    ) {
+        this.llmClient = llmClient;
+        this.buildAdviceValidator = buildAdviceValidator;
+        this.feasibilityCalculator = feasibilityCalculator;
         this.productRepository = productRepository;
-
-        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
-        requestFactory.setConnectTimeout(Duration.ofSeconds(10));
-        requestFactory.setReadTimeout(Duration.ofSeconds(30));
-
-        this.restClient = RestClient.builder()
-                .requestFactory(requestFactory)
-                .build();
-    }
-
-    @PostConstruct
-    public void init() {
-        if (apiKey == null || apiKey.isBlank() || apiKey.contains("dummy_key")) {
-            apiKey = tryLoadApiKeyFromDotEnv();
-        }
-    }
-
-    private String tryLoadApiKeyFromDotEnv() {
-        List<java.nio.file.Path> candidates = List.of(
-                java.nio.file.Paths.get(".env"),
-                java.nio.file.Paths.get("../.env"),
-                java.nio.file.Paths.get("E:/SmartPC/9h53/.env")
-        );
-        for (java.nio.file.Path p : candidates) {
-            try {
-                if (java.nio.file.Files.exists(p)) {
-                    for (String line : java.nio.file.Files.readAllLines(p)) {
-                        line = line.trim();
-                        if (line.startsWith("GEMINI_API_KEY=")) {
-                            String val = line.substring("GEMINI_API_KEY=".length()).trim();
-                            if (!val.isBlank()) {
-                                log.info("Tự động nạp GEMINI_API_KEY từ file: {}", p.toAbsolutePath());
-                                return val;
-                            }
-                        }
-                    }
-                }
-            } catch (Exception ignored) {}
-        }
-        return null;
+        this.modelChain = modelChain;
+        this.totalTimeLimit = totalTimeLimit;
     }
 
     public ChatResponse sendMessage(ChatRequest request) {
-        String userMessage = request.getMessage().trim();
+        String userMessage = Normalizer.normalize(request.getMessage(), Normalizer.Form.NFC).trim();
 
-        // 1. Kiểm tra nếu chưa cấu hình Key
-        if (apiKey == null || apiKey.isBlank() || apiKey.contains("dummy_key")) {
-            log.info("GEMINI_API_KEY chưa được cấu hình. Sử dụng phản hồi dự phòng SmartPC.");
+        if (modelChain.stream().noneMatch(option -> llmClient.isConfigured(option.provider()))) {
+            log.info("Chưa cấu hình API key AI nào. Sử dụng phản hồi dự phòng SmartPC.");
             return generateFallbackResponse(userMessage);
         }
 
-        Map<String, Object> requestPayload = buildGeminiPayload(userMessage, request.getHistory());
-
-        // 2. Lặp qua chuỗi model từ mạnh nhất -> yếu hơn (Dynamic Model Fallback)
-        for (String candidateModel : MODEL_PRIORITY_CHAIN) {
-            try {
-                log.info("Đang gọi mô hình Gemini: {}...", candidateModel);
-                String url = String.format(GEMINI_API_URL_TEMPLATE, candidateModel, apiKey);
-
-                String rawResponse = restClient.post()
-                        .uri(url)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body(requestPayload)
-                        .retrieve()
-                        .body(String.class);
-
-                String replyText = parseGeminiResponse(rawResponse);
-                if (replyText != null && !replyText.isBlank()) {
-                    log.info("Thành công nhận kết quả từ mô hình: {}", candidateModel);
-                    return ChatResponse.builder()
-                            .reply(replyText.trim())
-                            .suggestions(generateDynamicSuggestions(userMessage))
-                            .fallback(false)
-                            .build();
-                }
-            } catch (Exception ex) {
-                log.warn("Mô hình {} gặp sự cố hoặc hết quota ({}: {}). Đang chuyển sang mô hình tiếp theo...",
-                        candidateModel, ex.getClass().getSimpleName(), ex.getMessage());
+        boolean standalone = request.getHistory().isEmpty();
+        String cacheKey = userMessage.toLowerCase(Locale.ROOT);
+        if (standalone) {
+            ChatResponse cached = replyCache.getIfPresent(cacheKey);
+            if (cached != null) {
+                return cached;
             }
         }
 
-        // 3. Fallback dự phòng khi toàn bộ model trong chuỗi đều hết quota hoặc mất mạng
-        log.warn("Tất cả mô hình trong chuỗi ưu tiên đều không phản hồi. Kích hoạt phản hồi dự phòng.");
-        return generateFallbackResponse(userMessage);
+        Instant startedAt = Instant.now();
+        Instant deadline = startedAt.plus(totalTimeLimit);
+        BuildFeasibilityCalculator.Feasibility feasibility = feasibilityCalculator.assess(
+                userMessage, productRepository.findByIsActiveTrueAndDeletedAtIsNull());
+        String system = SYSTEM_INSTRUCTION_TEMPLATE.replace("{CATALOG}", getStoreCatalogContext())
+                + feasibility.promptText();
+        List<Turn> turns = buildTurns(userMessage, request.getHistory());
+
+        ModelReply reply = askModels(system, turns, deadline);
+        if (reply == null) {
+            log.warn("Không model nào trả lời được trong giới hạn thời gian. Kích hoạt phản hồi dự phòng.");
+            return generateFallbackResponse(userMessage);
+        }
+
+        Advice advice = inspect(userMessage, reply);
+        Instant now = Instant.now();
+        if (advice.complete() && !advice.issues().isEmpty() && feasibility.budgetReachable()
+                && now.isBefore(startedAt.plus(CORRECTION_TIME_LIMIT))) {
+            Instant correctionDeadline = now.plus(CORRECTION_TIME_LIMIT);
+            advice = correct(userMessage, system, turns, reply, advice,
+                    correctionDeadline.isBefore(deadline) ? correctionDeadline : deadline);
+        }
+
+        ChatResponse response = ChatResponse.builder()
+                .reply(advice.text())
+                .suggestions(generateDynamicSuggestions(userMessage))
+                .recommendedProductIds(advice.productIds())
+                .warnings(advice.issues())
+                .truncated(!advice.complete())
+                .buildVerified(advice.complete() && advice.verified())
+                .fallback(false)
+                .build();
+        if (standalone && advice.complete() && advice.issues().isEmpty()) {
+            replyCache.put(cacheKey, response);
+        }
+        return response;
+    }
+
+    /** Hỏi lần lượt từng model; trả câu đầy đủ đầu tiên, hoặc câu dở dài nhất, hoặc null. */
+    private ModelReply askModels(String system, List<Turn> turns, Instant deadline) {
+        ModelReply longestPartial = null;
+        for (ModelOption option : modelChain) {
+            if (!llmClient.isConfigured(option.provider()) || isCoolingDown(option.model())) {
+                continue;
+            }
+            Duration remaining = Duration.between(Instant.now(), deadline);
+            if (!remaining.isPositive()) {
+                break;
+            }
+            Duration timeout = remaining.compareTo(option.timeout()) < 0 ? remaining : option.timeout();
+            Instant startedAt = Instant.now();
+            try {
+                ModelReply reply = llmClient.call(option, system, turns, timeout);
+                long elapsedMs = Duration.between(startedAt, Instant.now()).toMillis();
+                if (reply.complete() && !reply.text().isBlank()) {
+                    log.info("Model {} trả lời sau {}ms", option.model(), elapsedMs);
+                    return reply;
+                }
+                log.warn("Model {} trả lời dở dang ({} ký tự, {}ms), chuyển model kế tiếp",
+                        option.model(), reply.text().length(), elapsedMs);
+                if (!reply.text().isBlank()
+                        && (longestPartial == null || reply.text().length() > longestPartial.text().length())) {
+                    longestPartial = reply;
+                }
+            } catch (LlmCallException e) {
+                log.warn("Model {} lỗi (HTTP {}): {}", option.model(), e.getStatus(), e.getMessage());
+                // Bị cắt sớm vì hết giới hạn tổng thì không phải lỗi của model.
+                if (e.getStatus() != 0 || timeout.equals(option.timeout())) {
+                    cooldownUntil.put(option.model(), Instant.now().plus(cooldownFor(e)));
+                }
+            }
+        }
+        return longestPartial;
+    }
+
+    private boolean isCoolingDown(String model) {
+        Instant until = cooldownUntil.get(model);
+        return until != null && Instant.now().isBefore(until);
+    }
+
+    private static Duration cooldownFor(LlmCallException e) {
+        return switch (e.getStatus()) {
+            case 429 -> e.getMessage().contains("PerDay") ? Duration.ofMinutes(30) : Duration.ofSeconds(60);
+            case 400, 401, 402, 403, 404 -> Duration.ofMinutes(10);
+            case 0 -> Duration.ofSeconds(15);
+            default -> Duration.ofSeconds(45);
+        };
+    }
+
+    /** Yêu cầu AI sửa cấu hình sai đúng một lần; giữ bản cũ nếu bản mới không tốt hơn. */
+    private Advice correct(String userMessage, String system, List<Turn> turns, ModelReply reply,
+                           Advice advice, Instant deadline) {
+        log.info("Cấu hình AI đề xuất chưa đạt, yêu cầu sửa: {}", advice.issues());
+        List<Turn> correctionTurns = new ArrayList<>(turns);
+        correctionTurns.add(new Turn("assistant", reply.text()));
+        correctionTurns.add(new Turn("user", """
+                Cấu hình vừa rồi có lỗi:
+                - %s
+                Hãy trả lời lại câu hỏi "%s" từ đầu với một cấu hình đã sửa hết các lỗi trên và tuân thủ QUY TẮC BUILD PC. \
+                Giữ nguyên định dạng, kèm khối JSON ở cuối. Không nhắc đến lần sửa này.
+                """.formatted(String.join("\n- ", advice.issues()), userMessage)));
+
+        ModelReply corrected = askModels(system, correctionTurns, deadline);
+        if (corrected == null || !corrected.complete()) {
+            return advice;
+        }
+        Advice correctedAdvice = inspect(userMessage, corrected);
+        return correctedAdvice.issues().size() < advice.issues().size() ? correctedAdvice : advice;
+    }
+
+    private Advice inspect(String userMessage, ModelReply reply) {
+        List<Product> products = findRecommendedProducts(reply.text());
+        BuildAdviceValidator.Result check = buildAdviceValidator.validate(userMessage, products);
+        String text = INLINE_ID.matcher(PRODUCT_IDS_BLOCK.matcher(reply.text()).replaceAll("")).replaceAll("").trim();
+        return new Advice(text, reply.complete(),
+                products.stream().map(Product::getProductId).toList(), check.verified(), check.issues());
+    }
+
+    /** Sản phẩm trong khối JSON, giữ thứ tự của AI. Nếu thiếu khối này thì tìm theo tên trong câu trả lời. */
+    private List<Product> findRecommendedProducts(String text) {
+        Set<String> ids = new LinkedHashSet<>();
+        Matcher block = PRODUCT_IDS.matcher(text);
+        if (block.find()) {
+            Matcher id = QUOTED.matcher(block.group(1));
+            while (id.find()) {
+                ids.add(id.group(1));
+            }
+        }
+        if (ids.isEmpty()) {
+            for (Product product : productRepository.findByIsActiveTrueAndDeletedAtIsNull()) {
+                if (text.contains(product.getName())) {
+                    ids.add(product.getProductId());
+                }
+            }
+        }
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        List<String> order = List.copyOf(ids);
+        return productRepository.findAllActiveWithCategoryByIds(ids).stream()
+                .sorted(Comparator.comparingInt(product -> order.indexOf(product.getProductId())))
+                .toList();
+    }
+
+    /** Ghép lịch sử và câu hỏi thành các lượt luân phiên, bắt đầu bằng lượt của người dùng. */
+    private static List<Turn> buildTurns(String userMessage, List<ChatMessage> history) {
+        List<Turn> raw = new ArrayList<>();
+        for (ChatMessage message : history.subList(Math.max(0, history.size() - MAX_HISTORY_MESSAGES), history.size())) {
+            if (message.getContent() != null && !message.getContent().isBlank()) {
+                String role = "assistant".equalsIgnoreCase(message.getRole()) ? "assistant" : "user";
+                raw.add(new Turn(role, message.getContent().trim()));
+            }
+        }
+        raw.add(new Turn("user", userMessage));
+
+        List<Turn> turns = new ArrayList<>();
+        for (Turn turn : raw) {
+            if (turns.isEmpty()) {
+                if ("user".equals(turn.role())) {
+                    turns.add(turn);
+                }
+            } else if (turns.getLast().role().equals(turn.role())) {
+                turns.add(new Turn(turn.role(), turns.removeLast().text() + "\n" + turn.text()));
+            } else {
+                turns.add(turn);
+            }
+        }
+        return turns;
     }
 
     public String getStoreCatalogContext() {
@@ -252,105 +403,6 @@ public class GeminiChatService {
             }
         }
         return sb.toString();
-    }
-
-    private Map<String, Object> buildGeminiPayload(String currentMessage, List<ChatMessage> history) {
-        Map<String, Object> payload = new HashMap<>();
-
-        // System Instruction gắn kèm danh mục mặt hàng có sẵn trong kho SmartPC
-        String finalSystemInstruction = String.format(SYSTEM_INSTRUCTION_TEMPLATE, getStoreCatalogContext());
-        Map<String, Object> sysText = new HashMap<>();
-        sysText.put("text", finalSystemInstruction);
-        Map<String, Object> sysInstruction = new HashMap<>();
-        sysInstruction.put("parts", List.of(sysText));
-        payload.put("systemInstruction", sysInstruction);
-
-        // Contents (History + Current message)
-        List<Map<String, String>> rawTurns = new ArrayList<>();
-
-        if (history != null && !history.isEmpty()) {
-            int startIdx = Math.max(0, history.size() - 6);
-            for (int i = startIdx; i < history.size(); i++) {
-                ChatMessage msg = history.get(i);
-                if (msg.getContent() != null && !msg.getContent().isBlank()
-                        && !msg.getContent().contains("Chào bạn! Mình là **Chuyên gia AI")) {
-                    String role = "assistant".equalsIgnoreCase(msg.getRole()) ? "model" : "user";
-                    rawTurns.add(Map.of("role", role, "text", msg.getContent().trim()));
-                }
-            }
-        }
-        rawTurns.add(Map.of("role", "user", "text", currentMessage.trim()));
-
-        // Luân phiên role, đảm bảo lượt đầu là user
-        List<Map<String, Object>> contents = new ArrayList<>();
-        for (Map<String, String> turn : rawTurns) {
-            String role = turn.get("role");
-            String text = turn.get("text");
-            if (contents.isEmpty()) {
-                if ("user".equals(role)) {
-                    Map<String, Object> item = new HashMap<>();
-                    item.put("role", "user");
-                    item.put("parts", List.of(Map.of("text", text)));
-                    contents.add(item);
-                }
-            } else {
-                Map<String, Object> prev = contents.get(contents.size() - 1);
-                if (role.equals(prev.get("role"))) {
-                    // Cùng role thì gộp text
-                    @SuppressWarnings("unchecked")
-                    List<Map<String, String>> parts = (List<Map<String, String>>) prev.get("parts");
-                    String prevText = parts.get(0).get("text");
-                    prev.put("parts", List.of(Map.of("text", prevText + "\n" + text)));
-                } else {
-                    Map<String, Object> item = new HashMap<>();
-                    item.put("role", role);
-                    item.put("parts", List.of(Map.of("text", text)));
-                    contents.add(item);
-                }
-            }
-        }
-
-        if (contents.isEmpty()) {
-            Map<String, Object> item = new HashMap<>();
-            item.put("role", "user");
-            item.put("parts", List.of(Map.of("text", currentMessage.trim())));
-            contents.add(item);
-        }
-
-        payload.put("contents", contents);
-
-        // Generation Config
-        Map<String, Object> genConfig = new HashMap<>();
-        genConfig.put("temperature", 0.7);
-        genConfig.put("topK", 40);
-        genConfig.put("topP", 0.95);
-        genConfig.put("maxOutputTokens", 4096);
-        payload.put("generationConfig", genConfig);
-
-        return payload;
-    }
-
-    private String parseGeminiResponse(String jsonResponse) {
-        try {
-            JsonNode root = objectMapper.readTree(jsonResponse);
-            JsonNode candidates = root.path("candidates");
-            if (candidates.isArray() && !candidates.isEmpty()) {
-                JsonNode parts = candidates.get(0).path("content").path("parts");
-                if (parts.isArray() && !parts.isEmpty()) {
-                    StringBuilder sb = new StringBuilder();
-                    for (JsonNode part : parts) {
-                        String text = part.path("text").asText("");
-                        if (!text.isEmpty()) {
-                            sb.append(text);
-                        }
-                    }
-                    return sb.toString();
-                }
-            }
-        } catch (Exception e) {
-            log.error("Lỗi parse kết quả JSON từ Gemini: {}", e.getMessage());
-        }
-        return null;
     }
 
     private ChatResponse generateFallbackResponse(String userMessage) {

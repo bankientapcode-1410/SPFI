@@ -5,6 +5,7 @@ import com.smartpc.modules.ai.dto.ChatMessage;
 import com.smartpc.modules.ai.dto.ChatRequest;
 import com.smartpc.modules.ai.dto.ChatResponse;
 import com.smartpc.modules.ai.service.GeminiChatService;
+import com.smartpc.modules.ai.service.LlmClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -16,12 +17,11 @@ import static org.junit.jupiter.api.Assertions.*;
 public class GeminiChatServiceTest {
 
     private GeminiChatService chatService;
-    private ObjectMapper objectMapper;
 
     @BeforeEach
     void setUp() {
-        objectMapper = new ObjectMapper();
-        chatService = new GeminiChatService(objectMapper);
+        LlmClient withoutKeys = new LlmClient(new ObjectMapper(), "", "", "", "");
+        chatService = new GeminiChatService(withoutKeys, null, null, null);
     }
 
     @Test

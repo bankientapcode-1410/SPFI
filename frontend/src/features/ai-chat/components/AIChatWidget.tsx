@@ -6,9 +6,10 @@ import {
   RefreshCw,
   ShieldCheck,
 } from 'lucide-react';
-import { aiChatService, extractProductsFromAiReply } from '../../../services/aiChatService';
-import { MOCK_PRODUCTS } from '../../../services/mockData';
-import { ChatMessage } from '../types/chat.types';
+import { aiChatService } from '../../../services/aiChatService';
+import { ChatAdvice, ChatMessage } from '../types/chat.types';
+import { resolveChatAdvice } from '../utils/resolveChatAdvice';
+import { ChatAdviceRenderer } from './ChatAdviceRenderer';
 import type { AskAIBuildEventDetail } from '../../pc-builder/types/builder.types';
 
 const INITIAL_MESSAGE: ChatMessage = {
@@ -26,6 +27,15 @@ Bạn đang cần tư vấn theo nhu cầu hay ngân sách nào?`,
   timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
 };
 
+/** Tin nhắn chỉ có chữ, như lời chào. */
+const textOnlyAdvice = (reply: string): ChatAdvice => ({
+  reply,
+  products: [],
+  warnings: [],
+  isTruncated: false,
+  isBuildVerified: false,
+});
+
 const DEFAULT_SUGGESTIONS = [
   'Build PC gaming 15 triệu',
   'Card đồ họa dưới 8 triệu',
@@ -42,6 +52,7 @@ export function AIChatWidget() {
   const [hasUnread, setHasUnread] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const lastMessageRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const messagesRef = useRef<ChatMessage[]>(messages);
@@ -51,15 +62,18 @@ export function AIChatWidget() {
   const isOpenRef = useRef<boolean>(isOpen);
   isOpenRef.current = isOpen;
 
-  const scrollToBottom = () => {
-    if (typeof messagesEndRef.current?.scrollIntoView === 'function') {
-      messagesEndRef.current.scrollIntoView({ behavior: 'smooth' });
+  // Câu trả lời của AI thường dài hơn khung chat, nên cuộn tới đầu câu để đọc từ trên xuống
+  const scrollToLatest = () => {
+    const isAnswer = messagesRef.current[messagesRef.current.length - 1]?.role === 'assistant';
+    const target = isAnswer ? lastMessageRef.current : messagesEndRef.current;
+    if (typeof target?.scrollIntoView === 'function') {
+      target.scrollIntoView({ behavior: 'smooth', block: isAnswer ? 'start' : 'end' });
     }
   };
 
   useEffect(() => {
     if (isOpen) {
-      scrollToBottom();
+      scrollToLatest();
       setHasUnread(false);
       setTimeout(() => inputRef.current?.focus(), 150);
     }
@@ -92,12 +106,13 @@ export function AIChatWidget() {
         history,
       });
 
-      const { cleanReply } = extractProductsFromAiReply(response.reply, MOCK_PRODUCTS);
+      const advice = resolveChatAdvice(response);
 
       const assistantMsg: ChatMessage = {
         id: `assistant-${Date.now()}`,
         role: 'assistant',
-        content: cleanReply || response.reply,
+        content: advice.reply,
+        advice,
         timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
       };
 
@@ -147,53 +162,6 @@ export function AIChatWidget() {
   const handleResetChat = () => {
     setMessages([INITIAL_MESSAGE]);
     setSuggestions(DEFAULT_SUGGESTIONS);
-  };
-
-  const renderFormattedContent = (content: string) => {
-    // Basic Markdown Parser for bold text and list bullets
-    const lines = content.split('\n');
-    return lines.map((line, idx) => {
-      let formattedLine = line;
-
-      // Handle bullet lists
-      const isBullet = formattedLine.startsWith('* ') || formattedLine.startsWith('- ');
-      if (isBullet) {
-        formattedLine = formattedLine.substring(2);
-      }
-
-      // Parse **bold** parts
-      const parts = formattedLine.split(/(\*\*[^*]+\*\*)/g);
-
-      const parsedElements = parts.map((part, pIdx) => {
-        if (part.startsWith('**') && part.endsWith('**')) {
-          return (
-            <strong key={pIdx} className="font-bold text-smart-navy">
-              {part.slice(2, -2)}
-            </strong>
-          );
-        }
-        return part;
-      });
-
-      if (isBullet) {
-        return (
-          <div key={idx} className="flex items-start gap-1.5 my-0.5 pl-1 text-slate-700">
-            <span className="text-smart-blue font-black mt-1 text-[10px]">•</span>
-            <div className="flex-1">{parsedElements}</div>
-          </div>
-        );
-      }
-
-      if (line.trim() === '') {
-        return <div key={idx} className="h-1.5" />;
-      }
-
-      return (
-        <p key={idx} className="my-0.5 leading-relaxed text-slate-700">
-          {parsedElements}
-        </p>
-      );
-    });
   };
 
   return (
@@ -254,20 +222,25 @@ export function AIChatWidget() {
 
           {/* Messages Area */}
           <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-ink-bg text-sm">
-            {messages.map((msg) => (
+            {messages.map((msg, idx) => (
               <div
                 key={msg.id}
+                ref={idx === messages.length - 1 ? lastMessageRef : undefined}
                 className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}
               >
                 <div
-                  className={`max-w-[88%] rounded-xl p-3 ${
+                  className={`rounded-xl p-3 ${
                     msg.role === 'user'
-                      ? 'bg-smart-blue text-white'
-                      : 'bg-white text-ink-primary border border-slate-900/[0.08]'
+                      ? 'max-w-[88%] bg-smart-blue text-white'
+                      : 'w-full bg-white text-ink-primary border border-slate-900/[0.08]'
                   }`}
                 >
                   {msg.role === 'assistant' ? (
-                    <div className="space-y-1 text-xs sm:text-sm">{renderFormattedContent(msg.content)}</div>
+                    <ChatAdviceRenderer
+                      advice={msg.advice ?? textOnlyAdvice(msg.content)}
+                      variant="compact"
+                      onRetry={() => void handleSendMessage(messages[idx - 1]?.content)}
+                    />
                   ) : (
                     <p className="whitespace-pre-wrap leading-relaxed text-xs sm:text-sm">{msg.content}</p>
                   )}

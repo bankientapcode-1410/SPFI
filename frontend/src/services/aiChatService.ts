@@ -1,58 +1,25 @@
+import axios from 'axios';
 import apiClient from './apiClient';
 import { ApiResponse, AdminProductDTO } from '../features/product-catalog/types/product.types';
 import { ChatRequest, ChatResponse } from '../features/ai-chat/types/chat.types';
 import { MOCK_PRODUCTS } from './mockData';
 
-const GEMINI_API_KEY = (import.meta as any).env?.VITE_GEMINI_API_KEY || '';
+const BACKEND_TIMEOUT_MS = 30_000;
 
-// Chuỗi mô hình AI ưu tiên các model Gemini hoạt động ổn định và dự phòng Gemma 4
-// Có giới hạn probeTimeout hợp lý để tránh việc một model bị treo máy chủ làm đứng trang
+// Chỉ dùng khi chạy dev mà không có backend. Bản build production không được chứa key (DD-UC1 §4.5).
+const GEMINI_API_KEY: string = import.meta.env.DEV ? import.meta.env.VITE_GEMINI_API_KEY || '' : '';
+
+// Cùng thứ tự và timeout với các model Gemini ở backend (GeminiChatService.MODEL_CHAIN).
 const MODEL_PRIORITY_CHAIN = [
-  { model: 'gemini-3.5-flash',        name: 'Gemini 3.5 Flash', timeout: 25000 },
-  { model: 'gemini-3.6-flash',        name: 'Gemini 3.6 Flash', timeout: 25000 },
-  { model: 'gemini-3-flash-preview',  name: 'Gemini 3 Flash', timeout: 15000 },
-  { model: 'gemini-flash-lite-latest', name: 'Gemini Flash-Lite Latest', timeout: 15000 },
-  { model: 'gemini-3.5-flash-lite',   name: 'Gemini 3.5 Flash-Lite', timeout: 15000 },
-  { model: 'gemini-3.1-flash-lite',   name: 'Gemini 3.1 Flash-Lite', timeout: 15000 },
-  { model: 'gemini-3.8-flash',        name: 'Gemini 3.8 Flash', timeout: 10000 },
-  { model: 'gemma-4-26b-a4b-it',      name: 'Gemma 4 26B', timeout: 20000 },
+  { model: 'gemini-3.5-flash-lite', timeout: 8_000 },
+  { model: 'gemini-3.1-flash-lite', timeout: 7_000 },
+  { model: 'gemini-3-flash-preview', timeout: 15_000 },
 ];
 
-function isModelCoolingDown(model: string): boolean {
-  try {
-    const raw = sessionStorage.getItem(`smartpc_cooldown_${model}`);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Date.now() < parsed.until) {
-        return true;
-      }
-      sessionStorage.removeItem(`smartpc_cooldown_${model}`);
-    }
-  } catch {}
-  return false;
-}
+const cooldownUntil = new Map<string, number>();
 
-function setModelCooldown(model: string, durationMs: number, kind: 'quota' | 'transient' = 'transient') {
-  try {
-    sessionStorage.setItem(
-      `smartpc_cooldown_${model}`,
-      JSON.stringify({ until: Date.now() + durationMs, kind })
-    );
-  } catch {}
-}
-
-function clearTransientCooldowns() {
-  try {
-    for (const item of MODEL_PRIORITY_CHAIN) {
-      const raw = sessionStorage.getItem(`smartpc_cooldown_${item.model}`);
-      if (!raw) continue;
-      const parsed = JSON.parse(raw);
-      if (parsed?.kind !== 'quota') {
-        sessionStorage.removeItem(`smartpc_cooldown_${item.model}`);
-      }
-    }
-  } catch {}
-}
+/** Các câu hỏi không có lịch sử đang chờ trả lời, để cùng một câu không bị gửi hai lần. */
+const pendingQuestions = new Map<string, Promise<ChatResponse>>();
 
 function buildStoreCatalogPrompt(): string {
   const activeProducts = MOCK_PRODUCTS.filter((p) => p.is_active && p.stock_quantity > 0);
@@ -100,34 +67,64 @@ QUY TẮC BẮT BUỘC VỀ KHO HÀNG & TƯ VẤN (GROUNDING CONSTRAINTS):
 }
 
 export const aiChatService = {
-  /**
-   * Gửi câu hỏi tư vấn sang Backend (/api/v1/ai/chat).
-   * Nếu Backend chưa bật hoặc offline, tự động gọi trực tiếp Gemini API theo chuỗi model 3.1 pro -> 3.8 flash -> 3.5 flash-lite.
-   */
-  async sendMessage(request: ChatRequest): Promise<ChatResponse> {
-    // 1. Thử gọi qua Backend API trước nếu backend online
-    try {
-      const response = await apiClient.post<ApiResponse<ChatResponse>>('/api/v1/ai/chat', request);
-      if (response.data && response.data.data) {
-        const resData = response.data.data;
-        if (!resData.fallback && !resData.is_fallback) {
-          return resData;
-        }
-      }
-    } catch {
-      // Backend offline hoặc chưa có API key, tự động chuyển sang gọi trực tiếp Gemini API
+  /** Gửi câu hỏi tư vấn sang backend (DD-UC1 §4.5). Không bao giờ ném lỗi: hết cách thì trả câu dự phòng. */
+  sendMessage(request: ChatRequest): Promise<ChatResponse> {
+    if (request.history && request.history.length > 0) {
+      return requestAdvice(request);
     }
-
-    // 2. Gọi trực tiếp Gemini API theo chuỗi model từ cao xuống thấp (3.1 pro -> 3.8 flash -> 3.5 flash-lite)
-    const directResult = await callDirectGeminiChain(request.message, request.history);
-    if (directResult) {
-      return directResult;
+    const key = request.message.trim().toLowerCase();
+    const pending = pendingQuestions.get(key);
+    if (pending) {
+      return pending;
     }
-
-    // 3. Fallback dự phòng thông minh dựa trên 36 sản phẩm thực tế trong kho
-    return generateLocalFallback(request.message);
+    const answer = requestAdvice(request).finally(() => pendingQuestions.delete(key));
+    pendingQuestions.set(key, answer);
+    return answer;
   },
 };
+
+async function requestAdvice(request: ChatRequest): Promise<ChatResponse> {
+  try {
+    const response = await apiClient.post<ApiResponse<ChatResponse>>('/api/v1/ai/chat', request, {
+      timeout: BACKEND_TIMEOUT_MS,
+    });
+    if (response.data?.data) {
+      return response.data.data;
+    }
+  } catch (error) {
+    const rejection = readBackendRejection(error);
+    if (rejection) {
+      return { reply: rejection, is_fallback: true };
+    }
+    if (isBackendDown(error)) {
+      const directAnswer = await callDirectGeminiChain(request.message, request.history);
+      if (directAnswer) {
+        return directAnswer;
+      }
+    }
+  }
+  return generateLocalFallback(request.message);
+}
+
+/** Lý do backend từ chối câu hỏi (HTTP 4xx), ví dụ câu quá dài. */
+function readBackendRejection(error: unknown): string | null {
+  if (!axios.isAxiosError(error) || !error.response || error.response.status >= 500) {
+    return null;
+  }
+  const body = error.response.data as { message?: string; errors?: Array<{ message?: string }> } | undefined;
+  return body?.errors?.[0]?.message || body?.message || null;
+}
+
+/** Backend không chạy: lỗi mạng, hoặc proxy trả 5xx không kèm body ApiResponse. */
+function isBackendDown(error: unknown): boolean {
+  if (!axios.isAxiosError(error)) {
+    return false;
+  }
+  if (!error.response) {
+    return error.code !== 'ECONNABORTED';
+  }
+  return error.response.status >= 500 && typeof error.response.data !== 'object';
+}
 
 /**
  * Trích xuất các sản phẩm do AI đề xuất từ nội dung phản hồi của Gemini hoặc Fallback.
@@ -297,120 +294,62 @@ async function callDirectGeminiChain(
   history?: Array<{ role: string; content: string }>
 ): Promise<ChatResponse | null> {
   if (!GEMINI_API_KEY) {
-    console.warn('[aiChatService] VITE_GEMINI_API_KEY chưa được cấu hình.');
     return null;
   }
 
-  const contents = sanitizeConversationTurns(userMessage, history);
-
-  const systemText = buildSystemInstruction();
-  const basePayload = {
-    systemInstruction: {
-      parts: [{ text: systemText }],
-    },
-    contents,
+  const payload = JSON.stringify({
+    systemInstruction: { parts: [{ text: buildSystemInstruction() }] },
+    contents: sanitizeConversationTurns(userMessage, history),
     generationConfig: {
       temperature: 0.7,
       topK: 40,
       topP: 0.95,
-      maxOutputTokens: 4096,
+      maxOutputTokens: 8192,
+      thinkingConfig: { thinkingLevel: 'low' },
     },
-  };
+  });
 
-  const runAttempt = async (ignoreCooldown: boolean): Promise<ChatResponse | null> => {
-    for (const item of MODEL_PRIORITY_CHAIN) {
-      const { model, name, timeout } = item;
-
-      if (!ignoreCooldown && isModelCoolingDown(model)) {
-        console.info(`[aiChatService] Bỏ qua ${name} (${model}) vì đang trong thời gian giãn cách.`);
+  for (const { model, timeout } of MODEL_PRIORITY_CHAIN) {
+    if (Date.now() < (cooldownUntil.get(model) ?? 0)) {
+      continue;
+    }
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_API_KEY },
+          body: payload,
+          signal: AbortSignal.timeout(timeout),
+        }
+      );
+      if (!res.ok) {
+        console.warn(`[aiChatService] ${model} trả về lỗi HTTP ${res.status}`);
+        cooldownUntil.set(model, Date.now() + (res.status === 429 ? 60_000 : 45_000));
         continue;
       }
-
-      try {
-        console.log(`[aiChatService] Đang gửi câu hỏi tới ${name} (${model})...`);
-
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), timeout);
-
-        const isGemma = model.startsWith('gemma');
-        const requestPayload = isGemma
-          ? {
-              contents: contents.map((turn, idx) =>
-                idx === 0 && turn.role === 'user'
-                  ? {
-                      role: 'user',
-                      parts: [{ text: `${systemText}\n\nCâu hỏi khách hàng:\n${turn.parts[0]?.text || ''}` }],
-                    }
-                  : turn
-              ),
-              generationConfig: basePayload.generationConfig,
-            }
-          : basePayload;
-
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${GEMINI_API_KEY}`;
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(requestPayload),
-          signal: controller.signal,
-        });
-
-        clearTimeout(timer);
-
-        if (res.ok) {
-          const data = await res.json();
-          const parts = data?.candidates?.[0]?.content?.parts;
-          const reply = Array.isArray(parts)
-            ? parts.map((p: any) => p?.text || '').filter(Boolean).join('')
-            : '';
-          if (reply && reply.trim()) {
-            console.log(`[aiChatService] ✅ Thành công nhận phản hồi từ ${name} (${model})!`);
-            const { cleanReply, recommendedProducts } = extractProductsFromAiReply(reply, MOCK_PRODUCTS);
-            const recIds = recommendedProducts.map((p) => p.product_id);
-
-            return {
-              reply: cleanReply || reply.trim(),
-              suggestions: generateDynamicSuggestions(userMessage),
-              recommended_product_ids: recIds.length > 0 ? recIds : undefined,
-              is_fallback: false,
-            };
-          }
-        } else {
-          const errorData = await res.json().catch(() => ({}));
-          const status = res.status;
-          console.warn(`[aiChatService] ⚠️ ${name} trả về lỗi HTTP ${status}:`, errorData);
-
-          if (status === 429) {
-            setModelCooldown(model, 30 * 60 * 1000, 'quota');
-          } else if (status === 503 || status === 500) {
-            setModelCooldown(model, 45 * 1000, 'transient');
-          }
-        }
-      } catch (err: any) {
-        if (err?.name === 'AbortError') {
-          console.warn(`[aiChatService] ⏱️ ${name} (${model}) không phản hồi sau ${timeout}ms, chuyển sang model tiếp theo...`);
-          setModelCooldown(model, 60 * 1000, 'transient');
-        } else {
-          console.warn(`[aiChatService] ❌ Lỗi kết nối ${name}:`, err);
-        }
+      const candidate = (await res.json())?.candidates?.[0];
+      const parts: Array<{ text?: string; thought?: boolean }> = candidate?.content?.parts ?? [];
+      const reply = parts
+        .filter((part) => !part.thought)
+        .map((part) => part.text ?? '')
+        .join('')
+        .trim();
+      if (reply && candidate.finishReason === 'STOP') {
+        const { cleanReply, recommendedProducts } = extractProductsFromAiReply(reply);
+        return {
+          reply: cleanReply,
+          suggestions: generateDynamicSuggestions(userMessage),
+          recommended_product_ids: recommendedProducts.map((p) => p.product_id),
+          is_fallback: false,
+        };
       }
+      console.warn(`[aiChatService] ${model} trả lời dở dang (${candidate?.finishReason})`);
+    } catch (err) {
+      console.warn(`[aiChatService] ${model} không trả lời:`, err);
+      cooldownUntil.set(model, Date.now() + 15_000);
     }
-    return null;
-  };
-
-  // Thử lần lượt các model không đang cooldown
-  const firstPass = await runAttempt(false);
-  if (firstPass) {
-    return firstPass;
   }
-
-  // Nếu chỉ bị cooldown tạm thời (503/timeout), xóa cooldown tạm thời và thử lại 1 lượt
-  clearTransientCooldowns();
-  const hasRetryable = MODEL_PRIORITY_CHAIN.some((m) => !isModelCoolingDown(m.model));
-  if (hasRetryable) {
-    return await runAttempt(false);
-  }
-
   return null;
 }
 
