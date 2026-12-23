@@ -9,6 +9,8 @@ import {
 import { authService } from '../services/authService';
 import { userService } from '../services/userService';
 import { clearStoredAuth } from '../services/apiClient';
+import { useCartStore } from './useCartStore';
+import { usePersonalizationStore } from './usePersonalizationStore';
 
 const TOKEN_KEY = 'smartpc_token';
 const REFRESH_KEY = 'smartpc_refresh_token';
@@ -87,6 +89,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   clearSession: () => {
     clearStoredAuth();
+    useCartStore.getState().resetAuthSessionState();
+    usePersonalizationStore.getState().reset();
     set({
       user: null,
       accessToken: null,
@@ -101,6 +105,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const res = await authService.login(payload);
       if (res.success && res.data) {
         get().setSession(res.data, Boolean(payload.remember_me));
+        void useCartStore.getState().mergeGuestCartToServer().catch(() => {});
         return res.data;
       }
       throw new Error(res.message || 'Đăng nhập thất bại');
@@ -115,6 +120,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const res = await authService.register(payload);
       if (res.success && res.data) {
         get().setSession(res.data, true);
+        void useCartStore.getState().mergeGuestCartToServer().catch(() => {});
         return res.data;
       }
       throw new Error(res.message || 'Đăng ký thất bại');

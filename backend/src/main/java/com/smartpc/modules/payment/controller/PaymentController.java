@@ -59,13 +59,14 @@ public class PaymentController {
             HttpServletRequest request,
             Authentication authentication
     ) {
-        String userId = currentUserResolver.resolveUserId(request, authentication);
+        String userId = currentUserResolver.resolveOptionalUserId(authentication).orElse(null);
         boolean isAdmin = currentUserResolver.isAdmin(authentication);
+        String guestToken = currentUserResolver.extractGuestToken(request);
         PaymentChannel channel = body != null ? body.getPaymentChannel() : null;
         String clientIp = VNPayCryptoUtil.normalizeClientIp(request);
 
         VNPayPaymentInitDTO init = vnpayPaymentService.retryPaymentForOrder(
-                orderId, userId, isAdmin, channel, clientIp
+                orderId, userId, isAdmin, guestToken, channel, clientIp
         );
         return ResponseEntity.ok(ApiResponse.success(init, "Khởi tạo liên kết thanh toán VNPAY thành công"));
     }

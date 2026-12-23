@@ -11,6 +11,9 @@
 * **Liên kết WBS:** `7.1 Quản lý Tài khoản & Xác thực (UC0, UC7)` (`7.1.1` $\rightarrow$ `7.1.7`).
 * **Phụ thuộc dữ liệu:** `V1__init_schema.sql` (bảng `users`, `orders`, `order_details`). Các cột và bảng mở rộng cho xác thực, khóa tạm thời, OAuth2, Refresh Token và OTP đặt lại mật khẩu được bổ sung qua `V12__auth_and_user_management.sql` (Mục 7).
 
+> [!NOTE]
+> **Cập nhật Ranh giới Xác thực Guest-First (`UC9 v1.0`):** Xác thực chỉ bắt buộc đối với các quyền lợi thành viên (áp dụng Voucher, tích điểm thưởng, lưu lịch sử mua hàng, Bookmark, lịch sử xem, gợi ý cá nhân hóa) và Admin `/api/v1/admin/**`. Khách vãng lai vẫn có thể duyệt, Build PC và đặt hàng tự do — xem chi tiết tại [DD-UC9-MEMBER-BENEFITS](./dd-uc9-member-benefits-personalization.md) và [Sub-DD 7.9.1](./uc9-member-benefits/dd-uc9-guest-auth-boundary.md).
+
 ---
 
 ## 1. Tổng quan Phân hệ & Mục tiêu Kỹ thuật (Module Overview & Objectives)
@@ -112,6 +115,10 @@ frontend/src/
 │   ├── apiClient.ts                             # Gắn Bearer token & tự động refresh token khi gặp HTTP 401
 │   ├── authService.ts                           # Axios client /api/v1/auth/** + Demo Local Fallback khi backend offline
 │   └── userService.ts                           # Axios client /api/v1/users/me/** và /api/v1/admin/users/** + Mock Fallback
+├── utils/
+│   └── vietnamAddress.ts                        # Dữ liệu Tỉnh/TP & Quận/Huyện chuẩn hóa, format/parse/validate dùng chung với Checkout
+├── components/
+│   └── DeliveryAddressFields.tsx                # Cụm input địa chỉ giao hàng 3 trường (Tỉnh/TP -> Quận/Huyện -> Chi tiết) dùng chung Register, Profile, Checkout
 └── features/
     ├── auth/
     │   ├── types/auth.types.ts                  # TypeScript interfaces khớp 100% Backend Auth/User DTOs
@@ -406,6 +413,7 @@ sequenceDiagram
 ## 6. Quy chuẩn Giao diện Frontend (UI/UX & Header)
 
 * **Screen 0 (`/login`, `/register`):** Thiết kế chia đôi 50/50 theo đúng `docs/screens/screen0.png` và `docs/stitch_prompts.md`: cột trái nền Navy đậm `#1A2332` giới thiệu tính năng SmartPC; cột phải nền Trắng `#FFFFFF` gồm 2 tab `Đăng nhập` / `Đăng ký mới`, checkbox `Ghi nhớ đăng nhập (30 ngày)`, liên kết `Quên mật khẩu?`, nút Social `Google` / `Facebook`, và quick-fill demo cho kiểm thử nhanh.
+* **Đồng bộ Địa chỉ giao hàng trên `/register` & `/account`:** Form đăng ký (`AuthPage.tsx`) và form hồ sơ cá nhân (`AccountProfilePage.tsx`) sử dụng chung cụm trường địa chỉ chuẩn của Checkout (`DeliveryAddressFields.tsx` + `vietnamAddress.ts`): **Tỉnh / Thành phố** (`province`) $\rightarrow$ **Quận / Huyện** (`district`, lọc theo Tỉnh/TP) $\rightarrow$ **Địa chỉ nhận hàng chi tiết** (`street_address`). Giá trị gửi Backend ghép chuẩn hóa `${street_address}, ${district}, ${province}` (giữ nguyên hợp đồng `users.address`, `RegisterRequest.address`, `UpdateProfileRequest.address`). Địa chỉ là **tùy chọn theo cụm** trên `/register` và `/account`: để trống cả 3 trường vẫn hợp lệ (`address = undefined`), nhưng nếu nhập bất kỳ trường nào thì bắt buộc hoàn thành và kiểm tra cả 3 theo đúng quy tắc của Checkout (chọn Tỉnh/TP, Quận/Huyện, địa chỉ chi tiết `5–255` ký tự).
 * **Bright Global Header 3 tầng (`App.tsx`):** Giữ nguyên toàn bộ 3 tầng sáng chuẩn `AGENTS.md §4`; nút `Đăng nhập` điều hướng tới `/login`; khi đã đăng nhập hiển thị tên người dùng + menu `Hồ sơ & Đơn hàng` (`/account`), `Portal Quản trị` (nếu `ADMIN`) và `Đăng xuất`; Tầng 3 Admin Submenu bổ sung mục `Quản lý Tài khoản (UC7)` (`/admin/users`).
 
 ---
@@ -470,3 +478,4 @@ CREATE INDEX idx_password_reset_user ON password_reset_tokens (user_id, used, ex
 | **`TC-AUTH-09`** | Unit | Admin khóa/mở khóa tài khoản (UC7) & chống tự khóa / khóa Admin cuối | `UserAdminService.updateUserStatus()` | Khóa user thu hồi refresh token & gửi email; tự khóa chính mình ném `USER_SELF_LOCK_FORBIDDEN`; khóa Admin cuối ném `USER_LAST_ADMIN_FORBIDDEN` |
 | **`TC-AUTH-10`** | Unit | Cập nhật hồ sơ & Đổi mật khẩu User | `UserProfileService.updateMyProfile()` & `changeMyPassword()` | Cập nhật `name/phone/address`; đổi mật khẩu kiểm tra `current_password` và thu hồi refresh tokens |
 | **`TC-AUTH-11`** | Security | Xác thực JWT & Phân quyền Role | `JwtTokenProvider` + `JwtAuthenticationFilter` | Token hợp lệ phân giải đúng `userId` & `ROLE_ADMIN`/`ROLE_USER`; user bị `is_active=false` không được cấp SecurityContext |
+| **`TC-AUTH-12`** | Component | Địa chỉ giao hàng đồng bộ Checkout khi Đăng ký & Prefill | `AuthPage` chọn `TP. Hồ Chí Minh` -> `Quận 7` + `"123 Nguyễn Văn Linh"` rồi mở `/checkout`; thử để trống cả 3 trường hoặc nhập dở dang | Ghép đúng `"123 Nguyễn Văn Linh, Quận 7, TP. Hồ Chí Minh"` gửi `register()`; để trống gửi `address: undefined`; nhập dở dang bị chặn và báo lỗi inline; khi đã đăng nhập mở `/checkout` tự tách ngược đúng `province`, `district`, `street_address` |

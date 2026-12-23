@@ -2,6 +2,7 @@ package com.smartpc.modules.order;
 
 import com.smartpc.common.exception.BusinessException;
 import com.smartpc.common.exception.ErrorCode;
+import com.smartpc.modules.cart.support.CurrentUserResolver;
 import com.smartpc.modules.order.dto.response.OrderResponseDTO;
 import com.smartpc.modules.order.entity.Order;
 import com.smartpc.modules.order.mapper.OrderMapper;
@@ -34,11 +35,13 @@ class OrderQueryServiceTest {
     @Mock
     private PaymentTransactionRepository transactionRepository;
 
+    private CurrentUserResolver currentUserResolver;
     private OrderQueryService queryService;
 
     @BeforeEach
     void setUp() {
-        queryService = new OrderQueryService(orderRepository, transactionRepository, new OrderMapper());
+        currentUserResolver = new CurrentUserResolver();
+        queryService = new OrderQueryService(orderRepository, transactionRepository, new OrderMapper(), currentUserResolver);
     }
 
     @Test
@@ -66,5 +69,34 @@ class OrderQueryServiceTest {
         OrderResponseDTO ownerRes = queryService.getOrderByIdForUser("o-user-b", "user-b", false);
         assertEquals("SPC-20261129-777888", ownerRes.getOrderCode());
         assertEquals("14592031", ownerRes.getVnpTransactionNo());
+    }
+
+    @Test
+    @DisplayName("TC-UC9-06: Bảo mật X-Guest-Order-Token cho đơn Guest (thiếu/sai -> 403 GUEST_ORDER_TOKEN_INVALID, đúng -> 200)")
+    void testGuestOrderTokenAccessControl() {
+        String validToken = currentUserResolver.generateGuestToken();
+        Order guestOrder = Order.builder()
+                .orderId("o-guest-1")
+                .orderCode("SPC-20261223-GUEST1")
+                .userId(null)
+                .guestAccessTokenHash(currentUserResolver.hashGuestToken(validToken))
+                .status(OrderStatus.PENDING)
+                .paymentMethod(PaymentMethod.COD)
+                .paymentStatus(PaymentStatus.UNPAID)
+                .totalAmount(5_500_000L)
+                .build();
+
+        when(orderRepository.findWithDetailsByOrderId("o-guest-1")).thenReturn(Optional.of(guestOrder));
+
+        BusinessException missingEx = assertThrows(BusinessException.class,
+                () -> queryService.getOrderById("o-guest-1", null, false, null));
+        assertEquals(ErrorCode.GUEST_ORDER_TOKEN_INVALID.getCode(), missingEx.getErrorCode());
+
+        BusinessException wrongEx = assertThrows(BusinessException.class,
+                () -> queryService.getOrderById("o-guest-1", null, false, "wrong-token"));
+        assertEquals(ErrorCode.GUEST_ORDER_TOKEN_INVALID.getCode(), wrongEx.getErrorCode());
+
+        OrderResponseDTO ok = queryService.getOrderById("o-guest-1", null, false, validToken);
+        assertEquals("SPC-20261223-GUEST1", ok.getOrderCode());
     }
 }

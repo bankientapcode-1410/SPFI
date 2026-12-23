@@ -9,6 +9,9 @@
 * **Use-Case liên quan:** `UC4` (Quản lý Giỏ hàng & Đặt hàng); nhận đầu vào từ `UC1a` (Storefront Catalog), `UC2` (PC Builder), `UC3` (PC Profile); kiểm tra chéo với `UC6` (Hardware Rule Engine); bàn giao dữ liệu đơn hàng sang `UC7` (Admin Order Management) và `UC8` (Dashboard Analytics).
 * **Liên kết WBS (`sdd.md` §7):** `7.7 Quản lý Giỏ hàng & Thanh toán (UC4)` (`7.7.1` $\rightarrow$ `7.7.6`).
 
+> [!NOTE]
+> **Cập nhật Guest Checkout, Voucher Auth Gate & Điểm thưởng (`UC9 v1.0`):** Luồng `UC4` được mở rộng cho phép khách vãng lai (`user_id = NULL`) kiểm tra tương thích stateless và đặt hàng bằng `guest_access_token`; đồng thời khóa **Voucher** chỉ dành cho thành viên đăng nhập và tích hợp cộng/hoàn **Điểm thưởng SmartPC** — xem chi tiết tại [DD-UC9-MEMBER-BENEFITS](./dd-uc9-member-benefits-personalization.md) và [Sub-DD 7.9.1](./uc9-member-benefits/dd-uc9-guest-auth-boundary.md) / [7.9.2](./uc9-member-benefits/dd-uc9-loyalty-points.md).
+
 ---
 
 ## 1. Tổng quan Phân hệ & Kiến trúc Tổng thể

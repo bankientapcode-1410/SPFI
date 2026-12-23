@@ -12,7 +12,10 @@ import com.smartpc.modules.cart.repository.CartItemRepository;
 import com.smartpc.modules.cart.repository.CartRepository;
 import com.smartpc.modules.cart.service.CartCompatibilityService;
 import com.smartpc.modules.cart.service.VoucherService;
+import com.smartpc.modules.cart.support.CurrentUserResolver;
+import com.smartpc.modules.loyalty.service.LoyaltyService;
 import com.smartpc.modules.order.dto.request.CheckoutRequest;
+import com.smartpc.modules.order.dto.request.CheckoutRequest.CheckoutItemInput;
 import com.smartpc.modules.order.entity.Order;
 import com.smartpc.modules.order.event.OrderCreatedEvent;
 import com.smartpc.modules.order.mapper.OrderMapper;
@@ -85,12 +88,16 @@ class OrderCheckoutServiceTest {
     private UnpaidOrderExpirationScheduler expirationScheduler;
 
     @Mock
+    private LoyaltyService loyaltyService;
+
+    @Mock
     private ApplicationEventPublisher eventPublisher;
 
     @Mock
     private PlatformTransactionManager transactionManager;
 
     private VNPayProperties vnpayProperties;
+    private CurrentUserResolver currentUserResolver;
     private OrderCheckoutService checkoutService;
 
     private Cart cart;
@@ -104,6 +111,7 @@ class OrderCheckoutServiceTest {
 
         vnpayProperties = new VNPayProperties();
         vnpayProperties.setExpireMinutes(15);
+        currentUserResolver = new CurrentUserResolver();
 
         checkoutService = new OrderCheckoutService(
                 cartRepository,
@@ -120,6 +128,8 @@ class OrderCheckoutServiceTest {
                 new OrderMapper(),
                 eventPublisher,
                 new ObjectMapper(),
+                currentUserResolver,
+                loyaltyService,
                 transactionManager
         );
 
@@ -159,7 +169,7 @@ class OrderCheckoutServiceTest {
     @Test
     @DisplayName("TC-UC4-19: Happy Path Checkout ACID (COD + Voucher) trừ kho, dọn selected items và phát OrderCreatedEvent")
     void testHappyPathCodCheckoutWithVoucher() {
-        when(orderRepository.findWithDetailsByUserIdAndIdempotencyKey("u-1", "idem-key-12345678"))
+        when(orderRepository.findWithDetailsByIdempotencyKey("idem-key-12345678"))
                 .thenReturn(Optional.empty());
         when(cartRepository.findByUserId("u-1")).thenReturn(Optional.of(cart));
         when(cartItemRepository.findSelectedWithProductByCartId("cart-1")).thenReturn(List.of(
@@ -195,6 +205,7 @@ class OrderCheckoutServiceTest {
         assertEquals(3, ram.getStockQuantity());
         verify(voucherService).consumeVoucherAtomically("v-1");
         verify(cartItemRepository).deleteByCartIdAndIsSelectedTrue("cart-1");
+        verify(loyaltyService).awardPointsForOrder(any(Order.class));
         verify(eventPublisher).publishEvent(any(OrderCreatedEvent.class));
     }
 
@@ -205,7 +216,7 @@ class OrderCheckoutServiceTest {
         req.setPaymentMethod(PaymentMethod.CARD);
         req.setPaymentChannel(PaymentChannel.VNBANK);
 
-        when(orderRepository.findWithDetailsByUserIdAndIdempotencyKey("u-1", "idem-key-12345678"))
+        when(orderRepository.findWithDetailsByIdempotencyKey("idem-key-12345678"))
                 .thenReturn(Optional.empty());
         when(cartRepository.findByUserId("u-1")).thenReturn(Optional.of(cart));
         when(cartItemRepository.findSelectedWithProductByCartId("cart-1")).thenReturn(List.of(
@@ -240,7 +251,7 @@ class OrderCheckoutServiceTest {
     @Test
     @DisplayName("TC-UC4-20 & TC-UC4-21: Chặn xung đột tương thích khi force_bypass=false và cho phép khi force_bypass=true")
     void testHiddenCompatibilityGateAndForceBypass() {
-        when(orderRepository.findWithDetailsByUserIdAndIdempotencyKey("u-1", "idem-key-12345678"))
+        when(orderRepository.findWithDetailsByIdempotencyKey("idem-key-12345678"))
                 .thenReturn(Optional.empty());
         when(cartRepository.findByUserId("u-1")).thenReturn(Optional.of(cart));
         when(cartItemRepository.findSelectedWithProductByCartId("cart-1")).thenReturn(List.of(
@@ -281,7 +292,7 @@ class OrderCheckoutServiceTest {
         // 1. Out of stock on RAM -> throws 409 PROD_OUT_OF_STOCK before deducting CPU
         Product emptyRam = Product.builder()
                 .productId("p-ram-1").name("RAM Empty").category(ram.getCategory()).price(3_200_000).stockQuantity(0).isActive(true).build();
-        when(orderRepository.findWithDetailsByUserIdAndIdempotencyKey("u-1", "idem-key-12345678"))
+        when(orderRepository.findWithDetailsByIdempotencyKey("idem-key-12345678"))
                 .thenReturn(Optional.empty());
         when(cartRepository.findByUserId("u-1")).thenReturn(Optional.of(cart));
         when(cartItemRepository.findSelectedWithProductByCartId("cart-1")).thenReturn(List.of(
@@ -311,12 +322,72 @@ class OrderCheckoutServiceTest {
                 .paymentStatus(PaymentStatus.UNPAID)
                 .totalAmount(5_250_000L)
                 .build();
-        when(orderRepository.findWithDetailsByUserIdAndIdempotencyKey("u-1", "idem-key-12345678"))
+        when(orderRepository.findWithDetailsByIdempotencyKey("idem-key-12345678"))
                 .thenReturn(Optional.of(existing));
 
         CheckoutOutcome replay = checkoutService.checkout("u-1", validCodRequest(false, null), null, "127.0.0.1");
         assertTrue(replay.idempotentReplay());
         assertEquals("o-existing", replay.order().getOrderId());
+    }
+
+    @Test
+    @DisplayName("TC-UC9-02b: Guest Checkout kèm voucher_code bị chặn 401 AUTH_REQUIRED_FOR_VOUCHER")
+    void testGuestCheckoutRejectsVoucher() {
+        CheckoutRequest req = validCodRequest(false, "SMARTAI500");
+        req.setItems(List.of(new CheckoutItemInput("p-cpu-1", 1)));
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> checkoutService.checkout(null, req, null, "127.0.0.1"));
+        assertEquals(ErrorCode.AUTH_REQUIRED_FOR_VOUCHER.getCode(), ex.getErrorCode());
+        verify(orderRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("TC-UC9-04 & TC-UC9-05: Guest Checkout lưu user_id=NULL, hash SHA-256, points_earned=0 và Idempotency replay toàn cục")
+    void testGuestCheckoutAndIdempotentReplay() {
+        CheckoutRequest req = validCodRequest(false, null);
+        req.setIdempotencyKey("guest-idem-key-1234");
+        req.setItems(List.of(new CheckoutItemInput("p-cpu-1", 1)));
+
+        when(orderRepository.findWithDetailsByIdempotencyKey("guest-idem-key-1234"))
+                .thenReturn(Optional.empty());
+        when(cartCompatibilityService.evaluateProductQuantities(anyMap())).thenReturn(
+                CartEvaluationResponseDTO.builder()
+                        .compatibility(CompatibilityResult.builder().isCompatible(true).build())
+                        .build()
+        );
+        when(productRepository.findAllActiveForUpdateOrderByIdAsc(List.of("p-cpu-1")))
+                .thenReturn(List.of(cpu));
+
+        List<Order> savedOrders = new ArrayList<>();
+        when(orderRepository.saveAndFlush(any(Order.class))).thenAnswer(inv -> {
+            Order o = inv.getArgument(0);
+            o.prePersist();
+            savedOrders.add(o);
+            return o;
+        });
+
+        CheckoutOutcome first = checkoutService.checkout(null, req, null, "127.0.0.1");
+        assertFalse(first.idempotentReplay());
+        assertEquals(0L, first.order().getPointsEarned());
+        assertNotNull(first.order().getGuestAccessToken());
+        assertEquals(1, savedOrders.size());
+        Order persisted = savedOrders.get(0);
+        assertNull(persisted.getUserId());
+        assertEquals(64, persisted.getGuestAccessTokenHash().length());
+        assertTrue(currentUserResolver.verifyGuestToken(
+                first.order().getGuestAccessToken(), persisted.getGuestAccessTokenHash()
+        ));
+        verify(cartItemRepository, never()).deleteByCartIdAndIsSelectedTrue(anyString());
+        assertEquals(4, cpu.getStockQuantity());
+
+        // Replay with same idempotency_key does not deduct stock again or re-expose token
+        when(orderRepository.findWithDetailsByIdempotencyKey("guest-idem-key-1234"))
+                .thenReturn(Optional.of(persisted));
+        CheckoutOutcome replay = checkoutService.checkout(null, req, null, "127.0.0.1");
+        assertTrue(replay.idempotentReplay());
+        assertNull(replay.order().getGuestAccessToken());
+        assertEquals(4, cpu.getStockQuantity());
     }
 
     @Test
@@ -332,7 +403,7 @@ class OrderCheckoutServiceTest {
                 .build();
         ReentrantLock rowLock = new ReentrantLock();
 
-        when(orderRepository.findWithDetailsByUserIdAndIdempotencyKey(anyString(), anyString()))
+        when(orderRepository.findWithDetailsByIdempotencyKey(anyString()))
                 .thenReturn(Optional.empty());
         when(cartRepository.findByUserId(anyString())).thenReturn(Optional.of(cart));
         when(cartItemRepository.findSelectedWithProductByCartId("cart-1")).thenReturn(List.of(

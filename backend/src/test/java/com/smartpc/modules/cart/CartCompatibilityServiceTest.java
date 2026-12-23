@@ -1,5 +1,6 @@
 package com.smartpc.modules.cart;
 
+import com.smartpc.modules.cart.dto.request.CartEvaluateRequest.CartItemInput;
 import com.smartpc.modules.cart.dto.response.CartEvaluationResponseDTO;
 import com.smartpc.modules.cart.entity.Cart;
 import com.smartpc.modules.cart.entity.CartItem;
@@ -164,5 +165,40 @@ class CartCompatibilityServiceTest {
         assertTrue(res.getPowerTelemetry().getRecommendedPsuW() >= 450);
         assertEquals(650, res.getPowerTelemetry().getSelectedPsuWattageW());
         assertEquals("SAFE", res.getPowerTelemetry().getPowerStatus());
+    }
+
+    @Test
+    @DisplayName("TC-UC9-03: Guest (userId=null) evaluate stateless theo items trả xung đột & power telemetry")
+    void testStatelessGuestEvaluateItems() {
+        Product cpu = Product.builder()
+                .productId("p-cpu-1")
+                .name("Intel Core i5-13400F")
+                .category(Category.builder().categoryCode("CPU").categoryName("CPU").build())
+                .isActive(true)
+                .specs(Map.of("socket_type", "LGA1700", "tdp_w", 65))
+                .build();
+        Product mbAm5 = Product.builder()
+                .productId("p-mb-am5")
+                .name("ASUS ROG X670E")
+                .category(Category.builder().categoryCode("MOTHERBOARD").categoryName("Mainboard").build())
+                .isActive(true)
+                .specs(Map.of("supported_sockets", List.of("AM5")))
+                .build();
+
+        when(productRepository.findAllActiveWithCategoryByIds(anyCollection()))
+                .thenReturn(List.of(cpu, mbAm5));
+        when(ruleCacheManager.getPreIndexedRules()).thenReturn(new PreIndexedRuleCache(
+                Map.of("CPU:MOTHERBOARD", List.of(socketRule)),
+                List.of(socketRule)
+        ));
+
+        CartEvaluationResponseDTO res = service.evaluateSelectedCartItems(
+                null,
+                List.of(new CartItemInput("p-cpu-1", 1), new CartItemInput("p-mb-am5", 1)),
+                null
+        );
+        assertFalse(res.getCompatibility().isCompatible());
+        assertTrue(res.isHasHardwareItems());
+        assertTrue(res.getPowerTelemetry().getEstimatedTdpW() > 0);
     }
 }

@@ -14,7 +14,7 @@ import java.util.UUID;
     name = "orders",
     uniqueConstraints = {
         @UniqueConstraint(name = "uq_orders_order_code", columnNames = "order_code"),
-        @UniqueConstraint(name = "uq_orders_user_idempotency", columnNames = {"user_id", "idempotency_key"})
+        @UniqueConstraint(name = "uq_orders_idempotency_key", columnNames = "idempotency_key")
     }
 )
 @Getter
@@ -31,7 +31,7 @@ public class Order {
     @Column(name = "order_code", length = 32, nullable = false, unique = true)
     private String orderCode;
 
-    @Column(name = "user_id", length = 36, nullable = false)
+    @Column(name = "user_id", length = 36)
     private String userId;
 
     @Column(name = "recipient_name", length = 255, nullable = false)
@@ -110,6 +110,16 @@ public class Order {
     @Column(name = "idempotency_key", length = 64)
     private String idempotencyKey;
 
+    @Column(name = "guest_access_token_hash", length = 64)
+    private String guestAccessTokenHash;
+
+    @Column(name = "points_earned", nullable = false)
+    @Builder.Default
+    private Long pointsEarned = 0L;
+
+    @Column(name = "points_awarded_at")
+    private LocalDateTime pointsAwardedAt;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "email_status", nullable = false, length = 16)
     @Builder.Default
@@ -164,6 +174,9 @@ public class Order {
         }
         if (this.compatibilityBypassed == null) {
             this.compatibilityBypassed = false;
+        }
+        if (this.pointsEarned == null) {
+            this.pointsEarned = 0L;
         }
         if (this.emailStatus == null) {
             this.emailStatus = EmailDeliveryStatus.PENDING;

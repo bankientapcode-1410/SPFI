@@ -16,4 +16,17 @@ public class CartEvaluateRequest {
 
     @JsonProperty("product_ids")
     private List<String> productIds;
+
+    private List<CartItemInput> items;
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class CartItemInput {
+        @JsonProperty("product_id")
+        private String productId;
+
+        private Integer quantity;
+    }
 }

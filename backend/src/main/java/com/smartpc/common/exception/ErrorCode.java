@@ -90,7 +90,13 @@ public enum ErrorCode {
     AUTH_OAUTH2_FAILED(HttpStatus.UNAUTHORIZED, "Xác thực qua mạng xã hội thất bại"),
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy tài khoản người dùng"),
     USER_SELF_LOCK_FORBIDDEN(HttpStatus.BAD_REQUEST, "Không thể tự khóa hoặc hạ quyền tài khoản Quản trị viên đang đăng nhập"),
-    USER_LAST_ADMIN_FORBIDDEN(HttpStatus.CONFLICT, "Hệ thống phải giữ lại ít nhất một tài khoản Quản trị viên đang hoạt động");
+    USER_LAST_ADMIN_FORBIDDEN(HttpStatus.CONFLICT, "Hệ thống phải giữ lại ít nhất một tài khoản Quản trị viên đang hoạt động"),
+
+    // Member Benefits, Guest Auth Boundary & Personalization Subsystem (UC9)
+    AUTH_REQUIRED_FOR_VOUCHER(HttpStatus.UNAUTHORIZED, "Vui lòng đăng nhập để áp dụng mã giảm giá (Voucher)"),
+    GUEST_ORDER_TOKEN_INVALID(HttpStatus.FORBIDDEN, "Mã truy cập đơn hàng khách không hợp lệ hoặc bị thiếu"),
+    BOOKMARK_PRODUCT_UNAVAILABLE(HttpStatus.NOT_FOUND, "Sản phẩm không tồn tại hoặc đã ngừng kinh doanh, không thể lưu"),
+    LOYALTY_REVERSAL_INVALID(HttpStatus.CONFLICT, "Không thể hoàn điểm thưởng cho đơn hàng ở trạng thái hiện tại");
 
     private final HttpStatus httpStatus;
     private final String defaultMessage;

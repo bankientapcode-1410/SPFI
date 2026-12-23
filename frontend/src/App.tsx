@@ -28,6 +28,9 @@ import {
   MapPin,
   Headphones,
   Sliders,
+  Award,
+  Bookmark,
+  Sparkles,
 } from 'lucide-react';
 
 import { CategoryBrowsePage } from './features/product-catalog/pages/CategoryBrowsePage';
@@ -49,6 +52,7 @@ import { AuthPage } from './features/auth/pages/AuthPage';
 import { AccountProfilePage } from './features/auth/pages/AccountProfilePage';
 import { AdminRouteGuard } from './features/auth/components/AdminRouteGuard';
 import { useAuthStore } from './stores/useAuthStore';
+import { usePersonalizationStore } from './stores/usePersonalizationStore';
 
 const POPULAR_CATEGORIES = [
   { label: 'CPU / Vi xử lý', code: 'CPU' },
@@ -83,6 +87,14 @@ function Header() {
   useEffect(() => {
     setHeaderSearch(urlSearch);
   }, [urlSearch]);
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      void usePersonalizationStore.getState().hydrateBookmarks();
+    } else {
+      usePersonalizationStore.getState().reset();
+    }
+  }, [isAuthenticated]);
 
   useEffect(() => {
     setUserMenuOpen(false);
@@ -202,9 +214,17 @@ function Header() {
 
                 {userMenuOpen && (
                   <div className="absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-ink-float border border-slate-900/[0.08] py-1.5 z-50 text-xs">
-                    <div className="px-3.5 py-2 border-b border-slate-900/[0.06]">
-                      <p className="font-medium text-ink-primary truncate">{user.name}</p>
-                      <p className="text-xs text-ink-muted truncate">{user.email}</p>
+                    <div className="px-3.5 py-2 border-b border-slate-900/[0.06] space-y-1.5">
+                      <div>
+                        <p className="font-medium text-ink-primary truncate">{user.name}</p>
+                        <p className="text-xs text-ink-muted truncate">{user.email}</p>
+                      </div>
+                      <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-mono font-semibold">
+                        <Award className="w-3 h-3" />
+                        <span>
+                          {user.member_tier || 'SILVER'} · {(user.loyalty_points ?? 0).toLocaleString('vi-VN')} điểm
+                        </span>
+                      </div>
                     </div>
                     <Link
                       to="/account"
@@ -212,6 +232,27 @@ function Header() {
                     >
                       <User className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
                       <span>Hồ sơ &amp; Đơn hàng</span>
+                    </Link>
+                    <Link
+                      to="/account?tab=loyalty"
+                      className="flex items-center gap-2 px-3.5 py-2 text-ink-secondary hover:bg-ink-bg hover:text-ink-primary font-medium transition-colors duration-150 ease-smooth"
+                    >
+                      <Award className="w-4 h-4 text-amber-600" strokeWidth={1.5} />
+                      <span>Điểm thưởng thành viên</span>
+                    </Link>
+                    <Link
+                      to="/account?tab=bookmarks"
+                      className="flex items-center gap-2 px-3.5 py-2 text-ink-secondary hover:bg-ink-bg hover:text-ink-primary font-medium transition-colors duration-150 ease-smooth"
+                    >
+                      <Bookmark className="w-4 h-4 text-smart-blue" strokeWidth={1.5} />
+                      <span>Sản phẩm đã lưu</span>
+                    </Link>
+                    <Link
+                      to="/account?tab=for-you"
+                      className="flex items-center gap-2 px-3.5 py-2 text-ink-secondary hover:bg-ink-bg hover:text-ink-primary font-medium transition-colors duration-150 ease-smooth"
+                    >
+                      <Sparkles className="w-4 h-4 text-smart-blue" strokeWidth={1.5} />
+                      <span>Gợi ý cho bạn</span>
                     </Link>
                     {user.role === 'ADMIN' && (
                       <Link

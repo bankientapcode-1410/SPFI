@@ -3,12 +3,14 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { CartPage } from '../pages/CartPage';
 import { useCartStore } from '@/stores/useCartStore';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { cartService } from '@/services/cartService';
 
 describe('TC-UC4-12: CartPage Compatibility Banner & Highlight Items', () => {
   beforeEach(() => {
     localStorage.clear();
     useCartStore.getState().clearCart();
+    useAuthStore.getState().clearSession();
   });
 
   afterEach(() => {
@@ -16,6 +18,24 @@ describe('TC-UC4-12: CartPage Compatibility Banner & Highlight Items', () => {
   });
 
   it('renders error compatibility banner, highlights violating items, and links to PC Builder fix URL', async () => {
+    useAuthStore.getState().setSession(
+      {
+        access_token: 'tok-test',
+        refresh_token: 'ref-test',
+        token_type: 'Bearer',
+        expires_in: 3600,
+        redirect_to: '/',
+        user: {
+          user_id: 'u-1',
+          name: 'Test User',
+          email: 'test@smartpc.vn',
+          role: 'USER',
+          auth_provider: 'LOCAL',
+          is_active: true,
+        },
+      },
+      true
+    );
     const serverItems = [
       {
         cart_item_id: 'ci-1',
@@ -114,6 +134,62 @@ describe('TC-UC4-12: CartPage Compatibility Banner & Highlight Items', () => {
     await waitFor(() => {
       expect(screen.getByTestId('cart-item-row-p-cpu-1').className).toContain('border-red-300');
       expect(screen.getByTestId('cart-item-row-p-mb-1').className).toContain('border-red-300');
+    });
+  });
+
+  it('TC-UC9-08: hides voucher input for Guest and shows login prompt + stateless evaluate', async () => {
+    useCartStore.getState().addBuildBundle([
+      {
+        product_id: 'p-cpu-guest',
+        slot_code: 'CPU',
+        name: 'Intel Core i5-13400F',
+        category_code: 'CPU',
+        image_url: '/cpu.png',
+        unit_price: 5250000,
+        quantity: 1,
+        line_total: 5250000,
+        available_stock: 5,
+      },
+    ]);
+
+    const getCartSpy = vi.spyOn(cartService, 'getCart');
+    const evalSpy = vi.spyOn(cartService, 'evaluateCart').mockResolvedValue({
+      success: true,
+      status_code: 200,
+      message: 'OK',
+      data: {
+        compatibility: { is_compatible: true, errors: [], warnings: [], info: [] },
+        violating_product_ids: [],
+        requires_bypass_on_checkout: false,
+        has_hardware_items: true,
+        power_telemetry: {
+          estimated_tdp_w: 115,
+          recommended_psu_w: 450,
+          selected_psu_wattage_w: null,
+          psu_load_percent: null,
+          power_status: 'NO_PSU',
+        },
+        builder_fix_url: '/builder?items=p-cpu-guest:1',
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <CartPage />
+      </MemoryRouter>
+    );
+
+    const prompt = await screen.findByTestId('cart-voucher-login-prompt');
+    expect(prompt).toHaveTextContent(/Đăng nhập để áp dụng mã giảm giá/i);
+    expect(screen.getByRole('link', { name: /Đăng nhập ngay/i })).toHaveAttribute(
+      'href',
+      '/login?redirect=/cart'
+    );
+    expect(getCartSpy).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(evalSpy).toHaveBeenCalledWith({
+        items: [{ product_id: 'p-cpu-guest', quantity: 1 }],
+      });
     });
   });
 });

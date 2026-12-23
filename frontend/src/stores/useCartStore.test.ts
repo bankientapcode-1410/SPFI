@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { CART_STORAGE_KEY, useCartStore } from './useCartStore';
+import { useAuthStore } from './useAuthStore';
 import { usePCBuilderStore } from './usePCBuilderStore';
 import { pcBuilderService } from '@/services/pcBuilderService';
 import { productService } from '@/services/productService';
@@ -115,6 +116,7 @@ describe('useCartStore & UC2 Wave 5 Integration (WBS 7.5.6)', () => {
   beforeEach(() => {
     localStorage.clear();
     useCartStore.getState().clearCart();
+    useAuthStore.getState().clearSession();
     usePCBuilderStore.getState().clearBuild();
     if (!Element.prototype.scrollIntoView) {
       Element.prototype.scrollIntoView = vi.fn();
@@ -209,7 +211,7 @@ describe('useCartStore & UC2 Wave 5 Integration (WBS 7.5.6)', () => {
         )
       );
 
-      const addBuilderBtn = screen.getByRole('button', { name: /\+ Builder/i });
+      const addBuilderBtn = screen.getByRole('button', { name: /^Builder$/i });
       fireEvent.click(addBuilderBtn);
 
       expect(parentClickSpy).not.toHaveBeenCalled();
@@ -241,7 +243,7 @@ describe('useCartStore & UC2 Wave 5 Integration (WBS 7.5.6)', () => {
         h(MemoryRouter, null, h(ProductCard, { product: ssdSata }))
       );
 
-      fireEvent.click(screen.getByRole('button', { name: /\+ Builder/i }));
+      fireEvent.click(screen.getByRole('button', { name: /^Builder$/i }));
 
       const selectedSata = usePCBuilderStore.getState().coreSlots.SSD_SATA;
       expect(selectedSata).toHaveLength(1);
@@ -264,7 +266,7 @@ describe('useCartStore & UC2 Wave 5 Integration (WBS 7.5.6)', () => {
         h(MemoryRouter, null, h(ProductCard, { product: unsupported }))
       );
 
-      fireEvent.click(screen.getByRole('button', { name: /\+ Builder/i }));
+      fireEvent.click(screen.getByRole('button', { name: /^Builder$/i }));
 
       const toast = screen.getByTestId('product-card-builder-toast');
       expect(toast).toHaveTextContent(/chưa hỗ trợ khe PC Builder/i);
@@ -327,7 +329,7 @@ describe('useCartStore & UC2 Wave 5 Integration (WBS 7.5.6)', () => {
       );
 
       const addBuilderBtn = await screen.findByRole('button', {
-        name: /\+ Đưa vào PC Builder/i,
+        name: /Đưa vào PC Builder/i,
       });
       fireEvent.click(addBuilderBtn);
 
@@ -509,8 +511,90 @@ describe('useCartStore & UC2 Wave 5 Integration (WBS 7.5.6)', () => {
     });
   });
 
-  describe('TC-UC4-06: Storefront + Giỏ hàng syncs useCartStore & shows /cart link', () => {
-    it('ProductCard and ProductDetailPage + Giỏ hàng update badge count and render /cart link', async () => {
+  describe('TC-UC4-06 & TC-UC9-07: Guest Zero-401 cart + Authenticated sync & merge', () => {
+    it('TC-UC9-07: Guest adds/updates cart locally with 0 /api/v1/cart calls and merges after login', async () => {
+      const cpu = makeCpuSummary({ product_id: 'cpu-guest-01', price: 6500000 });
+      const { cartService } = await import('@/services/cartService');
+      const addSpy = vi.spyOn(cartService, 'addItem');
+      const getSpy = vi.spyOn(cartService, 'getCart');
+      const mergeSpy = vi.spyOn(cartService, 'mergeItems').mockResolvedValue({
+        success: true,
+        status_code: 200,
+        message: 'OK',
+        data: {
+          cart_id: 'cart-merged-1',
+          total_items_count: 1,
+          selected_items_count: 1,
+          selected_subtotal: 6500000,
+          has_stock_issues: false,
+          items: [
+            {
+              cart_item_id: 'ci-1',
+              product_id: cpu.product_id,
+              name: cpu.name,
+              category_code: cpu.category_code,
+              image_url: cpu.image_url,
+              unit_price: cpu.price,
+              quantity: 1,
+              line_total: cpu.price,
+              available_stock: 10,
+              is_selected: true,
+              is_available: true,
+              stock_insufficient: false,
+            },
+          ],
+        },
+      });
+
+      await useCartStore.getState().fetchCart();
+      await useCartStore.getState().addItemAndSync(cpu, 1, { openPopup: false });
+      expect(addSpy).not.toHaveBeenCalled();
+      expect(getSpy).not.toHaveBeenCalled();
+      expect(useCartStore.getState().totalItemsCount()).toBe(1);
+
+      useAuthStore.getState().setSession(
+        {
+          access_token: 'tok-1',
+          refresh_token: 'ref-1',
+          token_type: 'Bearer',
+          expires_in: 3600,
+          redirect_to: '/',
+          user: {
+            user_id: 'u-member-1',
+            name: 'Member',
+            email: 'member@smartpc.vn',
+            role: 'USER',
+            auth_provider: 'LOCAL',
+            is_active: true,
+          },
+        },
+        true
+      );
+
+      await useCartStore.getState().mergeGuestCartToServer();
+      expect(mergeSpy).toHaveBeenCalledWith([{ product_id: 'cpu-guest-01', quantity: 1 }]);
+      expect(useCartStore.getState().cartId).toBe('cart-merged-1');
+    });
+
+    it('ProductCard + Giỏ hàng syncs server cart when authenticated & shows /cart link', async () => {
+      useAuthStore.getState().setSession(
+        {
+          access_token: 'tok-1',
+          refresh_token: 'ref-1',
+          token_type: 'Bearer',
+          expires_in: 3600,
+          redirect_to: '/',
+          user: {
+            user_id: 'u-member-1',
+            name: 'Member',
+            email: 'member@smartpc.vn',
+            role: 'USER',
+            auth_provider: 'LOCAL',
+            is_active: true,
+          },
+        },
+        true
+      );
       const cpu = makeCpuSummary({ product_id: 'cpu-cart-01', price: 6500000 });
       const { cartService } = await import('@/services/cartService');
       vi.spyOn(cartService, 'addItem').mockResolvedValue({

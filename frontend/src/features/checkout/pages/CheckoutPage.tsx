@@ -1,10 +1,17 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ShoppingBag } from 'lucide-react';
 import { useCartStore } from '@/stores/useCartStore';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { voucherService } from '@/services/voucherService';
-import { orderService } from '@/services/orderService';
+import { orderService, saveGuestOrderToken } from '@/services/orderService';
 import { paymentService } from '@/services/paymentService';
+import {
+  formatDeliveryAddress,
+  getDistrictsByProvince,
+  parseDeliveryAddress,
+  validateDeliveryAddress,
+} from '@/utils/vietnamAddress';
 import type { ApiErrorDetail } from '@/features/product-catalog/types/product.types';
 import type {
   CheckoutFormState,
@@ -37,6 +44,8 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const CheckoutPage: React.FC = () => {
   const navigate = useNavigate();
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const user = useAuthStore((s) => s.user);
   const items = useCartStore((s) => s.items);
   const selectedItems = items.filter(
     (it) => it.is_selected !== false && it.is_available !== false
@@ -60,6 +69,26 @@ export const CheckoutPage: React.FC = () => {
     payment_method: 'TRANSFER',
     payment_channel: 'VNPAYQR',
   });
+
+  const prefilledUserIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!isAuthenticated || !user) return;
+    if (prefilledUserIdRef.current === user.user_id) return;
+    prefilledUserIdRef.current = user.user_id;
+    const parsed = parseDeliveryAddress(user.address);
+    setFormState((prev) => ({
+      ...prev,
+      recipient_name: prev.recipient_name || user.name || '',
+      phone: prev.phone || user.phone || '',
+      recipient_email: prev.recipient_email || user.email || '',
+      province: parsed.province || prev.province,
+      district: parsed.province
+        ? parsed.district || getDistrictsByProvince(parsed.province)[0] || ''
+        : prev.district,
+      street_address: prev.street_address || parsed.street_address || '',
+    }));
+  }, [isAuthenticated, user]);
 
   const [idempotencyKey, setIdempotencyKey] = useState<string>(() =>
     generateIdempotencyKey()
@@ -118,19 +147,15 @@ export const CheckoutPage: React.FC = () => {
         'Vui lòng nhập email hợp lệ để nhận xác nhận đơn hàng';
     }
 
-    if (!formState.province.trim() || !formState.district.trim()) {
-      if (!formState.province.trim()) {
-        errors.province = 'Vui lòng chọn Tỉnh/Thành phố';
-      }
-      if (!formState.district.trim()) {
-        errors.district = 'Vui lòng chọn Quận/Huyện';
-      }
-    }
-
-    const streetTrim = formState.street_address.trim();
-    if (streetTrim.length < 5 || streetTrim.length > 255) {
-      errors.street_address = 'Vui lòng nhập số nhà, tên đường chi tiết';
-    }
+    const addressErrors = validateDeliveryAddress(
+      {
+        province: formState.province,
+        district: formState.district,
+        street_address: formState.street_address,
+      },
+      { required: true }
+    );
+    Object.assign(errors, addressErrors);
 
     if (formState.note.length > 500) {
       errors.note = 'Ghi chú tối đa 500 ký tự';
@@ -164,7 +189,13 @@ export const CheckoutPage: React.FC = () => {
 
     const activeKey = keyOverride || idempotencyKey;
     const cleanPhone = formState.phone.replace(/\s+/g, '');
-    const shippingAddress = `${formState.street_address.trim()}, ${formState.district.trim()}, ${formState.province.trim()}`;
+    const shippingAddress =
+      formatDeliveryAddress({
+        province: formState.province,
+        district: formState.district,
+        street_address: formState.street_address,
+      }) ||
+      `${formState.street_address.trim()}, ${formState.district.trim()}, ${formState.province.trim()}`;
 
     try {
       const response = await orderService.submitCheckout({
@@ -179,17 +210,30 @@ export const CheckoutPage: React.FC = () => {
           formState.payment_method === 'CARD'
             ? formState.payment_channel
             : null,
-        voucher_code: appliedVoucherCode || null,
+        voucher_code: isAuthenticated ? appliedVoucherCode || null : null,
         note: formState.note.trim() || null,
         force_bypass: forceBypass,
         idempotency_key: activeKey,
+        ...(isAuthenticated
+          ? {}
+          : {
+              items: selectedItems.map((it) => ({
+                product_id: it.product_id,
+                quantity: it.quantity,
+              })),
+            }),
       });
 
       const order = response.data;
+      if (order?.guest_access_token) {
+        saveGuestOrderToken(order.order_id, order.guest_access_token);
+      }
       setIsBlockerOpen(false);
       setAppliedVoucher(null, 0);
       selectedItems.forEach((it) => removeSelectedLocal(it.product_id));
-      void fetchCart().catch(() => {});
+      if (isAuthenticated) {
+        void fetchCart().catch(() => {});
+      }
 
       if (order?.payment_url) {
         paymentService.redirectToGateway(order.payment_url);

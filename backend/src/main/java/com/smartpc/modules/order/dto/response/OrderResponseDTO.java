@@ -89,6 +89,12 @@ public class OrderResponseDTO {
     @JsonProperty("email_status")
     private EmailDeliveryStatus emailStatus;
 
+    @JsonProperty("points_earned")
+    private long pointsEarned;
+
+    @JsonProperty("guest_access_token")
+    private String guestAccessToken;
+
     @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
     @JsonProperty("created_at")
     private LocalDateTime createdAt;

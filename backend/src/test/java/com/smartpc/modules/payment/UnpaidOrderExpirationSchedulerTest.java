@@ -1,6 +1,7 @@
 package com.smartpc.modules.payment;
 
 import com.smartpc.modules.cart.repository.VoucherRepository;
+import com.smartpc.modules.loyalty.service.LoyaltyService;
 import com.smartpc.modules.order.entity.Order;
 import com.smartpc.modules.order.entity.OrderDetail;
 import com.smartpc.modules.order.model.OrderStatus;
@@ -46,6 +47,9 @@ class UnpaidOrderExpirationSchedulerTest {
     private PaymentTransactionRepository transactionRepository;
 
     @Mock
+    private LoyaltyService loyaltyService;
+
+    @Mock
     private PlatformTransactionManager transactionManager;
 
     private UnpaidOrderExpirationScheduler scheduler;
@@ -57,7 +61,7 @@ class UnpaidOrderExpirationSchedulerTest {
         VNPayProperties props = new VNPayProperties();
         props.setExpirationSchedulerEnabled(true);
         scheduler = new UnpaidOrderExpirationScheduler(
-                props, orderRepository, productRepository, voucherRepository, transactionRepository, transactionManager
+                props, orderRepository, productRepository, voucherRepository, transactionRepository, loyaltyService, transactionManager
         );
     }
 

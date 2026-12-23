@@ -7,6 +7,7 @@ import type {
   CartResponseDTO,
 } from '@/features/cart/types/cart.types';
 import { cartService, isNetworkOfflineError } from '@/services/cartService';
+import { useAuthStore } from './useAuthStore';
 
 export const CART_STORAGE_KEY = 'smartpc_cart_v1';
 
@@ -88,6 +89,8 @@ export interface CartStoreState {
 
   hydrateFromServer: (dto: CartResponseDTO) => void;
   fetchCart: () => Promise<void>;
+  mergeGuestCartToServer: () => Promise<void>;
+  resetAuthSessionState: () => void;
   addItemAndSync: (
     product: ProductSummaryDTO,
     quantity?: number,
@@ -302,6 +305,9 @@ export const useCartStore = create<CartStoreState>()(
       },
 
       fetchCart: async () => {
+        if (!useAuthStore.getState().isAuthenticated) {
+          return;
+        }
         set({ isSyncing: true });
         try {
           const res = await cartService.getCart();
@@ -317,19 +323,50 @@ export const useCartStore = create<CartStoreState>()(
         }
       },
 
-      addItemAndSync: async (product, quantity = 1, options) => {
-        const qty = Math.max(1, Math.min(16, Math.floor(quantity)));
-        const shouldOpenPopup = options?.openPopup !== false;
+      mergeGuestCartToServer: async () => {
+        if (!useAuthStore.getState().isAuthenticated) {
+          return;
+        }
+        const localItems = get().items;
         set({ isSyncing: true });
         try {
-          const res = await cartService.addItem(product.product_id, qty);
-          if (res?.data) {
-            get().hydrateFromServer(res.data);
+          if (localItems.length > 0) {
+            const res = await cartService.mergeItems(
+              localItems.map((it) => ({
+                product_id: it.product_id,
+                quantity: Math.max(1, Math.min(16, Math.floor(it.quantity || 1))),
+              }))
+            );
+            if (res?.data) {
+              get().hydrateFromServer(res.data);
+              return;
+            }
+          }
+          const cartRes = await cartService.getCart();
+          if (cartRes?.data) {
+            get().hydrateFromServer(cartRes.data);
           }
         } catch (err) {
           if (!isNetworkOfflineError(err)) {
             throw err;
           }
+        } finally {
+          set({ isSyncing: false });
+        }
+      },
+
+      resetAuthSessionState: () => {
+        set({
+          cartId: null,
+          appliedVoucherCode: null,
+          appliedDiscountAmount: 0,
+        });
+      },
+
+      addItemAndSync: async (product, quantity = 1, options) => {
+        const qty = Math.max(1, Math.min(16, Math.floor(quantity)));
+        const shouldOpenPopup = options?.openPopup !== false;
+        const addLocally = () => {
           get().addBuildBundle([
             {
               product_id: product.product_id,
@@ -343,8 +380,25 @@ export const useCartStore = create<CartStoreState>()(
               available_stock: product.in_stock ? Math.max(10, qty) : 0,
             },
           ]);
-        } finally {
-          set({ isSyncing: false });
+        };
+
+        if (!useAuthStore.getState().isAuthenticated) {
+          addLocally();
+        } else {
+          set({ isSyncing: true });
+          try {
+            const res = await cartService.addItem(product.product_id, qty);
+            if (res?.data) {
+              get().hydrateFromServer(res.data);
+            }
+          } catch (err) {
+            if (!isNetworkOfflineError(err)) {
+              throw err;
+            }
+            addLocally();
+          } finally {
+            set({ isSyncing: false });
+          }
         }
 
         if (shouldOpenPopup) {
@@ -369,6 +423,9 @@ export const useCartStore = create<CartStoreState>()(
 
       syncBuildBundle: async (bundleItems) => {
         if (!Array.isArray(bundleItems) || bundleItems.length === 0) return;
+        if (!useAuthStore.getState().isAuthenticated) {
+          return;
+        }
         set({ isSyncing: true });
         try {
           const res = await cartService.mergeItems(
@@ -390,16 +447,7 @@ export const useCartStore = create<CartStoreState>()(
       },
 
       updateItemAndSync: async (productId, patch) => {
-        set({ isSyncing: true });
-        try {
-          const res = await cartService.updateItem(productId, patch);
-          if (res?.data) {
-            get().hydrateFromServer(res.data);
-          }
-        } catch (err) {
-          if (!isNetworkOfflineError(err)) {
-            throw err;
-          }
+        const updateLocally = () => {
           const nextItems = get().items.map((item) => {
             if (item.product_id !== productId) return item;
             const nextQty =
@@ -418,6 +466,24 @@ export const useCartStore = create<CartStoreState>()(
             };
           });
           set({ items: nextItems, updated_at: new Date().toISOString() });
+        };
+
+        if (!useAuthStore.getState().isAuthenticated) {
+          updateLocally();
+          return;
+        }
+
+        set({ isSyncing: true });
+        try {
+          const res = await cartService.updateItem(productId, patch);
+          if (res?.data) {
+            get().hydrateFromServer(res.data);
+          }
+        } catch (err) {
+          if (!isNetworkOfflineError(err)) {
+            throw err;
+          }
+          updateLocally();
         } finally {
           set({ isSyncing: false });
         }
@@ -428,6 +494,19 @@ export const useCartStore = create<CartStoreState>()(
       },
 
       toggleSelectAll: async (selected) => {
+        const selectAllLocally = () => {
+          const nextItems = get().items.map((item) => ({
+            ...item,
+            is_selected: selected,
+          }));
+          set({ items: nextItems, updated_at: new Date().toISOString() });
+        };
+
+        if (!useAuthStore.getState().isAuthenticated) {
+          selectAllLocally();
+          return;
+        }
+
         set({ isSyncing: true });
         try {
           const res = await cartService.selectAll(selected);
@@ -438,17 +517,17 @@ export const useCartStore = create<CartStoreState>()(
           if (!isNetworkOfflineError(err)) {
             throw err;
           }
-          const nextItems = get().items.map((item) => ({
-            ...item,
-            is_selected: selected,
-          }));
-          set({ items: nextItems, updated_at: new Date().toISOString() });
+          selectAllLocally();
         } finally {
           set({ isSyncing: false });
         }
       },
 
       removeItemAndSync: async (productId) => {
+        if (!useAuthStore.getState().isAuthenticated) {
+          get().removeItem(productId);
+          return;
+        }
         set({ isSyncing: true });
         try {
           const res = await cartService.removeItem(productId);
@@ -466,6 +545,21 @@ export const useCartStore = create<CartStoreState>()(
       },
 
       removeSelectedItems: async () => {
+        const removeLocally = () => {
+          const nextItems = get().items.filter(
+            (item) => item.is_selected === false
+          );
+          set({
+            items: nextItems,
+            updated_at: nextItems.length > 0 ? new Date().toISOString() : null,
+          });
+        };
+
+        if (!useAuthStore.getState().isAuthenticated) {
+          removeLocally();
+          return;
+        }
+
         set({ isSyncing: true });
         try {
           const res = await cartService.removeSelected();
@@ -476,13 +570,7 @@ export const useCartStore = create<CartStoreState>()(
           if (!isNetworkOfflineError(err)) {
             throw err;
           }
-          const nextItems = get().items.filter(
-            (item) => item.is_selected === false
-          );
-          set({
-            items: nextItems,
-            updated_at: nextItems.length > 0 ? new Date().toISOString() : null,
-          });
+          removeLocally();
         } finally {
           set({ isSyncing: false });
         }

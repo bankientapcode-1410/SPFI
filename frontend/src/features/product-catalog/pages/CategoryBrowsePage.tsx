@@ -17,6 +17,7 @@ import { QuickChipsFilterBar } from '../components/QuickChipsFilterBar';
 import { DynamicSpecsFilterPanel } from '../components/DynamicSpecsFilterPanel';
 import { SortDropdown, SortValue } from '../components/SortDropdown';
 import { ProductGrid } from '../components/ProductGrid';
+import { PersonalizedRecommendationsStrip } from '@/features/personalization/components/PersonalizedRecommendationsStrip';
 
 export const CategoryBrowsePage: React.FC = () => {
   const navigate = useNavigate();
@@ -211,6 +212,9 @@ export const CategoryBrowsePage: React.FC = () => {
           </div>
         </div>
       </section>
+
+      {/* Personalized Recommendations Strip (Members only — Zero-401 for Guests) */}
+      <PersonalizedRecommendationsStrip />
 
       {/* Category Hierarchy Navigation */}
       <CategoryHierarchyNav

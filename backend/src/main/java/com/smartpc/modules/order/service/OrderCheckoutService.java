@@ -12,7 +12,10 @@ import com.smartpc.modules.cart.repository.CartRepository;
 import com.smartpc.modules.cart.service.CartCompatibilityService;
 import com.smartpc.modules.cart.service.VoucherService;
 import com.smartpc.modules.cart.service.VoucherService.VoucherEvaluationResult;
+import com.smartpc.modules.cart.support.CurrentUserResolver;
+import com.smartpc.modules.loyalty.service.LoyaltyService;
 import com.smartpc.modules.order.dto.request.CheckoutRequest;
+import com.smartpc.modules.order.dto.request.CheckoutRequest.CheckoutItemInput;
 import com.smartpc.modules.order.dto.response.OrderResponseDTO;
 import com.smartpc.modules.order.entity.Order;
 import com.smartpc.modules.order.entity.OrderDetail;
@@ -51,6 +54,9 @@ import java.util.*;
 @Service
 public class OrderCheckoutService {
 
+    private static final int MAX_CHECKOUT_DISTINCT_ITEMS = 30;
+    private static final int MAX_CHECKOUT_ITEM_QUANTITY = 16;
+
     private final CartRepository cartRepository;
     private final CartItemRepository cartItemRepository;
     private final ProductRepository productRepository;
@@ -65,6 +71,8 @@ public class OrderCheckoutService {
     private final OrderMapper orderMapper;
     private final ApplicationEventPublisher eventPublisher;
     private final ObjectMapper objectMapper;
+    private final CurrentUserResolver currentUserResolver;
+    private final LoyaltyService loyaltyService;
     private final TransactionTemplate acidTxTemplate;
 
     public record CheckoutOutcome(OrderResponseDTO order, boolean idempotentReplay) {
@@ -86,6 +94,8 @@ public class OrderCheckoutService {
             OrderMapper orderMapper,
             ApplicationEventPublisher eventPublisher,
             ObjectMapper objectMapper,
+            CurrentUserResolver currentUserResolver,
+            LoyaltyService loyaltyService,
             PlatformTransactionManager transactionManager
     ) {
         this.cartRepository = cartRepository;
@@ -102,17 +112,26 @@ public class OrderCheckoutService {
         this.orderMapper = orderMapper;
         this.eventPublisher = eventPublisher;
         this.objectMapper = objectMapper;
+        this.currentUserResolver = currentUserResolver;
+        this.loyaltyService = loyaltyService;
         this.acidTxTemplate = new TransactionTemplate(transactionManager);
         this.acidTxTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
         this.acidTxTemplate.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
 
-    public CheckoutOutcome checkout(String userId, CheckoutRequest request, String idempotencyHeader, String clientIp) {
+    public CheckoutOutcome checkout(String userIdOrNull, CheckoutRequest request, String idempotencyHeader, String clientIp) {
         // =========================================================================
         // PHASE 1: Pre-checks OUTSIDE DB write lock
         // =========================================================================
         orderValidator.validateCheckoutRequest(request);
         String idempotencyKey = resolveIdempotencyKey(idempotencyHeader, request.getIdempotencyKey());
+        boolean isGuest = userIdOrNull == null || userIdOrNull.isBlank();
+        String normalizedUserId = isGuest ? null : userIdOrNull.trim();
+
+        // Guest voucher gate (enforced before idempotency replay so invalid voucher requests fail explicitly)
+        if (isGuest && request.getVoucherCode() != null && !request.getVoucherCode().isBlank()) {
+            throw new BusinessException(ErrorCode.AUTH_REQUIRED_FOR_VOUCHER);
+        }
 
         boolean isVNPayMethod = request.getPaymentMethod() == PaymentMethod.TRANSFER
                 || request.getPaymentMethod() == PaymentMethod.CARD;
@@ -120,28 +139,34 @@ public class OrderCheckoutService {
             vnpayPaymentService.assertGatewayConfigured();
         }
 
-        Optional<Order> existingOrder = orderRepository.findWithDetailsByUserIdAndIdempotencyKey(userId, idempotencyKey);
+        Optional<Order> existingOrder = orderRepository.findWithDetailsByIdempotencyKey(idempotencyKey);
         if (existingOrder.isPresent()) {
-            return new CheckoutOutcome(orderMapper.toOrderResponseDto(existingOrder.get()), true);
+            return buildIdempotentReplayOutcome(existingOrder.get(), normalizedUserId);
         }
 
-        Cart cart = cartRepository.findByUserId(userId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.CART_EMPTY));
-        List<CartItem> selectedItems = cartItemRepository.findSelectedWithProductByCartId(cart.getCartId());
-        if (selectedItems == null || selectedItems.isEmpty()) {
-            throw new BusinessException(ErrorCode.CART_EMPTY);
-        }
-
+        String cartId = null;
         Map<String, Integer> qtyMap = new LinkedHashMap<>();
-        for (CartItem ci : selectedItems) {
-            if (ci == null || ci.getProduct() == null || ci.getProduct().getProductId() == null) {
-                continue;
+
+        if (isGuest) {
+            qtyMap = parseGuestCheckoutItems(request.getItems());
+        } else {
+            Cart cart = cartRepository.findByUserId(normalizedUserId)
+                    .orElseThrow(() -> new BusinessException(ErrorCode.CART_EMPTY));
+            cartId = cart.getCartId();
+            List<CartItem> selectedItems = cartItemRepository.findSelectedWithProductByCartId(cartId);
+            if (selectedItems == null || selectedItems.isEmpty()) {
+                throw new BusinessException(ErrorCode.CART_EMPTY);
             }
-            int qty = ci.getQuantity() != null ? Math.max(1, ci.getQuantity()) : 1;
-            qtyMap.merge(ci.getProduct().getProductId(), qty, Integer::sum);
-        }
-        if (qtyMap.isEmpty()) {
-            throw new BusinessException(ErrorCode.CART_EMPTY);
+            for (CartItem ci : selectedItems) {
+                if (ci == null || ci.getProduct() == null || ci.getProduct().getProductId() == null) {
+                    continue;
+                }
+                int qty = ci.getQuantity() != null ? Math.max(1, ci.getQuantity()) : 1;
+                qtyMap.merge(ci.getProduct().getProductId(), qty, Integer::sum);
+            }
+            if (qtyMap.isEmpty()) {
+                throw new BusinessException(ErrorCode.CART_EMPTY);
+            }
         }
 
         CartEvaluationResponseDTO evaluation = cartCompatibilityService.evaluateProductQuantities(qtyMap);
@@ -159,31 +184,72 @@ public class OrderCheckoutService {
         // =========================================================================
         // PHASE 2: ACID Transaction with canonical sorted FOR UPDATE locking
         // =========================================================================
+        final String resolvedCartId = cartId;
+        final Map<String, Integer> finalQtyMap = qtyMap;
         try {
             OrderResponseDTO created = acidTxTemplate.execute(status ->
                     executeAcidCheckoutTransaction(
-                            userId,
-                            cart.getCartId(),
+                            normalizedUserId,
+                            resolvedCartId,
                             request,
                             idempotencyKey,
                             clientIp,
-                            qtyMap,
+                            finalQtyMap,
                             compat,
                             hasCompatErrors && request.isForceBypass()
                     )
             );
             return new CheckoutOutcome(created, false);
         } catch (DataIntegrityViolationException ex) {
-            Optional<Order> raced = orderRepository.findWithDetailsByUserIdAndIdempotencyKey(userId, idempotencyKey);
+            Optional<Order> raced = orderRepository.findWithDetailsByIdempotencyKey(idempotencyKey);
             if (raced.isPresent()) {
-                return new CheckoutOutcome(orderMapper.toOrderResponseDto(raced.get()), true);
+                return buildIdempotentReplayOutcome(raced.get(), normalizedUserId);
             }
             throw new BusinessException(ErrorCode.ORDER_IDEMPOTENCY_CONFLICT);
         }
     }
 
+    private CheckoutOutcome buildIdempotentReplayOutcome(Order existing, String normalizedUserId) {
+        if (normalizedUserId != null) {
+            if (!normalizedUserId.equals(existing.getUserId())) {
+                throw new BusinessException(ErrorCode.ORDER_IDEMPOTENCY_CONFLICT);
+            }
+        } else if (existing.getUserId() != null) {
+            throw new BusinessException(ErrorCode.ORDER_IDEMPOTENCY_CONFLICT);
+        }
+        return new CheckoutOutcome(orderMapper.toOrderResponseDto(existing, null, null, null), true);
+    }
+
+    private Map<String, Integer> parseGuestCheckoutItems(List<CheckoutItemInput> items) {
+        if (items == null || items.isEmpty()) {
+            throw new BusinessException(ErrorCode.CART_EMPTY);
+        }
+        Map<String, Integer> qtyMap = new LinkedHashMap<>();
+        for (CheckoutItemInput item : items) {
+            if (item == null || item.getProductId() == null || item.getProductId().isBlank()) {
+                continue;
+            }
+            int qty = item.getQuantity() != null ? item.getQuantity() : 0;
+            if (qty < 1 || qty > MAX_CHECKOUT_ITEM_QUANTITY) {
+                throw new BusinessException(ErrorCode.CART_QUANTITY_INVALID);
+            }
+            String pid = item.getProductId().trim();
+            int merged = qtyMap.merge(pid, qty, Integer::sum);
+            if (merged > MAX_CHECKOUT_ITEM_QUANTITY) {
+                throw new BusinessException(ErrorCode.CART_QUANTITY_INVALID);
+            }
+        }
+        if (qtyMap.isEmpty()) {
+            throw new BusinessException(ErrorCode.CART_EMPTY);
+        }
+        if (qtyMap.size() > MAX_CHECKOUT_DISTINCT_ITEMS) {
+            throw new BusinessException(ErrorCode.CART_MAX_ITEMS_EXCEEDED);
+        }
+        return qtyMap;
+    }
+
     private OrderResponseDTO executeAcidCheckoutTransaction(
-            String userId,
+            String userIdOrNull,
             String cartId,
             CheckoutRequest request,
             String idempotencyKey,
@@ -192,6 +258,7 @@ public class OrderCheckoutService {
             CompatibilityResult compat,
             boolean compatibilityBypassed
     ) {
+        boolean isGuest = userIdOrNull == null;
         // 1. Canonical lock ordering (ASC) to prevent circular wait deadlocks
         List<String> sortedIds = qtyMap.keySet().stream().sorted().toList();
         List<Product> lockedProducts = productRepository.findAllActiveForUpdateOrderByIdAsc(sortedIds);
@@ -263,10 +330,10 @@ public class OrderCheckoutService {
         }
         productRepository.saveAll(lockedById.values());
 
-        // 4. Atomic voucher validation & consumption
+        // 4. Atomic voucher validation & consumption (Members only)
         long discountAmount = 0L;
         String appliedVoucherCode = null;
-        if (request.getVoucherCode() != null && !request.getVoucherCode().isBlank()) {
+        if (!isGuest && request.getVoucherCode() != null && !request.getVoucherCode().isBlank()) {
             VoucherEvaluationResult voucherEval = voucherService.validateAndCalculateDiscount(
                     request.getVoucherCode(),
                     subtotalAmount
@@ -300,9 +367,12 @@ public class OrderCheckoutService {
             }
         }
 
+        String rawGuestToken = isGuest ? currentUserResolver.generateGuestToken() : null;
+        String guestAccessTokenHash = isGuest ? currentUserResolver.hashGuestToken(rawGuestToken) : null;
+
         Order order = Order.builder()
                 .orderCode(orderCodeGenerator.generateOrderCode())
-                .userId(userId)
+                .userId(userIdOrNull)
                 .recipientName(request.getRecipientName().trim())
                 .phone(orderValidator.normalizePhone(request.getPhone()))
                 .recipientEmail(request.getRecipientEmail().trim())
@@ -324,6 +394,8 @@ public class OrderCheckoutService {
                 .compatibilityBypassed(compatibilityBypassed)
                 .compatibilitySnapshot(serializeCompatibilitySnapshot(compat))
                 .idempotencyKey(idempotencyKey)
+                .guestAccessTokenHash(guestAccessTokenHash)
+                .pointsEarned(0L)
                 .emailStatus(EmailDeliveryStatus.PENDING)
                 .build();
 
@@ -340,11 +412,16 @@ public class OrderCheckoutService {
             paymentUrl = init.getPaymentUrl();
         }
 
-        // 7. Clear ONLY selected cart items
-        cartItemRepository.deleteByCartIdAndIsSelectedTrue(cartId);
+        // 7. Clear ONLY selected cart items (Members with DB cart only)
+        if (!isGuest && cartId != null) {
+            cartItemRepository.deleteByCartIdAndIsSelectedTrue(cartId);
+        }
 
-        // 8. Publish async confirmation email event only for offline or already-paid orders
+        // 8. Award loyalty points & publish confirmation email only for offline or already-paid orders
         if (paymentGateway == null || savedOrder.getPaymentStatus() == PaymentStatus.PAID) {
+            if (!isGuest && loyaltyService != null) {
+                loyaltyService.awardPointsForOrder(savedOrder);
+            }
             eventPublisher.publishEvent(new OrderCreatedEvent(
                     savedOrder.getOrderId(),
                     savedOrder.getOrderCode(),
@@ -353,17 +430,31 @@ public class OrderCheckoutService {
             ));
         }
 
-        return orderMapper.toOrderResponseDto(savedOrder, paymentUrl, null);
+        return orderMapper.toOrderResponseDto(savedOrder, paymentUrl, null, rawGuestToken);
     }
 
     @Transactional
     public OrderResponseDTO cancelUnpaidOrder(String orderId, String currentUserId, boolean isAdmin) {
+        return cancelUnpaidOrder(orderId, currentUserId, isAdmin, null);
+    }
+
+    @Transactional
+    public OrderResponseDTO cancelUnpaidOrder(
+            String orderId,
+            String currentUserIdOrNull,
+            boolean isAdmin,
+            String guestToken
+    ) {
         Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.ORDER_NOT_FOUND));
 
-        if (!isAdmin && !order.getUserId().equals(currentUserId)) {
-            throw new BusinessException(ErrorCode.ORDER_ACCESS_DENIED);
-        }
+        currentUserResolver.assertOrderAccess(
+                order.getUserId(),
+                order.getGuestAccessTokenHash(),
+                currentUserIdOrNull,
+                isAdmin,
+                guestToken
+        );
         if (order.getStatus() != OrderStatus.PENDING
                 || order.getPaymentStatus() != PaymentStatus.UNPAID
                 || !"VNPAY".equalsIgnoreCase(order.getPaymentGateway())) {

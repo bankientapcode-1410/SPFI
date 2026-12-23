@@ -361,6 +361,43 @@ describe('RiskConfirmationModal, BuilderBottomBar & Store Auto-Reset (WBS 7.5.4)
       data: makeWarningEvaluation(31_990_000),
     });
 
+    vi.spyOn(pcBuilderService, 'addBuildToCart').mockResolvedValue({
+      success: true,
+      status_code: 200,
+      message: 'OK',
+      data: {
+        cart_persisted: false,
+        cart_id: null,
+        gate_status: 'WARNING_CONFIRM_REQUIRED',
+        added_items_count: 2,
+        subtotal_price: 15_490_000,
+        items: [
+          {
+            product_id: cpu.product_id,
+            name: cpu.name,
+            slot_code: 'CPU',
+            category_code: 'CPU',
+            image_url: cpu.image_url,
+            unit_price: cpu.price,
+            quantity: 1,
+            line_total: cpu.price,
+            available_stock: 10,
+          },
+          {
+            product_id: psu.product_id,
+            name: psu.name,
+            slot_code: 'PSU',
+            category_code: 'PSU',
+            image_url: psu.image_url,
+            unit_price: psu.price,
+            quantity: 1,
+            line_total: psu.price,
+            available_stock: 10,
+          },
+        ],
+      },
+    });
+
     usePCBuilderStore.setState((state) => ({
       coreSlots: {
         ...state.coreSlots,

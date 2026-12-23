@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { CheckoutPage } from '../pages/CheckoutPage';
 import { useCartStore } from '@/stores/useCartStore';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { orderService } from '@/services/orderService';
 import { paymentService } from '@/services/paymentService';
 
@@ -41,9 +42,23 @@ describe('TC-UC4-13..18: CheckoutPage One-Page Checkout & VNPAY Integration', ()
   beforeEach(() => {
     localStorage.clear();
     useCartStore.getState().clearCart();
+    useAuthStore.setState({
+      user: null,
+      accessToken: null,
+      refreshToken: null,
+      isAuthenticated: false,
+      isLoading: false,
+    });
   });
 
   afterEach(() => {
+    useAuthStore.setState({
+      user: null,
+      accessToken: null,
+      refreshToken: null,
+      isAuthenticated: false,
+      isLoading: false,
+    });
     vi.restoreAllMocks();
   });
 
@@ -267,5 +282,85 @@ describe('TC-UC4-13..18: CheckoutPage One-Page Checkout & VNPAY Integration', ()
     const itemCard = await screen.findByTestId('checkout-item-p-gpu-1');
     expect(itemCard).toHaveTextContent(/chỉ còn 0/i);
     expect(itemCard.className).toContain('border-smart-red');
+  });
+
+  it('TC-AUTH-12: prefills structured province, district, and street_address from registered user profile', async () => {
+    seedSelectedCart();
+    useAuthStore.setState({
+      isAuthenticated: true,
+      accessToken: 'mock-access-token',
+      user: {
+        user_id: 'u-reg-1',
+        name: 'Trần Gia Bảo',
+        email: 'baotran@smartpc.vn',
+        phone: '0901234567',
+        address: '123 Nguyễn Văn Linh, Quận 7, TP. Hồ Chí Minh',
+        role: 'USER',
+        auth_provider: 'LOCAL',
+        is_active: true,
+      },
+    });
+
+    const submitSpy = vi
+      .spyOn(orderService, 'submitCheckout')
+      .mockResolvedValue({
+        success: true,
+        status_code: 201,
+        message: 'OK',
+        data: {
+          order_id: 'o-prefill-1',
+          order_code: 'SPC-20261223-000111',
+          status: 'PENDING',
+          payment_method: 'COD',
+          payment_status: 'UNPAID',
+          shipping_method: 'SMARTSPEED_2H',
+          recipient_name: 'Trần Gia Bảo',
+          phone: '0901234567',
+          recipient_email: 'baotran@smartpc.vn',
+          shipping_address: '123 Nguyễn Văn Linh, Quận 7, TP. Hồ Chí Minh',
+          subtotal_amount: 7890000,
+          discount_amount: 0,
+          shipping_fee: 0,
+          total_amount: 7890000,
+          compatibility_bypassed: false,
+          email_status: 'PENDING',
+          created_at: '2026-12-23T12:00:00',
+          items: [],
+        },
+      });
+
+    render(
+      <MemoryRouter initialEntries={['/checkout']}>
+        <Routes>
+          <Route path="/checkout" element={<CheckoutPage />} />
+          <Route
+            path="/orders/:orderId/confirmation"
+            element={<div data-testid="confirm-route">Confirmed</div>}
+          />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(
+      (screen.getByLabelText(/Tỉnh \/ Thành phố/i) as HTMLSelectElement).value
+    ).toBe('TP. Hồ Chí Minh');
+    expect(
+      (screen.getByLabelText(/Quận \/ Huyện/i) as HTMLSelectElement).value
+    ).toBe('Quận 7');
+    expect(
+      (screen.getByLabelText(/Địa chỉ nhận hàng chi tiết/i) as HTMLInputElement)
+        .value
+    ).toBe('123 Nguyễn Văn Linh');
+
+    fireEvent.click(screen.getByLabelText(/Thanh toán khi nhận hàng \(COD\)/i));
+    fireEvent.click(screen.getByTestId('checkout-submit-btn'));
+
+    await waitFor(() => {
+      expect(submitSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          shipping_address: '123 Nguyễn Văn Linh, Quận 7, TP. Hồ Chí Minh',
+        })
+      );
+    });
   });
 });

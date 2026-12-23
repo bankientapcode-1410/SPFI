@@ -20,6 +20,7 @@ flowchart LR
         UC6(Quản lý Tập Luật Tương thích)
         UC7(Quản lý Đơn hàng & Người dùng)
         UC8(Xem Dashboard & Thống kê)
+        UC9(Điểm thưởng, Bookmark, Lịch sử xem & Gợi ý cá nhân hóa)
     end
     
     User --> UC0
@@ -28,6 +29,7 @@ flowchart LR
     User --> UC2
     User --> UC3
     User --> UC4
+    User --> UC9
     
     Admin --> UC0
     Admin --> UC5
@@ -267,19 +269,19 @@ flowchart TD
 
 #### UC4: Quản lý Giỏ hàng & Đặt hàng (Checkout)
 
-**Mô tả:** Người dùng xem lại các sản phẩm đã chọn, nhập thông tin giao hàng, thanh toán và hoàn tất đơn hàng.
-**Actor chính:** Người dùng (User).
-**Tiền điều kiện:** Người dùng đã có sản phẩm trong giỏ hàng và đã đăng nhập (Nếu chưa đăng nhập sẽ được yêu cầu).
+**Mô tả:** Người dùng xem lại các sản phẩm đã chọn, nhập thông tin giao hàng, thanh toán và hoàn tất đơn hàng. Đăng nhập là **tùy chọn** cho luồng mua sắm tự do; chỉ bắt buộc khi muốn áp dụng **Voucher**, tích **Điểm thưởng**, hoặc lưu **Lịch sử mua hàng** gắn tài khoản (tham chiếu `UC9`).
+**Actor chính:** Người dùng / Khách vãng lai (User / Guest).
+**Tiền điều kiện:** Người dùng đã có sản phẩm trong giỏ hàng (DB đối với thành viên, `localStorage` đối với khách vãng lai).
 
 **Sơ đồ hoạt động (Activity Diagram):**
 ```mermaid
 flowchart TD
     Start(["Truy cập Giỏ hàng"]) --> B["Bấm 'Tiến hành thanh toán'"]
     B --> C{"Đã đăng nhập?"}
-    C -- "Chưa" --> D["Yêu cầu Đăng nhập"]
-    D --> B
-    C -- "Rồi" --> E["Nhập địa chỉ & Phương thức thanh toán"]
+    C -- "Chưa (Guest)" --> E["Nhập địa chỉ & Thanh toán<br/>(Không áp Voucher, không tích điểm)"]
+    C -- "Rồi (Member)" --> E2["Áp Voucher (nếu có) & Nhập/Tự điền địa chỉ"]
     E --> F["Hệ thống kiểm tra tương thích ngầm"]
+    E2 --> F
     F --> G{"Phát hiện xung đột?"}
     G -- "Có" --> H["Cảnh báo: Linh kiện xung đột. Xác nhận mua lẻ?"]
     H -- "Không" --> I(["Quay lại Giỏ hàng"])
@@ -288,14 +290,14 @@ flowchart TD
     J --> K{"Đủ hàng?"}
     K -- "Không" --> L["Báo lỗi SP hết hàng"]
     L --> I
-    K -- "Có" --> M["Trừ tồn kho & Tạo Đơn hàng PENDING"]
+    K -- "Có" --> M["Trừ tồn kho & Tạo Đơn hàng PENDING<br/>(Member: cộng điểm; Guest: cấp guest_access_token)"]
     M --> End(["Thông báo Đặt hàng thành công"])
 ```
 
 **Luồng sự kiện chính (Happy Path):**
 1. Người dùng truy cập Giỏ hàng, kiểm tra lại danh sách linh kiện và tổng tiền.
 2. Người dùng nhấn "Tiến hành Thanh toán".
-3. *(Include UC0)* Nếu chưa đăng nhập, hệ thống điều hướng sang trang Đăng nhập. Sau khi đăng nhập thành công, quay lại trang Thanh toán.
+3. *(Tùy chọn UC0 / UC9)* Nếu chưa đăng nhập, khách vẫn có thể tiếp tục **Guest Checkout** (không dùng Voucher, không tích điểm, nhận `guest_access_token` để xem đơn); nếu muốn dùng Voucher, tích điểm hoặc lưu lịch sử đơn hàng thì đăng nhập trước khi thanh toán.
 4. Người dùng điền/chọn địa chỉ giao hàng và phương thức thanh toán (COD / Chuyển khoản / Ví điện tử).
 5. Hệ thống tự động gọi hàm `CheckCompatibility()` lần cuối ngầm bên dưới (để đảm bảo không có linh kiện xung đột nào bị sót).
 6. Kết quả trả về an toàn, Người dùng nhấn "Xác nhận đặt hàng".
@@ -440,6 +442,22 @@ flowchart TD
 **Luồng ngoại lệ (Exception/Alternative Paths):**
 *   *8a. Dữ liệu chưa phát sinh trong kỳ lọc:* Nếu chọn khoảng thời gian chưa có phát sinh giao dịch, hệ thống hiển thị biểu đồ rỗng kèm thông báo "Không có dữ liệu trong khoảng thời gian đã chọn" thay vì báo lỗi hệ thống.
 
+#### UC9: Quyền lợi Thành viên (Điểm thưởng, Bookmark, Lịch sử xem & Gợi ý cá nhân hóa)
+
+**Mô tả:** Xác thực (`UC0`) chỉ bắt buộc khi người dùng sử dụng **quyền lợi thành viên**: áp dụng mã giảm giá (**Voucher**), tích **Điểm thưởng SmartPC** theo giá trị đơn hàng (`1 điểm / 10.000₫`, hạng `SILVER` / `GOLD` / `PLATINUM`), lưu **Lịch sử mua hàng**, đánh dấu **Bookmark** sản phẩm muốn mua, lưu **Lịch sử sản phẩm đã xem**, và nhận danh sách **Gợi ý cá nhân hóa** dựa trên hành vi mua + lưu + xem.
+**Actor chính:** Thành viên đã đăng nhập (User).
+**Tiền điều kiện:** Người dùng đã đăng nhập thành công (`ROLE_USER` hoặc `ROLE_ADMIN`).
+
+**Luồng sự kiện chính (Happy Path):**
+1. Khi thành viên hoàn tất đơn hàng `COD`/`INSTALLMENT` hoặc đơn `VNPAY` chuyển `PAID`, hệ thống tự động cộng `floor(total_amount / 10.000)` điểm vào `users.loyalty_points`, ghi sổ cái `loyalty_point_transactions` (`EARN_ORDER`) và cập nhật hạng thành viên (`SILVER` 0–499, `GOLD` 500–1.999, `PLATINUM` ≥ 2.000).
+2. Thành viên có thể bấm icon **Bookmark** trên thẻ/chi tiết sản phẩm để lưu vào danh sách yêu thích.
+3. Khi thành viên xem trang chi tiết sản phẩm, hệ thống ghi nhận tự động vào **Lịch sử xem** (upsert `view_count`, tối đa 100 sản phẩm gần nhất).
+4. Trên Trang chủ/Danh mục và tab **Gợi ý cho bạn** (`/account`), hệ thống tổng hợp gợi ý có trọng số (**Mua 3.0× > Bookmark 2.0× > Xem 1.0×**) kết hợp ma trận linh kiện bổ trợ & khớp thông số phần cứng (Socket/RAM/Form Factor).
+
+**Luồng ngoại lệ (Exception/Alternative Paths):**
+*   *9a. Khách vãng lai thao tác tính năng thành viên:* Chặn `401` đối với Voucher/API cá nhân hóa; giao diện không tự động bắn request 401 mà hiển thị lời nhắc đăng nhập thân thiện.
+*   *9b. Hủy đơn hàng đã cộng điểm:* Ghi bản ghi `REVERSAL_CANCEL`, trừ hoàn điểm (kẹp sàn `>= 0`) và tính lại hạng thành viên.
+
 ## 2. Thiết kế kiến trúc phần mềm (High-Level Design)
 
 **Sơ đồ Kiến trúc Hệ thống (System Architecture Diagram):**
@@ -509,6 +527,12 @@ Dự án sử dụng mô hình **Client-Server** kết hợp với kiến trúc 
 ```mermaid
 erDiagram
     USER ||--o{ ORDER : places
+    USER ||--o{ LOYALTY_POINT_TRANSACTION : earns
+    USER ||--o{ USER_BOOKMARK : saves
+    USER ||--o{ USER_WATCH_HISTORY : watches
+    ORDER ||--o{ LOYALTY_POINT_TRANSACTION : triggers
+    USER_BOOKMARK }o--|| PRODUCT : refers
+    USER_WATCH_HISTORY }o--|| PRODUCT : refers
     USER ||--o{ PC_PROFILE : creates
     USER ||--o{ CART : has
     CART ||--o{ CART_ITEM : contains
@@ -530,7 +554,35 @@ erDiagram
         string phone
         string address
         enum role "USER | ADMIN"
+        bigint loyalty_points
+        bigint lifetime_spent_vnd
+        enum member_tier "SILVER | GOLD | PLATINUM"
         boolean is_active
+        timestamp created_at
+    }
+    LOYALTY_POINT_TRANSACTION {
+        uuid tx_id PK
+        uuid user_id FK
+        uuid order_id FK "nullable"
+        enum tx_type "EARN_ORDER | REVERSAL_CANCEL | ADJUSTMENT"
+        bigint points_delta
+        bigint balance_after
+        bigint order_amount_vnd
+        string description
+        timestamp created_at
+    }
+    USER_BOOKMARK {
+        uuid bookmark_id PK
+        uuid user_id FK
+        uuid product_id FK
+        timestamp created_at
+    }
+    USER_WATCH_HISTORY {
+        uuid watch_id PK
+        uuid user_id FK
+        uuid product_id FK
+        int view_count
+        timestamp last_viewed_at
         timestamp created_at
     }
     CATEGORY {
@@ -568,7 +620,10 @@ erDiagram
     }
     ORDER {
         uuid order_id PK
-        uuid user_id FK
+        uuid user_id FK "nullable (Guest Checkout)"
+        string guest_access_token_hash "SHA-256 token cho don Guest"
+        bigint points_earned
+        timestamp points_awarded_at
         string shipping_address
         string phone
         enum payment_method "COD | TRANSFER | EWALLET | INSTALLMENT"
@@ -634,9 +689,18 @@ erDiagram
 | | `embedding_vector` | VECTOR | NOT NULL | Vector ngữ nghĩa của tên, mô tả và thông số kỹ thuật (dùng để query bằng độ tương tự cosine) |
 | **Product** | `sync_status` | ENUM('SYNCED', 'PENDING', 'FAILED') | DEFAULT 'PENDING' | Trạng thái đồng bộ Vector vào Vector DB (hỗ trợ retry thủ công khi lỗi) |
 | | `benchmark_score` | FLOAT | DEFAULT 0 | Điểm hiệu năng tham chiếu (Cinebench, 3DMark...) dùng để tính thanh % Tier Ranking trong PC Profile |
-| **Order** | `payment_status` | ENUM('UNPAID', 'PAID', 'REFUNDED') | DEFAULT 'UNPAID' | Trạng thái thanh toán đơn hàng (phục vụ đối soát và hoàn tiền khi hủy đơn) |
-| | `discount_amount` | INT | DEFAULT 0 | Số tiền được giảm trừ từ mã khuyến mãi / voucher |
-| | `voucher_code` | VARCHAR(50) | NULL | Mã voucher áp dụng (VD: SMARTPC2025) |
+| **Order** | `user_id` | VARCHAR(36) | NULL, FK → users.user_id | Cho phép `NULL` đối với đơn **Guest Checkout** (`ON DELETE SET NULL`) |
+| | `guest_access_token_hash` | CHAR(64) | NULL | SHA-256 của token ngẫu nhiên cho phép khách vãng lai tra cứu/hủy đơn mà không cần tài khoản |
+| | `points_earned` | BIGINT | DEFAULT 0 | Số điểm thưởng đã cộng cho đơn hàng thành viên (`1 điểm / 10.000₫`) |
+| | `payment_status` | ENUM('UNPAID', 'PAID', 'REFUNDED') | DEFAULT 'UNPAID' | Trạng thái thanh toán đơn hàng (phục vụ đối soát và hoàn tiền khi hủy đơn) |
+| | `discount_amount` | BIGINT | DEFAULT 0 | Số tiền được giảm trừ từ mã khuyến mãi / voucher |
+| | `voucher_code` | VARCHAR(50) | NULL | Mã voucher áp dụng (VD: SMARTPC2025) — chỉ dành cho thành viên đăng nhập |
+| **User** | `loyalty_points` | BIGINT | DEFAULT 0 | Tổng số dư điểm thưởng hiện có của thành viên |
+| | `lifetime_spent_vnd` | BIGINT | DEFAULT 0 | Tổng chi tiêu tích lũy hợp lệ (VNĐ) |
+| | `member_tier` | ENUM('SILVER', 'GOLD', 'PLATINUM') | DEFAULT 'SILVER' | Hạng thành viên (`0–499`, `500–1.999`, `≥ 2.000` điểm) |
+| **Loyalty_Point_Transaction** | `tx_id` | VARCHAR(36) | Primary Key | Mã giao dịch điểm thưởng (`UNIQUE(order_id, tx_type)`) |
+| **User_Bookmark** | `bookmark_id` | VARCHAR(36) | Primary Key | Sản phẩm yêu thích của thành viên (`UNIQUE(user_id, product_id)`) |
+| **User_Watch_History** | `watch_id` | VARCHAR(36) | Primary Key | Lịch sử xem sản phẩm của thành viên (`UNIQUE(user_id, product_id)`, tối đa 100 SP/user) |
 | **Category** | `category_code` | VARCHAR(50) | UNIQUE, NOT NULL | Mã định danh chuẩn của loại linh kiện (VD: CPU, MOTHERBOARD, RAM, GPU, PSU, CASE) |
 | **Compat_Rule** | `rule_id` | UUID | Primary Key | Mã định danh quy tắc tương thích |
 | | `rule_name` | VARCHAR(255) | NOT NULL | Tên mô tả quy tắc (VD: "CPU-Motherboard Socket Match") |
@@ -912,6 +976,7 @@ sequenceDiagram
 > **Tài liệu Thiết kế Chi tiết (Detailed Design - DD) theo từng phân hệ:**
 > * **Quản lý Tài khoản, Xác thực & Phân quyền (UC0, UC7 - WBS 7.1):** [docs/detail-design/dd-uc0-auth-security.md](docs/detail-design/dd-uc0-auth-security.md) | [Kế hoạch Triển khai](docs/implementation-plan/plan-uc0-auth-security.md)
 > * **Quản lý Giỏ hàng & Thanh toán ACID (UC4 - WBS 7.7, v1.1 tích hợp VNPAY Sandbox QR & Thẻ):** [docs/detail-design/dd-uc4-cart-checkout.md](docs/detail-design/dd-uc4-cart-checkout.md) | [Wave Plan](docs/implementation-plan/plan-uc4-cart-checkout.md)
+> * **Quyền lợi Thành viên, Ranh giới Auth Khách & Cá nhân hóa (UC9 - WBS 7.9):** [docs/detail-design/dd-uc9-member-benefits-personalization.md](docs/detail-design/dd-uc9-member-benefits-personalization.md) | [Wave Plan](docs/implementation-plan/plan-uc9-member-benefits-personalization.md)
 > * **Công cụ Xây dựng PC - PC Builder & Kiểm tra tương thích real-time (UC2 - WBS 7.5, v1.2 `SSD_SATA` 2.5" là khe nội bộ tùy chọn ngay dưới `SSD_M2`):** [docs/detail-design/dd-uc2-pc-builder.md](docs/detail-design/dd-uc2-pc-builder.md) | [Wave Plan](docs/implementation-plan/plan-uc2-pc-builder.md)
 > * **Core Rule Engine - Quản lý Tập luật & Đánh giá Tương thích (UC6 - v1.2 Hardening):** [docs/detail-design/dd-uc6-core-rule-engine.md](docs/detail-design/dd-uc6-core-rule-engine.md) | [Kế hoạch Triển khai](docs/implementation-plan/plan-uc6-core-rule-engine.md)
 > * **Quản lý Sản phẩm & Danh mục (UC1a, UC5 - v1.7 Bổ sung Ổ cứng `SSD_SATA` 2.5" theo PA1):** [docs/detail-design/dd-uc5-product-catalog.md](docs/detail-design/dd-uc5-product-catalog.md) | [Sub-DD SSD_SATA](docs/detail-design/uc5-product-catalog/dd-uc5-ssd-sata.md) | [Kế hoạch Triển khai](docs/implementation-plan/plan-uc5-product-catalog.md)
@@ -1069,6 +1134,8 @@ project1/
     │   ├── uc2-pc-builder/                # 6 Sub-DD chức năng UC2 (7.5.1 slot-picker -> 7.5.6 add-to-cart)
     │   ├── dd-uc4-cart-checkout.md        # Master DD Quản lý Giỏ hàng & Thanh toán ACID (UC4 & WBS 7.7 - v1.1 VNPAY Sandbox)
     │   ├── uc4-cart-checkout/             # 6 Sub-DD chức năng UC4 (7.7.1 cart-management -> 7.7.6 vnpay-sandbox-payment)
+    │   ├── dd-uc9-member-benefits-personalization.md # Master DD Quyền lợi Thành viên, Guest Auth Boundary & Cá nhân hóa (UC9 & WBS 7.9)
+    │   ├── uc9-member-benefits/           # 4 Sub-DD chức năng UC9 (7.9.1 guest-auth-boundary -> 7.9.4 personalized-recommendations)
     │   ├── dd-uc5-product-catalog.md      # Thiết kế chi tiết Quản lý Sản phẩm & Danh mục (UC1a, UC5 - v1.7 Mở rộng SSD_SATA)
     │   ├── uc5-product-catalog/           # Sub-DD mở rộng UC5 (dd-uc5-ssd-sata.md)
     │   ├── dd-uc6-core-rule-engine.md     # Thiết kế chi tiết Core Rule Engine & Quản lý Tập luật (UC6 - v1.2)
@@ -1078,6 +1145,7 @@ project1/
         ├── plan-uc0-auth-security.md      # Kế hoạch triển khai Quản lý Tài khoản & Xác thực (UC0, UC7 & WBS 7.1)
         ├── plan-uc2-pc-builder.md         # Wave & Coordination Plan PC Builder (UC2 & WBS 7.5)
         ├── plan-uc4-cart-checkout.md      # Wave & Coordination Plan Giỏ hàng & Thanh toán ACID (UC4 & WBS 7.7)
+        ├── plan-uc9-member-benefits-personalization.md # Wave & Coordination Plan Quyền lợi Thành viên & Cá nhân hóa (UC9 & WBS 7.9)
         └── plan-uc6-core-rule-engine.md   # Kế hoạch triển khai Core Rule Engine (UC6 & WBS 7.4)
 ```
 
@@ -1149,4 +1217,10 @@ Nền tảng TMĐT Linh kiện Thông minh
       ├──── Xử lý Hủy đơn và Hoàn lại tồn kho
       ├──── Tích hợp Gửi Email thông báo khi thay đổi trạng thái
       └──── Dashboard thống kê doanh thu và số lượng đơn hàng (UC8)
+│
+└──── Quyền lợi Thành viên & Cá nhân hóa (UC9 - WBS 7.9)
+      ├──── 7.9.1 Ranh giới Auth Guest-First, Voucher Auth Gate & Guest Order Token
+      ├──── 7.9.2 Hệ thống Điểm thưởng (1 điểm / 10.000₫) & Hạng Silver/Gold/Platinum
+      ├──── 7.9.3 Bookmark sản phẩm yêu thích & Lịch sử sản phẩm đã xem (tối đa 100 SP)
+      └──── 7.9.4 Gợi ý sản phẩm cá nhân hóa dựa trên hành vi Mua, Bookmark & Xem
 ```

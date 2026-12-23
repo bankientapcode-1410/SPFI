@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useSearchParams, Link, useNavigate } from 'react-router-dom';
 import {
   User,
   Mail,
@@ -14,11 +14,45 @@ import {
   Loader2,
   Save,
   ArrowRight,
+  Award,
+  Bookmark,
+  Clock,
+  Sparkles,
 } from 'lucide-react';
 import { useAuthStore } from '../../../stores/useAuthStore';
 import { userService } from '../../../services/userService';
 import { extractErrorMessage } from '../../../services/authService';
 import { UserOrderSummary } from '../types/auth.types';
+import { LoyaltyPointsTab } from '@/features/personalization/components/LoyaltyPointsTab';
+import { BookmarksTab } from '@/features/personalization/components/BookmarksTab';
+import { WatchHistoryTab } from '@/features/personalization/components/WatchHistoryTab';
+import { ForYouRecommendationsTab } from '@/features/personalization/components/ForYouRecommendationsTab';
+import { DeliveryAddressFields } from '@/components/DeliveryAddressFields';
+import {
+  formatDeliveryAddress,
+  parseDeliveryAddress,
+  validateDeliveryAddress,
+  type DeliveryAddressParts,
+} from '@/utils/vietnamAddress';
+
+type AccountTabKey =
+  | 'profile'
+  | 'security'
+  | 'orders'
+  | 'loyalty'
+  | 'bookmarks'
+  | 'watch-history'
+  | 'for-you';
+
+const VALID_TABS: AccountTabKey[] = [
+  'profile',
+  'security',
+  'orders',
+  'loyalty',
+  'bookmarks',
+  'watch-history',
+  'for-you',
+];
 
 const ORDER_STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   PENDING: { label: 'Chờ xác nhận', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
@@ -30,15 +64,43 @@ const ORDER_STATUS_BADGE: Record<string, { label: string; cls: string }> = {
 
 export function AccountProfilePage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { user, isAuthenticated, updateProfile, refreshProfile, logout } = useAuthStore();
 
-  const [activeTab, setActiveTab] = useState<'profile' | 'security' | 'orders'>('profile');
+  const tabParam = searchParams.get('tab') as AccountTabKey | null;
+  const activeTab: AccountTabKey =
+    tabParam && VALID_TABS.includes(tabParam) ? tabParam : 'profile';
+
+  const setActiveTab = (next: AccountTabKey) => {
+    setFeedback(null);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('tab', next);
+    setSearchParams(nextParams, { replace: true });
+  };
 
   // Profile form
   const [name, setName] = useState(user?.name || '');
   const [phone, setPhone] = useState(user?.phone || '');
-  const [address, setAddress] = useState(user?.address || '');
+  const [addressParts, setAddressParts] = useState<DeliveryAddressParts>(() =>
+    parseDeliveryAddress(user?.address)
+  );
+  const [addressErrors, setAddressErrors] = useState<
+    Partial<Record<keyof DeliveryAddressParts, string>>
+  >({});
   const [savingProfile, setSavingProfile] = useState(false);
+
+  const handleAddressFieldChange = (
+    field: keyof DeliveryAddressParts,
+    value: string
+  ) => {
+    setAddressParts((prev) => ({ ...prev, [field]: value }));
+    setAddressErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
 
   // Password form
   const [currentPassword, setCurrentPassword] = useState('');
@@ -64,7 +126,8 @@ export function AccountProfilePage() {
     if (user) {
       setName(user.name || '');
       setPhone(user.phone || '');
-      setAddress(user.address || '');
+      setAddressParts(parseDeliveryAddress(user.address));
+      setAddressErrors({});
     }
   }, [user]);
 
@@ -88,12 +151,20 @@ export function AccountProfilePage() {
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     setFeedback(null);
+    setAddressErrors({});
+    const validationErrors = validateDeliveryAddress(addressParts, {
+      required: false,
+    });
+    if (Object.keys(validationErrors).length > 0) {
+      setAddressErrors(validationErrors);
+      return;
+    }
     setSavingProfile(true);
     try {
       await updateProfile({
         name: name.trim(),
         phone: phone.trim() || undefined,
-        address: address.trim() || undefined,
+        address: formatDeliveryAddress(addressParts),
       });
       setFeedback({ type: 'success', text: 'Đã lưu cập nhật thông tin hồ sơ cá nhân' });
     } catch (err) {
@@ -144,6 +215,10 @@ export function AccountProfilePage() {
                 {user.role}
               </span>
               <span className="spec-tag">{user.auth_provider}</span>
+              <span className="inline-flex items-center gap-1 spec-tag text-amber-800 bg-amber-50 border-amber-200 font-mono">
+                <Award className="w-3 h-3" />
+                {user.member_tier || 'SILVER'} · {(user.loyalty_points ?? 0).toLocaleString('vi-VN')} điểm
+              </span>
             </div>
             <p className="text-xs text-ink-muted mt-1">{user.email}</p>
           </div>
@@ -171,52 +246,32 @@ export function AccountProfilePage() {
 
       {/* Tabs */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="flex border-b border-slate-200 bg-slate-50/70 px-4">
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('profile');
-              setFeedback(null);
-            }}
-            className={`px-4 py-3.5 text-xs sm:text-sm font-bold flex items-center gap-2 border-b-2 transition ${
-              activeTab === 'profile'
-                ? 'border-smart-blue text-smart-blue bg-white'
-                : 'border-transparent text-slate-500 hover:text-slate-700'
-            }`}
-          >
-            <User className="w-4 h-4" />
-            <span>Hồ sơ cá nhân</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('security');
-              setFeedback(null);
-            }}
-            className={`px-4 py-3.5 text-xs sm:text-sm font-bold flex items-center gap-2 border-b-2 transition ${
-              activeTab === 'security'
-                ? 'border-smart-blue text-smart-blue bg-white'
-                : 'border-transparent text-slate-500 hover:text-slate-700'
-            }`}
-          >
-            <KeyRound className="w-4 h-4" />
-            <span>Đổi mật khẩu &amp; Bảo mật</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('orders');
-              setFeedback(null);
-            }}
-            className={`px-4 py-3.5 text-xs sm:text-sm font-bold flex items-center gap-2 border-b-2 transition ${
-              activeTab === 'orders'
-                ? 'border-smart-blue text-smart-blue bg-white'
-                : 'border-transparent text-slate-500 hover:text-slate-700'
-            }`}
-          >
-            <Package className="w-4 h-4" />
-            <span>Lịch sử đơn hàng</span>
-          </button>
+        <div className="flex border-b border-slate-200 bg-slate-50/70 px-4 overflow-x-auto scrollbar-none">
+          {(
+            [
+              { key: 'profile', label: 'Hồ sơ cá nhân', Icon: User },
+              { key: 'security', label: 'Bảo mật', Icon: KeyRound },
+              { key: 'orders', label: 'Lịch sử đơn hàng', Icon: Package },
+              { key: 'loyalty', label: 'Điểm thưởng', Icon: Award },
+              { key: 'bookmarks', label: 'Đã lưu', Icon: Bookmark },
+              { key: 'watch-history', label: 'Đã xem', Icon: Clock },
+              { key: 'for-you', label: 'Gợi ý cho bạn', Icon: Sparkles },
+            ] as Array<{ key: AccountTabKey; label: string; Icon: React.FC<{ className?: string }> }>
+          ).map(({ key, label, Icon }) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setActiveTab(key)}
+              className={`px-3.5 py-3.5 text-xs sm:text-sm font-bold flex items-center gap-1.5 border-b-2 transition whitespace-nowrap ${
+                activeTab === key
+                  ? 'border-smart-blue text-smart-blue bg-white'
+                  : 'border-transparent text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              <span>{label}</span>
+            </button>
+          ))}
         </div>
 
         <div className="p-6">
@@ -280,18 +335,24 @@ export function AccountProfilePage() {
                 </div>
               </div>
 
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-700">Địa chỉ nhận hàng mặc định</label>
-                <div className="relative">
-                  <MapPin className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={address}
-                    onChange={(e) => setAddress(e.target.value)}
-                    placeholder="Số nhà, đường, quận/huyện, tỉnh/thành"
-                    className="w-full pl-10 pr-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none"
-                  />
+              <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/50 p-3.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                    <MapPin className="w-3.5 h-3.5 text-smart-blue" />
+                    Địa chỉ nhận hàng mặc định
+                  </span>
+                  <span className="text-[11px] text-slate-500">
+                    Tùy chọn — đồng bộ tự động khi thanh toán
+                  </span>
                 </div>
+                <DeliveryAddressFields
+                  idPrefix="profile"
+                  compact
+                  required={false}
+                  values={addressParts}
+                  errors={addressErrors}
+                  onFieldChange={handleAddressFieldChange}
+                />
               </div>
 
               <button
@@ -445,6 +506,11 @@ export function AccountProfilePage() {
               )}
             </div>
           )}
+
+          {activeTab === 'loyalty' && <LoyaltyPointsTab />}
+          {activeTab === 'bookmarks' && <BookmarksTab />}
+          {activeTab === 'watch-history' && <WatchHistoryTab />}
+          {activeTab === 'for-you' && <ForYouRecommendationsTab />}
         </div>
       </div>
     </div>

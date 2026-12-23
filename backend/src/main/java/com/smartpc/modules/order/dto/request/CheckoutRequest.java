@@ -13,6 +13,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
+
 @Data
 @Builder
 @NoArgsConstructor
@@ -61,4 +63,17 @@ public class CheckoutRequest {
 
     @JsonProperty("idempotency_key")
     private String idempotencyKey;
+
+    private List<CheckoutItemInput> items;
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class CheckoutItemInput {
+        @JsonProperty("product_id")
+        private String productId;
+
+        private Integer quantity;
+    }
 }

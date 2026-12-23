@@ -12,8 +12,8 @@ import {
 } from 'lucide-react';
 import { CheckoutStepper } from '../components/CheckoutStepper';
 import { paymentService } from '@/services/paymentService';
+import { orderService } from '@/services/orderService';
 import { useCartStore } from '@/stores/useCartStore';
-import apiClient from '@/services/apiClient';
 import type {
   PaymentChannel,
   VNPayCallbackResultDTO,
@@ -109,9 +109,7 @@ export const VNPayReturnPage: React.FC = () => {
     setIsCancelling(true);
     setActionMsg(null);
     try {
-      await apiClient.post(
-        `/api/v1/orders/${encodeURIComponent(result.order_id)}/cancel-unpaid`
-      );
+      await orderService.cancelUnpaidOrder(result.order_id);
       navigate(`/orders/${result.order_id}/confirmation`);
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { message?: string } } })

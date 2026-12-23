@@ -1,5 +1,6 @@
 package com.smartpc.modules.auth.entity;
 
+import com.smartpc.modules.loyalty.model.MemberTier;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -58,6 +59,19 @@ public class User {
     @Builder.Default
     private Integer failedLoginAttempts = 0;
 
+    @Column(name = "loyalty_points", nullable = false)
+    @Builder.Default
+    private Long loyaltyPoints = 0L;
+
+    @Column(name = "lifetime_spent_vnd", nullable = false)
+    @Builder.Default
+    private Long lifetimeSpentVnd = 0L;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "member_tier", length = 20, nullable = false)
+    @Builder.Default
+    private MemberTier memberTier = MemberTier.SILVER;
+
     @Column(name = "locked_until")
     private LocalDateTime lockedUntil;
 
@@ -93,6 +107,15 @@ public class User {
         }
         if (this.failedLoginAttempts == null) {
             this.failedLoginAttempts = 0;
+        }
+        if (this.loyaltyPoints == null) {
+            this.loyaltyPoints = 0L;
+        }
+        if (this.lifetimeSpentVnd == null) {
+            this.lifetimeSpentVnd = 0L;
+        }
+        if (this.memberTier == null) {
+            this.memberTier = MemberTier.SILVER;
         }
     }
 

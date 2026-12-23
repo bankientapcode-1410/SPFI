@@ -1,4 +1,5 @@
 import apiClient from './apiClient';
+import { buildGuestOrderHeaders } from './orderService';
 import type { ApiResponse } from '@/features/product-catalog/types/product.types';
 import type {
   PaymentChannel,
@@ -30,7 +31,10 @@ export const paymentService = {
   ): Promise<ApiResponse<VNPayPaymentInitDTO>> {
     const res = await apiClient.post<ApiResponse<VNPayPaymentInitDTO>>(
       `/api/v1/payments/vnpay/retry/${encodeURIComponent(orderId)}`,
-      paymentChannel ? { payment_channel: paymentChannel } : {}
+      paymentChannel ? { payment_channel: paymentChannel } : {},
+      {
+        headers: buildGuestOrderHeaders(orderId),
+      }
     );
     return res.data;
   },

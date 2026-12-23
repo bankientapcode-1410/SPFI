@@ -1,5 +1,8 @@
 package com.smartpc.modules.cart.service;
 
+import com.smartpc.common.exception.BusinessException;
+import com.smartpc.common.exception.ErrorCode;
+import com.smartpc.modules.cart.dto.request.CartEvaluateRequest.CartItemInput;
 import com.smartpc.modules.cart.dto.response.CartEvaluationResponseDTO;
 import com.smartpc.modules.cart.dto.response.CartEvaluationResponseDTO.PowerTelemetryDTO;
 import com.smartpc.modules.cart.entity.Cart;
@@ -34,17 +37,52 @@ public class CartCompatibilityService {
     private final CompatibilityService compatibilityService;
     private final AggregateCalculator aggregateCalculator;
 
+    private static final int MAX_CART_DISTINCT_ITEMS = 30;
+    private static final int MAX_ITEM_QUANTITY = 16;
+
     public CartEvaluationResponseDTO evaluateSelectedCartItems(String userId, List<String> productIdsOverride) {
+        return evaluateSelectedCartItems(userId, null, productIdsOverride);
+    }
+
+    public CartEvaluationResponseDTO evaluateSelectedCartItems(
+            String userIdOrNull,
+            List<CartItemInput> itemsOverride,
+            List<String> productIdsOverride
+    ) {
         Map<String, Integer> qtyMap = new LinkedHashMap<>();
 
-        if (productIdsOverride != null && !productIdsOverride.isEmpty()) {
-            for (String pid : productIdsOverride) {
-                if (pid != null && !pid.isBlank()) {
-                    qtyMap.merge(pid.trim(), 1, Integer::sum);
+        if (itemsOverride != null && !itemsOverride.isEmpty()) {
+            for (CartItemInput item : itemsOverride) {
+                if (item == null || item.getProductId() == null || item.getProductId().isBlank()) {
+                    continue;
+                }
+                int qty = item.getQuantity() != null ? item.getQuantity() : 1;
+                if (qty < 1 || qty > MAX_ITEM_QUANTITY) {
+                    throw new BusinessException(ErrorCode.CART_QUANTITY_INVALID);
+                }
+                String pid = item.getProductId().trim();
+                int merged = qtyMap.merge(pid, qty, Integer::sum);
+                if (merged > MAX_ITEM_QUANTITY) {
+                    throw new BusinessException(ErrorCode.CART_QUANTITY_INVALID);
                 }
             }
-        } else {
-            Optional<Cart> cartOpt = cartRepository.findByUserId(userId);
+            if (qtyMap.size() > MAX_CART_DISTINCT_ITEMS) {
+                throw new BusinessException(ErrorCode.CART_MAX_ITEMS_EXCEEDED);
+            }
+        } else if (productIdsOverride != null && !productIdsOverride.isEmpty()) {
+            for (String pid : productIdsOverride) {
+                if (pid != null && !pid.isBlank()) {
+                    int merged = qtyMap.merge(pid.trim(), 1, Integer::sum);
+                    if (merged > MAX_ITEM_QUANTITY) {
+                        throw new BusinessException(ErrorCode.CART_QUANTITY_INVALID);
+                    }
+                }
+            }
+            if (qtyMap.size() > MAX_CART_DISTINCT_ITEMS) {
+                throw new BusinessException(ErrorCode.CART_MAX_ITEMS_EXCEEDED);
+            }
+        } else if (userIdOrNull != null && !userIdOrNull.isBlank()) {
+            Optional<Cart> cartOpt = cartRepository.findByUserId(userIdOrNull);
             if (cartOpt.isPresent()) {
                 List<CartItem> selectedItems = cartItemRepository.findSelectedWithProductByCartId(cartOpt.get().getCartId());
                 for (CartItem item : selectedItems) {

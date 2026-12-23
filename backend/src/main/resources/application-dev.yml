@@ -43,6 +43,8 @@ spring:
           location: us-central1
 
 smartpc:
+  auth:
+    expose-dev-otp: true
   checkout:
     allow-demo-user-fallback: ${CHECKOUT_ALLOW_DEMO_FALLBACK:true}
   vnpay:
@@ -52,7 +54,3 @@ logging:
   level:
     com.smartpc: DEBUG
     org.springframework.security: INFO
-
-smartpc:
-  auth:
-    expose-dev-otp: true

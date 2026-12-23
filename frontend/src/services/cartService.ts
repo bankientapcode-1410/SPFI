@@ -80,11 +80,28 @@ export const cartService = {
   },
 
   async evaluateCart(
-    productIds?: string[]
+    payload?:
+      | string[]
+      | {
+          items?: Array<{ product_id: string; quantity: number }>;
+          product_ids?: string[];
+        }
   ): Promise<ApiResponse<CartEvaluationResponseDTO>> {
+    let body: Record<string, unknown> = {};
+    if (Array.isArray(payload)) {
+      if (payload.length > 0) {
+        body = { product_ids: payload };
+      }
+    } else if (payload) {
+      if (payload.items && payload.items.length > 0) {
+        body = { items: payload.items };
+      } else if (payload.product_ids && payload.product_ids.length > 0) {
+        body = { product_ids: payload.product_ids };
+      }
+    }
     const res = await apiClient.post<ApiResponse<CartEvaluationResponseDTO>>(
       '/api/v1/cart/evaluate',
-      productIds && productIds.length > 0 ? { product_ids: productIds } : {}
+      body
     );
     return res.data;
   },

@@ -4,7 +4,7 @@
 > * **Parent DD:** [dd-uc4-cart-checkout.md](../dd-uc4-cart-checkout.md) *(đọc Mục 2 Shared Contracts: `PaymentMethod`, `ShippingMethod`, `ErrorCode.ORDER_COMPATIBILITY_CONFLICT` / `PROD_OUT_OF_STOCK`, Auth Boundary)*
 > * **WBS:** `7.7.3` — Form điền địa chỉ, chọn phương thức vận chuyển & thanh toán (One-Page Checkout — Screen 5b) và xử lý luồng ngoại lệ (`4a` Hết hàng, `4b` Xung đột phần cứng)
 > * **Owned Files:** `frontend/src/features/checkout/pages/CheckoutPage.tsx`, `frontend/src/features/checkout/components/{ShippingInfoForm.tsx,ShippingMethodSelector.tsx,PaymentMethodSelector.tsx,CompatibilityBlockerModal.tsx,CheckoutSummaryCard.tsx}`, `frontend/src/services/orderService.ts` (hàm `submitCheckout`)
-> * **Shared / Read-only Dependencies:** `frontend/src/features/checkout/types/checkout.types.ts`, `CheckoutStepper.tsx` (`Wave 0`); `useCartStore.ts` (`7.7.1`); `voucherService.ts` (`7.7.2`); hợp đồng API `POST /api/v1/orders/checkout` (`7.7.4`)
+> * **Shared / Read-only Dependencies:** `frontend/src/features/checkout/types/checkout.types.ts`, `CheckoutStepper.tsx` (`Wave 0`); `useCartStore.ts` (`7.7.1`); `voucherService.ts` (`7.7.2`); hợp đồng API `POST /api/v1/orders/checkout` (`7.7.4`); `frontend/src/utils/vietnamAddress.ts` & `frontend/src/components/DeliveryAddressFields.tsx` (dùng chung cho Register, Account Profile và Checkout)
 > * **Test Target:** `CheckoutPage.test.tsx`, `CompatibilityBlockerModal.test.tsx` (`TC-UC4-13` $\rightarrow$ `TC-UC4-18`)
 
 ---
@@ -147,7 +147,7 @@ sequenceDiagram
 | `street_address` | Bắt buộc, `5..255` ký tự | `"Vui lòng nhập số nhà, tên đường chi tiết"` |
 | `note` | Tùy chọn, tối đa `500` ký tự | `"Ghi chú tối đa 500 ký tự"` |
 
-* **Ghép `shipping_address` chuẩn hóa:** `${street_address}, ${district}, ${province}` gửi lên Backend.
+* **Ghép & Tách `shipping_address` chuẩn hóa:** Dùng chung `vietnamAddress.ts` và `DeliveryAddressFields.tsx` để ghép `${street_address}, ${district}, ${province}` gửi lên Backend. Khi người dùng đã đăng nhập mở `/checkout`, `CheckoutPage` tách `user.address` qua `parseDeliveryAddress()` thành `{ province, district, street_address }` (hỗ trợ cả định dạng chuẩn lẫn địa chỉ seed cũ như `TP.HCM` / `Quận Đống Đa`) thay vì dồn toàn bộ chuỗi vào ô `street_address`.
 * **Route Guard:** Khi `/checkout` mount mà `selectedItems.length === 0` (chưa có sản phẩm được tick chọn), tự động hiển thị trạng thái trống an toàn với nút quay về `/cart` (không cho submit đơn rỗng).
 
 ### 3.2. Quản lý `Idempotency-Key` & Chống Double-Submit phía Frontend

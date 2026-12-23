@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ShoppingBag, Trash2, Wrench } from 'lucide-react';
 import { useCartStore } from '@/stores/useCartStore';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { cartService } from '@/services/cartService';
 import { CheckoutStepper } from '@/features/checkout/components/CheckoutStepper';
 import type { CartEvaluationResponseDTO } from '../types/cart.types';
@@ -12,6 +13,7 @@ import { CartOrderSummary } from '../components/CartOrderSummary';
 export const CartPage: React.FC = () => {
   const navigate = useNavigate();
   const items = useCartStore((s) => s.items);
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const hasStockIssuesStore = useCartStore((s) => s.hasStockIssues);
   const fetchCart = useCartStore((s) => s.fetchCart);
   const toggleSelectItem = useCartStore((s) => s.toggleSelectItem);
@@ -29,10 +31,11 @@ export const CartPage: React.FC = () => {
   const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!isAuthenticated) return;
     void fetchCart().catch(() => {
       // Preserve persisted state when offline
     });
-  }, [fetchCart]);
+  }, [fetchCart, isAuthenticated]);
 
   const selectedProductKey = useMemo(
     () =>
@@ -44,19 +47,27 @@ export const CartPage: React.FC = () => {
   );
 
   useEffect(() => {
-    const selectedIds = items
-      .filter((it) => it.is_selected !== false && it.is_available !== false)
-      .map((it) => it.product_id);
+    const selectedItems = items.filter(
+      (it) => it.is_selected !== false && it.is_available !== false
+    );
 
-    if (selectedIds.length === 0) {
+    if (selectedItems.length === 0) {
       setEvaluation(null);
       return;
     }
 
     let cancelled = false;
     setIsEvaluating(true);
-    void cartService
-      .evaluateCart()
+    const evalPromise = isAuthenticated
+      ? cartService.evaluateCart()
+      : cartService.evaluateCart({
+          items: selectedItems.map((it) => ({
+            product_id: it.product_id,
+            quantity: it.quantity,
+          })),
+        });
+
+    void evalPromise
       .then((res) => {
         if (!cancelled) {
           setEvaluation(res.data);
@@ -76,7 +87,7 @@ export const CartPage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [selectedProductKey]);
+  }, [selectedProductKey, isAuthenticated]);
 
   const violatingIdsSet = useMemo(
     () => new Set(evaluation?.violating_product_ids ?? []),

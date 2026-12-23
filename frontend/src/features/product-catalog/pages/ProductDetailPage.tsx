@@ -11,6 +11,7 @@ import {
   RotateCcw,
   Cpu,
   ArrowLeft,
+  Bookmark,
 } from 'lucide-react';
 import { useProductDetail } from '../hooks/useProductDetail';
 import { ProductSpecsTable } from '../components/ProductSpecsTable';
@@ -19,21 +20,37 @@ import { getProductImageFallback } from '@/utils/productImageFallback';
 import { isBuilderSlotCode } from '@/features/pc-builder/constants/slotConfig';
 import { usePCBuilderStore } from '@/stores/usePCBuilderStore';
 import { useCartStore } from '@/stores/useCartStore';
+import { useAuthStore } from '@/stores/useAuthStore';
+import { usePersonalizationStore } from '@/stores/usePersonalizationStore';
+import { personalizationService } from '@/services/personalizationService';
 
 interface DetailToastState {
   tone: 'success' | 'warning';
   message: string;
   showBuilderLink?: boolean;
   showCartLink?: boolean;
+  showLoginLink?: boolean;
 }
 
 export const ProductDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const { product, isLoading, error } = useProductDetail(id);
+  const isBookmarked = usePersonalizationStore((s) =>
+    product ? s.bookmarkedIds.has(product.product_id) : false
+  );
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [toastState, setToastState] = useState<DetailToastState | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const trackedProductIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!isAuthenticated || !product?.product_id) return;
+    if (trackedProductIdRef.current === product.product_id) return;
+    trackedProductIdRef.current = product.product_id;
+    void personalizationService.recordView(product.product_id).catch(() => {});
+  }, [isAuthenticated, product?.product_id]);
 
   useEffect(() => {
     return () => {
@@ -143,6 +160,34 @@ export const ProductDetailPage: React.FC = () => {
     });
   };
 
+  const handleToggleBookmark = async () => {
+    if (!product) return;
+    if (!isAuthenticated) {
+      showToast({
+        tone: 'warning',
+        message: 'Đăng nhập để lưu sản phẩm yêu thích.',
+        showLoginLink: true,
+      });
+      return;
+    }
+    try {
+      const saved = await usePersonalizationStore
+        .getState()
+        .toggleBookmark(product.product_id);
+      showToast({
+        tone: 'success',
+        message: saved
+          ? 'Đã lưu sản phẩm vào danh sách yêu thích!'
+          : 'Đã bỏ lưu sản phẩm.',
+      });
+    } catch {
+      showToast({
+        tone: 'warning',
+        message: 'Không thể cập nhật danh sách yêu thích.',
+      });
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="max-w-7xl mx-auto px-4 py-12 space-y-8 animate-pulse">
@@ -219,6 +264,15 @@ export const ProductDetailPage: React.FC = () => {
               className="ml-2 text-xs font-black text-emerald-300 hover:text-white underline underline-offset-2 whitespace-nowrap"
             >
               Xem giỏ hàng
+            </Link>
+          )}
+          {toastState.showLoginLink && (
+            <Link
+              to="/login"
+              onClick={(e) => e.stopPropagation()}
+              className="ml-2 text-xs font-black text-sky-300 hover:text-white underline underline-offset-2 whitespace-nowrap"
+            >
+              Đăng nhập
             </Link>
           )}
         </div>
@@ -332,11 +386,11 @@ export const ProductDetailPage: React.FC = () => {
 
           {/* Action Buttons */}
           <div className="space-y-4 pt-4 border-t border-slate-900/[0.06]">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
               <button
                 onClick={handleAddToCart}
                 disabled={!product.in_stock}
-                className={`h-11 px-5 rounded-[10px] font-medium text-sm flex items-center justify-center gap-2 transition-[background-color,transform] duration-150 ease-smooth ${
+                className={`sm:col-span-5 h-11 px-5 rounded-[10px] font-medium text-sm flex items-center justify-center gap-2 transition-[background-color,transform] duration-150 ease-smooth ${
                   product.in_stock
                     ? 'bg-smart-blue hover:bg-smart-blue-hover text-white active:scale-[0.98]'
                     : 'bg-ink-raised text-ink-muted border border-slate-900/[0.06] cursor-not-allowed'
@@ -348,10 +402,27 @@ export const ProductDetailPage: React.FC = () => {
 
               <button
                 onClick={handleAddToBuilder}
-                className="h-11 px-5 rounded-[10px] font-medium text-sm bg-ink-raised hover:bg-slate-200/80 text-ink-primary flex items-center justify-center gap-2 border border-slate-900/[0.08] transition-[background-color,transform] duration-150 ease-smooth active:scale-[0.98]"
+                className="sm:col-span-5 h-11 px-5 rounded-[10px] font-medium text-sm bg-ink-raised hover:bg-slate-200/80 text-ink-primary flex items-center justify-center gap-2 border border-slate-900/[0.08] transition-[background-color,transform] duration-150 ease-smooth active:scale-[0.98]"
               >
                 <Wrench className="w-4 h-4 text-ink-secondary" strokeWidth={1.5} />
                 <span>Đưa vào PC Builder</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleToggleBookmark()}
+                aria-label={isBookmarked ? 'Bỏ lưu sản phẩm' : 'Lưu yêu thích'}
+                className={`sm:col-span-2 h-11 px-3 rounded-[10px] font-medium text-xs flex items-center justify-center gap-1.5 border transition-colors duration-150 ${
+                  isBookmarked
+                    ? 'bg-blue-50 border-blue-200 text-smart-blue'
+                    : 'bg-white hover:bg-ink-bg border-slate-900/[0.1] text-ink-secondary'
+                }`}
+              >
+                <Bookmark
+                  className={`w-4 h-4 ${isBookmarked ? 'fill-smart-blue' : ''}`}
+                  strokeWidth={1.5}
+                />
+                <span>{isBookmarked ? 'Đã lưu' : 'Lưu'}</span>
               </button>
             </div>
 

@@ -23,6 +23,14 @@ public interface OrderRepository extends JpaRepository<Order, String> {
     Optional<Order> findWithDetailsByUserIdAndIdempotencyKey(@Param("userId") String userId,
                                                              @Param("idempotencyKey") String idempotencyKey);
 
+    @Query("SELECT o FROM Order o LEFT JOIN FETCH o.orderDetails WHERE o.idempotencyKey = :idempotencyKey")
+    Optional<Order> findWithDetailsByIdempotencyKey(@Param("idempotencyKey") String idempotencyKey);
+
+    @Query("SELECT o.orderId FROM Order o WHERE o.userId = :userId " +
+           "AND o.status <> com.smartpc.modules.order.model.OrderStatus.CANCELLED " +
+           "ORDER BY o.createdAt DESC")
+    List<String> findRecentNonCancelledOrderIdsByUserId(@Param("userId") String userId, Pageable pageable);
+
     @Query("SELECT o FROM Order o LEFT JOIN FETCH o.orderDetails WHERE o.orderId = :orderId")
     Optional<Order> findWithDetailsByOrderId(@Param("orderId") String orderId);
 

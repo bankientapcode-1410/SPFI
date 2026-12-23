@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ShoppingCart, Wrench, CheckCircle, AlertTriangle } from 'lucide-react';
+import { ShoppingCart, Wrench, CheckCircle, AlertTriangle, Bookmark } from 'lucide-react';
 import { ProductSummaryDTO } from '../types/product.types';
 import { getProductImageFallback } from '@/utils/productImageFallback';
 import { isBuilderSlotCode } from '@/features/pc-builder/constants/slotConfig';
 import { usePCBuilderStore } from '@/stores/usePCBuilderStore';
 import { useCartStore } from '@/stores/useCartStore';
+import { useAuthStore } from '@/stores/useAuthStore';
+import { usePersonalizationStore } from '@/stores/usePersonalizationStore';
 
 interface ProductCardProps {
   product: ProductSummaryDTO;
@@ -18,6 +20,7 @@ interface CardToastState {
   message: string;
   showBuilderLink?: boolean;
   showCartLink?: boolean;
+  showLoginLink?: boolean;
 }
 
 export const ProductCard: React.FC<ProductCardProps> = ({
@@ -25,6 +28,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   onAddToCart,
   onAddToBuilder,
 }) => {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const isBookmarked = usePersonalizationStore((s) =>
+    s.bookmarkedIds.has(product.product_id)
+  );
   const [toastState, setToastState] = useState<CardToastState | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -122,6 +129,36 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       message: `Đã đưa vào khe ${rawCategory} trong PC Builder!`,
       showBuilderLink: true,
     });
+  };
+
+  const handleToggleBookmark = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!isAuthenticated) {
+      showToast({
+        tone: 'warning',
+        message: 'Đăng nhập để lưu sản phẩm yêu thích.',
+        showLoginLink: true,
+      });
+      return;
+    }
+    try {
+      const saved = await usePersonalizationStore
+        .getState()
+        .toggleBookmark(product.product_id);
+      showToast(
+        {
+          tone: 'success',
+          message: saved ? 'Đã lưu sản phẩm yêu thích!' : 'Đã bỏ lưu sản phẩm.',
+        },
+        2200
+      );
+    } catch {
+      showToast({
+        tone: 'warning',
+        message: 'Không thể cập nhật danh sách yêu thích.',
+      });
+    }
   };
 
   // Format individual spec key-value into a clear human-readable label with units
@@ -291,6 +328,15 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               Xem giỏ hàng
             </Link>
           )}
+          {toastState.showLoginLink && (
+            <Link
+              to="/login"
+              onClick={(e) => e.stopPropagation()}
+              className="flex-shrink-0 text-[11px] font-black text-sky-300 hover:text-white underline underline-offset-2"
+            >
+              Đăng nhập
+            </Link>
+          )}
         </div>
       )}
 
@@ -320,12 +366,30 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           )}
         </div>
 
-        {/* Out of Stock Label */}
-        {!product.in_stock && (
-          <div className="absolute top-3 right-3 bg-white text-smart-red text-[11px] font-medium px-2 py-0.5 rounded-[6px] border border-red-200">
-            Hết hàng
-          </div>
-        )}
+        {/* Bookmark & Out of Stock */}
+        <div className="absolute top-3 right-3 flex flex-col items-end gap-1.5">
+          <button
+            type="button"
+            onClick={(e) => void handleToggleBookmark(e)}
+            aria-label={isBookmarked ? 'Bỏ lưu sản phẩm' : 'Lưu sản phẩm'}
+            data-testid={`bookmark-btn-${product.product_id}`}
+            className={`w-7 h-7 rounded-full border flex items-center justify-center transition-colors duration-150 ${
+              isBookmarked
+                ? 'bg-blue-50 border-blue-200 text-smart-blue'
+                : 'bg-white/95 border-slate-900/[0.08] text-slate-400 hover:text-smart-blue hover:border-blue-200'
+            }`}
+          >
+            <Bookmark
+              className={`w-3.5 h-3.5 ${isBookmarked ? 'fill-smart-blue' : ''}`}
+              strokeWidth={1.75}
+            />
+          </button>
+          {!product.in_stock && (
+            <div className="bg-white text-smart-red text-[11px] font-medium px-2 py-0.5 rounded-[6px] border border-red-200">
+              Hết hàng
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Card Content */}

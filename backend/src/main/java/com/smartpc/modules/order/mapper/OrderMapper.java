@@ -14,10 +14,19 @@ import java.util.List;
 public class OrderMapper {
 
     public OrderResponseDTO toOrderResponseDto(Order order) {
-        return toOrderResponseDto(order, null, null);
+        return toOrderResponseDto(order, null, null, null);
     }
 
     public OrderResponseDTO toOrderResponseDto(Order order, String paymentUrl, String vnpTransactionNo) {
+        return toOrderResponseDto(order, paymentUrl, vnpTransactionNo, null);
+    }
+
+    public OrderResponseDTO toOrderResponseDto(
+            Order order,
+            String paymentUrl,
+            String vnpTransactionNo,
+            String guestAccessToken
+    ) {
         if (order == null) {
             return null;
         }
@@ -64,6 +73,8 @@ public class OrderMapper {
                 .note(order.getNote())
                 .compatibilityBypassed(Boolean.TRUE.equals(order.getCompatibilityBypassed()))
                 .emailStatus(order.getEmailStatus())
+                .pointsEarned(order.getPointsEarned() != null ? order.getPointsEarned() : 0L)
+                .guestAccessToken(guestAccessToken)
                 .createdAt(order.getCreatedAt())
                 .items(itemDtos)
                 .build();

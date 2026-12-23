@@ -58,13 +58,25 @@ public class SecurityConfig {
                         .requestMatchers(
                                 "/api/v1/auth/register",
                                 "/api/v1/auth/login",
+                                "/api/v1/auth/social",
                                 "/api/v1/auth/refresh",
                                 "/api/v1/auth/forgot-password",
                                 "/api/v1/auth/reset-password"
                         ).permitAll()
-                        // Public Storefront & Catalog & Rule Check & AI Chat endpoints
+                        // Public Storefront, Catalog, Rule Engine, PC Builder & AI Chat endpoints
                         .requestMatchers(HttpMethod.GET, "/api/v1/products/**", "/api/v1/categories/**").permitAll()
-                        .requestMatchers("/api/v1/compatibility/**", "/api/v1/ai/**").permitAll()
+                        .requestMatchers("/api/v1/compatibility/**", "/api/v1/ai/**", "/api/v1/pc-builder/**").permitAll()
+                        // Stateless cart evaluation & Guest checkout / order actions
+                        .requestMatchers(HttpMethod.POST, "/api/v1/cart/evaluate").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/orders/checkout").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/orders/*/cancel-unpaid").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/payments/vnpay/ipn", "/api/v1/payments/vnpay/return").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/payments/vnpay/retry/*").permitAll()
+                        // Strictly authenticated member endpoints (declare /orders/my BEFORE /orders/*)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/orders/my").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/orders/*").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/vouchers/preview").authenticated()
+                        .requestMatchers("/api/v1/cart", "/api/v1/cart/**").authenticated()
                         // Swagger / OpenAPI / Health
                         .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**", "/actuator/health").permitAll()
                         // Admin endpoints strictly require ROLE_ADMIN (UC5, UC6, UC7)
@@ -94,12 +106,18 @@ public class SecurityConfig {
 
     @Bean
     public AuthenticationEntryPoint restAuthenticationEntryPoint() {
-        return (request, response, authException) -> writeJsonError(
-                response,
-                HttpServletResponse.SC_UNAUTHORIZED,
-                ErrorCode.UNAUTHORIZED.getCode(),
-                ErrorCode.UNAUTHORIZED.getDefaultMessage()
-        );
+        return (request, response, authException) -> {
+            String uri = request != null ? request.getRequestURI() : "";
+            ErrorCode code = "/api/v1/vouchers/preview".equals(uri)
+                    ? ErrorCode.AUTH_REQUIRED_FOR_VOUCHER
+                    : ErrorCode.UNAUTHORIZED;
+            writeJsonError(
+                    response,
+                    HttpServletResponse.SC_UNAUTHORIZED,
+                    code.getCode(),
+                    code.getDefaultMessage()
+            );
+        };
     }
 
     @Bean

@@ -36,7 +36,7 @@ public class OrderController {
             HttpServletRequest request,
             Authentication authentication
     ) {
-        String userId = currentUserResolver.resolveUserId(request, authentication);
+        String userId = currentUserResolver.resolveOptionalUserId(authentication).orElse(null);
         String clientIp = VNPayCryptoUtil.normalizeClientIp(request);
         CheckoutOutcome outcome = checkoutService.checkout(userId, body, idempotencyHeader, clientIp);
 
@@ -53,9 +53,10 @@ public class OrderController {
             HttpServletRequest request,
             Authentication authentication
     ) {
-        String userId = currentUserResolver.resolveUserId(request, authentication);
+        String userId = currentUserResolver.resolveOptionalUserId(authentication).orElse(null);
         boolean isAdmin = currentUserResolver.isAdmin(authentication);
-        OrderResponseDTO data = checkoutService.cancelUnpaidOrder(orderId, userId, isAdmin);
+        String guestToken = currentUserResolver.extractGuestToken(request);
+        OrderResponseDTO data = checkoutService.cancelUnpaidOrder(orderId, userId, isAdmin, guestToken);
         return ResponseEntity.ok(ApiResponse.success(data, "Đã hủy đơn hàng chưa thanh toán và hoàn lại tồn kho"));
     }
 
@@ -65,9 +66,10 @@ public class OrderController {
             HttpServletRequest request,
             Authentication authentication
     ) {
-        String userId = currentUserResolver.resolveUserId(request, authentication);
+        String userId = currentUserResolver.resolveOptionalUserId(authentication).orElse(null);
         boolean isAdmin = currentUserResolver.isAdmin(authentication);
-        OrderResponseDTO data = orderQueryService.getOrderByIdForUser(orderId, userId, isAdmin);
+        String guestToken = currentUserResolver.extractGuestToken(request);
+        OrderResponseDTO data = orderQueryService.getOrderById(orderId, userId, isAdmin, guestToken);
         return ResponseEntity.ok(ApiResponse.success(data, "Lấy thông tin đơn hàng thành công"));
     }
 
@@ -75,10 +77,9 @@ public class OrderController {
     public ResponseEntity<ApiResponse<PageResponse<OrderResponseDTO>>> getMyOrders(
             @RequestParam(value = "page", defaultValue = "0") int page,
             @RequestParam(value = "size", defaultValue = "10") int size,
-            HttpServletRequest request,
             Authentication authentication
     ) {
-        String userId = currentUserResolver.resolveUserId(request, authentication);
+        String userId = currentUserResolver.requireAuthenticatedUserId(authentication);
         PageResponse<OrderResponseDTO> data = orderQueryService.getMyOrders(userId, page, size);
         return ResponseEntity.ok(ApiResponse.success(data, "Lấy danh sách đơn hàng thành công"));
     }

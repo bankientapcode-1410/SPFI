@@ -16,7 +16,7 @@ describe('TC-PROD-33: SSD_SATA Catalog, Schema & Search Intent Coverage', () => 
     expect(detectExplicitCategories('ổ cứng m.2 pcie 4.0')).toEqual(['SSD_M2']);
 
     // Không nhận nhầm kích thước màn hình 24.5" sang SSD_SATA
-    expect(detectExplicitCategories('màn hình 24.5 inch')).toEqual([]);
+    expect(detectExplicitCategories('màn hình 24.5 inch')).toEqual(['MONITOR']);
   });
 
   it('includes SSD_SATA under STORAGE_DEVICES with schema and >= 2 items per brand and capacity', () => {

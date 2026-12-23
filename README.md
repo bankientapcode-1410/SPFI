@@ -196,23 +196,3 @@ Dự án cài đặt sẵn **10 quy tắc cốt lõi** trong `scripts/seed-compa
 > *Ghi chú:* Các trường có tiền tố `_` là trường tính toán động (aggregate values) được `AggregateCalculator` tính toán trong bộ nhớ runtime trước khi evaluate rules song song bằng `CompletableFuture`.
 
 ---
-
-## 👥 5. Phân chia Công việc & Quy ước Git Flow (Dành cho Nhóm 2 người)
-
-### 📌 Phân vai:
-- **Developer 1 (Backend & AI Lead):**
-  - Quản lý Database, JPA Entities, Flyway migrations.
-  - Xây dựng Core Rule Engine (`RuleEvaluator`, `AggregateCalculator`, Caffeine cache).
-  - Tích hợp Spring AI (Gemini LLM Intent Parsing & Similarity Search).
-  - Xử lý ACID Checkout transaction, Stock lock & Email notification.
-- **Developer 2 (Frontend & Full-stack Support):**
-  - Xây dựng giao diện React 18 theo mockup `screen0.png` → `screen6.png`.
-  - Quản lý State PC Builder & Cart bằng Zustand.
-  - Tích hợp gọi REST API Backend & xử lý UI cảnh báo lỗi/tương thích.
-  - Xây dựng cổng Admin Dashboard (Quản lý sản phẩm, đơn hàng, tập luật).
-
-### 🌿 Nhánh Git (Branching Strategy):
-- `main`: Nhánh production ổn định, chỉ merge từ `develop` khi có bản release.
-- `develop`: Nhánh làm việc chung, tích hợp các tính năng mới.
-- `feat/<feature-name>`: Các nhánh tính năng con (ví dụ: `feat/rule-engine`, `feat/pc-builder-ui`, `feat/ai-chat`).
-- Quy ước commit: [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `refactor:`, `test:`, `docs:`).

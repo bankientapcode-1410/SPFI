@@ -11,11 +11,14 @@ import {
   Mail,
   ShieldCheck,
   Loader2,
+  UserPlus,
+  Award,
 } from 'lucide-react';
 import { CheckoutStepper } from '../components/CheckoutStepper';
 import { OrderPrintInvoiceModal } from '../components/OrderPrintInvoiceModal';
 import { orderService } from '@/services/orderService';
 import { paymentService } from '@/services/paymentService';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { isBuilderSlotCode } from '@/features/pc-builder/constants/slotConfig';
 import { getProductImageFallback } from '@/utils/productImageFallback';
 import type { OrderResponseDTO } from '../types/checkout.types';
@@ -28,6 +31,7 @@ const formatVND = (amount: number) =>
 
 export const OrderConfirmationPage: React.FC = () => {
   const { orderId } = useParams<{ orderId: string }>();
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const [order, setOrder] = useState<OrderResponseDTO | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -314,6 +318,57 @@ export const OrderConfirmationPage: React.FC = () => {
         {order.compatibility_bypassed && (
           <div className="bg-red-50 border border-red-200 rounded-2xl p-3.5 text-xs text-red-900 font-semibold">
             Lưu ý kỹ thuật: Đơn hàng này đã được xác nhận mua lẻ với cấu hình có cảnh báo không tương thích phần cứng.
+          </div>
+        )}
+
+        {isAuthenticated && (order.points_earned ?? 0) > 0 && (
+          <div
+            data-testid="confirm-loyalty-earned-badge"
+            className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-emerald-800"
+          >
+            <div className="flex items-center gap-2 font-bold">
+              <Award className="w-4 h-4 text-emerald-600" />
+              <span>
+                +{(order.points_earned ?? 0).toLocaleString('vi-VN')} điểm SmartPC đã được cộng vào tài khoản
+              </span>
+            </div>
+            <Link
+              to="/account?tab=loyalty"
+              className="text-xs font-bold text-emerald-700 hover:underline"
+            >
+              Xem điểm thưởng
+            </Link>
+          </div>
+        )}
+
+        {isAuthenticated &&
+          isUnpaidPendingVNPay &&
+          Math.floor(order.total_amount / 10000) > 0 && (
+            <div className="bg-blue-50 border border-blue-200 rounded-2xl p-3.5 text-xs text-blue-900 font-semibold flex items-center gap-2">
+              <Award className="w-4 h-4 text-smart-blue flex-shrink-0" />
+              <span>
+                Bạn sẽ nhận +{Math.floor(order.total_amount / 10000).toLocaleString('vi-VN')} điểm sau khi thanh toán thành công.
+              </span>
+            </div>
+          )}
+
+        {!isAuthenticated && (
+          <div
+            data-testid="confirm-guest-login-banner"
+            className="bg-blue-50 border border-blue-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div className="flex items-start gap-2.5 text-xs sm:text-sm text-slate-800">
+              <UserPlus className="w-5 h-5 text-smart-blue flex-shrink-0 mt-0.5" />
+              <p className="leading-snug">
+                Đăng ký / Đăng nhập SmartPC để lưu lịch sử mua hàng, dùng mã giảm giá và tích điểm thưởng cho đơn tiếp theo.
+              </p>
+            </div>
+            <Link
+              to="/register"
+              className="px-4 py-2 rounded-xl bg-smart-blue hover:bg-blue-700 text-white text-xs font-bold whitespace-nowrap transition self-start sm:self-center"
+            >
+              Đăng ký ngay
+            </Link>
           </div>
         )}
       </div>

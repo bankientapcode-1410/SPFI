@@ -20,6 +20,12 @@ import {
 import { useAuthStore } from '../../../stores/useAuthStore';
 import { extractErrorMessage } from '../../../services/authService';
 import { ForgotPasswordModal } from '../components/ForgotPasswordModal';
+import { DeliveryAddressFields } from '@/components/DeliveryAddressFields';
+import {
+  formatDeliveryAddress,
+  validateDeliveryAddress,
+  type DeliveryAddressParts,
+} from '@/utils/vietnamAddress';
 
 export function AuthPage() {
   const navigate = useNavigate();
@@ -45,14 +51,35 @@ export function AuthPage() {
   const [regName, setRegName] = useState('');
   const [regEmail, setRegEmail] = useState('');
   const [regPhone, setRegPhone] = useState('');
-  const [regAddress, setRegAddress] = useState('');
+  const [regAddress, setRegAddress] = useState<DeliveryAddressParts>({
+    province: '',
+    district: '',
+    street_address: '',
+  });
+  const [regAddressErrors, setRegAddressErrors] = useState<
+    Partial<Record<keyof DeliveryAddressParts, string>>
+  >({});
   const [regPassword, setRegPassword] = useState('');
   const [regConfirmPassword, setRegConfirmPassword] = useState('');
   const [showRegPwd, setShowRegPwd] = useState(false);
 
+  const handleRegAddressChange = (
+    field: keyof DeliveryAddressParts,
+    value: string
+  ) => {
+    setRegAddress((prev) => ({ ...prev, [field]: value }));
+    setRegAddressErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
+
   useEffect(() => {
     setActiveTab(location.pathname === '/register' ? 'register' : 'login');
     setErrorMsg(null);
+    setRegAddressErrors({});
   }, [location.pathname]);
 
   useEffect(() => {
@@ -87,8 +114,16 @@ export function AuthPage() {
   const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    setRegAddressErrors({});
     if (regPassword !== regConfirmPassword) {
       setErrorMsg('Mật khẩu xác nhận không khớp');
+      return;
+    }
+    const addressValidationErrors = validateDeliveryAddress(regAddress, {
+      required: false,
+    });
+    if (Object.keys(addressValidationErrors).length > 0) {
+      setRegAddressErrors(addressValidationErrors);
       return;
     }
     try {
@@ -98,7 +133,7 @@ export function AuthPage() {
         password: regPassword,
         confirm_password: regConfirmPassword,
         phone: regPhone.trim() || undefined,
-        address: regAddress.trim() || undefined,
+        address: formatDeliveryAddress(regAddress),
       });
       navigate(redirectParam || auth.redirect_to || '/', { replace: true });
     } catch (err) {
@@ -224,6 +259,7 @@ export function AuthPage() {
               onClick={() => {
                 setActiveTab('login');
                 setErrorMsg(null);
+                setRegAddressErrors({});
               }}
               className={`flex-1 pb-3 text-sm font-medium flex items-center justify-center gap-2 border-b-2 transition-colors duration-150 ease-smooth ${
                 activeTab === 'login'
@@ -239,6 +275,7 @@ export function AuthPage() {
               onClick={() => {
                 setActiveTab('register');
                 setErrorMsg(null);
+                setRegAddressErrors({});
               }}
               className={`flex-1 pb-3 text-sm font-medium flex items-center justify-center gap-2 border-b-2 transition-colors duration-150 ease-smooth ${
                 activeTab === 'register'
@@ -403,18 +440,24 @@ export function AuthPage() {
                   </div>
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-700">Địa chỉ giao hàng</label>
-                  <div className="relative">
-                    <MapPin className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={regAddress}
-                      onChange={(e) => setRegAddress(e.target.value)}
-                      placeholder="Số nhà, đường, quận/huyện, tỉnh/thành"
-                      className="w-full pl-10 pr-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none"
-                    />
+                <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/50 p-3">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                      <MapPin className="w-3.5 h-3.5 text-smart-blue" />
+                      Địa chỉ giao hàng
+                    </span>
+                    <span className="text-[11px] text-slate-500">
+                      Tùy chọn — đồng bộ tự động khi thanh toán
+                    </span>
                   </div>
+                  <DeliveryAddressFields
+                    idPrefix="register"
+                    compact
+                    required={false}
+                    values={regAddress}
+                    errors={regAddressErrors}
+                    onFieldChange={handleRegAddressChange}
+                  />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

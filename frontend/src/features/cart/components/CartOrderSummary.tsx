@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
-import { ArrowRight, Tag, X, Zap, ShieldCheck } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, Tag, X, Zap, ShieldCheck, LogIn } from 'lucide-react';
 import type { CartEvaluationResponseDTO } from '../types/cart.types';
 import { voucherService } from '@/services/voucherService';
 import { useCartStore } from '@/stores/useCartStore';
+import { useAuthStore } from '@/stores/useAuthStore';
 
 export interface CartOrderSummaryProps {
   selectedItemsCount: number;
@@ -25,6 +27,7 @@ export const CartOrderSummary: React.FC<CartOrderSummaryProps> = ({
   evaluation,
   onProceedToCheckout,
 }) => {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const appliedVoucherCode = useCartStore((s) => s.appliedVoucherCode);
   const appliedDiscountAmount = useCartStore((s) => s.appliedDiscountAmount);
   const setAppliedVoucher = useCartStore((s) => s.setAppliedVoucher);
@@ -36,9 +39,10 @@ export const CartOrderSummary: React.FC<CartOrderSummaryProps> = ({
   );
   const [isApplying, setIsApplying] = useState(false);
 
-  const effectiveDiscount = appliedVoucherCode
-    ? Math.min(appliedDiscountAmount, selectedSubtotal)
-    : 0;
+  const effectiveDiscount =
+    isAuthenticated && appliedVoucherCode
+      ? Math.min(appliedDiscountAmount, selectedSubtotal)
+      : 0;
   const finalTotal = Math.max(0, selectedSubtotal - effectiveDiscount);
 
   const handleApplyVoucher = async (e: React.FormEvent) => {
@@ -138,54 +142,75 @@ export const CartOrderSummary: React.FC<CartOrderSummaryProps> = ({
         </div>
       )}
 
-      {/* Voucher Input */}
-      <form onSubmit={(e) => void handleApplyVoucher(e)} className="space-y-2">
-        <label className="block text-xs font-bold text-slate-700">
-          Mã giảm giá / Voucher SmartPC
-        </label>
-        <div className="flex gap-2">
-          <div className="relative flex-1">
-            <Tag className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={voucherInput}
-              onChange={(e) => setVoucherInput(e.target.value.toUpperCase())}
-              placeholder="VD: SMARTAI500, SMARTPC10..."
-              className="w-full pl-8 pr-3 py-2 text-xs font-bold uppercase border border-slate-200 rounded-xl focus:outline-none focus:border-smart-blue"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={isApplying || selectedItemsCount === 0}
-            className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-bold transition whitespace-nowrap"
-          >
-            {isApplying ? 'Đang kiểm...' : 'Áp dụng'}
-          </button>
-        </div>
-
-        {voucherError && (
-          <p className="text-xs font-semibold text-smart-red">{voucherError}</p>
-        )}
-
-        {appliedVoucherCode && (
-          <div className="flex items-center justify-between gap-2 bg-emerald-50 border border-emerald-200 text-emerald-800 px-3 py-2 rounded-xl text-xs">
-            <div className="min-w-0">
-              <div className="font-black">Đã áp dụng {appliedVoucherCode}</div>
-              {voucherDescription && (
-                <div className="text-[11px] truncate">{voucherDescription}</div>
-              )}
+      {/* Voucher Gate */}
+      {isAuthenticated ? (
+        <form onSubmit={(e) => void handleApplyVoucher(e)} className="space-y-2">
+          <label className="block text-xs font-bold text-slate-700">
+            Mã giảm giá / Voucher SmartPC
+          </label>
+          <div className="flex gap-2">
+            <div className="relative flex-1">
+              <Tag className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={voucherInput}
+                onChange={(e) => setVoucherInput(e.target.value.toUpperCase())}
+                placeholder="VD: SMARTAI500, SMARTPC10..."
+                className="w-full pl-8 pr-3 py-2 text-xs font-bold uppercase border border-slate-200 rounded-xl focus:outline-none focus:border-smart-blue"
+              />
             </div>
             <button
-              type="button"
-              onClick={handleRemoveVoucher}
-              aria-label="Gỡ mã giảm giá"
-              className="p-1 hover:bg-emerald-100 rounded-lg"
+              type="submit"
+              disabled={isApplying || selectedItemsCount === 0}
+              className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-bold transition whitespace-nowrap"
             >
-              <X className="w-3.5 h-3.5" />
+              {isApplying ? 'Đang kiểm...' : 'Áp dụng'}
             </button>
           </div>
-        )}
-      </form>
+
+          {voucherError && (
+            <p className="text-xs font-semibold text-smart-red">{voucherError}</p>
+          )}
+
+          {appliedVoucherCode && (
+            <div className="flex items-center justify-between gap-2 bg-emerald-50 border border-emerald-200 text-emerald-800 px-3 py-2 rounded-xl text-xs">
+              <div className="min-w-0">
+                <div className="font-black">Đã áp dụng {appliedVoucherCode}</div>
+                {voucherDescription && (
+                  <div className="text-[11px] truncate">{voucherDescription}</div>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={handleRemoveVoucher}
+                aria-label="Gỡ mã giảm giá"
+                className="p-1 hover:bg-emerald-100 rounded-lg"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+        </form>
+      ) : (
+        <div
+          data-testid="cart-voucher-login-prompt"
+          className="rounded-xl border border-blue-200/80 bg-blue-50/70 p-3.5 space-y-2"
+        >
+          <div className="flex items-start gap-2 text-xs text-slate-700">
+            <Tag className="w-4 h-4 text-smart-blue flex-shrink-0 mt-0.5" />
+            <p className="leading-snug">
+              Đăng nhập để áp dụng mã giảm giá &amp; tích điểm thưởng SmartPC cho đơn hàng này.
+            </p>
+          </div>
+          <Link
+            to="/login?redirect=/cart"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-smart-blue hover:text-blue-800"
+          >
+            <LogIn className="w-3.5 h-3.5" />
+            <span>Đăng nhập ngay</span>
+          </Link>
+        </div>
+      )}
 
       {/* Price Breakdown */}
       <div className="border-t border-slate-100 pt-4 space-y-2.5 text-xs sm:text-sm">

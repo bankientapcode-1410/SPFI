@@ -16,6 +16,9 @@ export interface UserProfile {
   avatar_url?: string | null;
   is_active: boolean;
   has_password?: boolean;
+  loyalty_points?: number;
+  lifetime_spent_vnd?: number;
+  member_tier?: 'SILVER' | 'GOLD' | 'PLATINUM';
   created_at?: string;
   last_login_at?: string | null;
 }

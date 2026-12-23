@@ -3,6 +3,8 @@ package com.smartpc.modules.payment;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smartpc.common.exception.BusinessException;
 import com.smartpc.common.exception.ErrorCode;
+import com.smartpc.modules.cart.support.CurrentUserResolver;
+import com.smartpc.modules.loyalty.service.LoyaltyService;
 import com.smartpc.modules.order.entity.Order;
 import com.smartpc.modules.order.event.OrderCreatedEvent;
 import com.smartpc.modules.order.model.OrderStatus;
@@ -46,6 +48,9 @@ class VNPayPaymentServiceTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
+    @Mock
+    private LoyaltyService loyaltyService;
+
     private VNPayProperties properties;
     private VNPayPaymentService paymentService;
 
@@ -59,7 +64,7 @@ class VNPayPaymentServiceTest {
         properties.setAllowReturnUrlConfirmation(true);
 
         paymentService = new VNPayPaymentService(
-                properties, transactionRepository, orderRepository, eventPublisher, new ObjectMapper()
+                properties, transactionRepository, orderRepository, eventPublisher, new ObjectMapper(), new CurrentUserResolver(), loyaltyService
         );
     }
 
@@ -156,11 +161,13 @@ class VNPayPaymentServiceTest {
         assertEquals(PaymentStatus.PAID, order.getPaymentStatus());
         assertEquals(PaymentTransactionStatus.SUCCESS, tx.getStatus());
         verify(eventPublisher, times(1)).publishEvent(any(OrderCreatedEvent.class));
+        verify(loyaltyService, times(1)).awardPointsForOrder(order);
 
-        // 5. Second duplicate IPN -> 02, NO duplicate email event
+        // 5. Second duplicate IPN -> 02, NO duplicate email event or points award
         VNPayIpnResponseDTO secondRes = paymentService.processIpnCallback(validParams);
         assertEquals("02", secondRes.getRspCode());
         verify(eventPublisher, times(1)).publishEvent(any(OrderCreatedEvent.class));
+        verify(loyaltyService, times(1)).awardPointsForOrder(order);
     }
 
     @Test

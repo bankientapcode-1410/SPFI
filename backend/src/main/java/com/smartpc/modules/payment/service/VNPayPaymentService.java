@@ -3,6 +3,8 @@ package com.smartpc.modules.payment.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smartpc.common.exception.BusinessException;
 import com.smartpc.common.exception.ErrorCode;
+import com.smartpc.modules.cart.support.CurrentUserResolver;
+import com.smartpc.modules.loyalty.service.LoyaltyService;
 import com.smartpc.modules.order.entity.Order;
 import com.smartpc.modules.order.event.OrderCreatedEvent;
 import com.smartpc.modules.order.model.OrderStatus;
@@ -44,6 +46,8 @@ public class VNPayPaymentService {
     private final OrderRepository orderRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final ObjectMapper objectMapper;
+    private final CurrentUserResolver currentUserResolver;
+    private final LoyaltyService loyaltyService;
 
     public void assertGatewayConfigured() {
         if (!properties.isConfigured()) {
@@ -133,13 +137,29 @@ public class VNPayPaymentService {
             PaymentChannel requestedChannel,
             String clientIp
     ) {
+        return retryPaymentForOrder(orderId, currentUserId, isAdmin, null, requestedChannel, clientIp);
+    }
+
+    @Transactional
+    public VNPayPaymentInitDTO retryPaymentForOrder(
+            String orderId,
+            String currentUserIdOrNull,
+            boolean isAdmin,
+            String guestToken,
+            PaymentChannel requestedChannel,
+            String clientIp
+    ) {
         assertGatewayConfigured();
         Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.ORDER_NOT_FOUND));
 
-        if (!isAdmin && !order.getUserId().equals(currentUserId)) {
-            throw new BusinessException(ErrorCode.ORDER_ACCESS_DENIED);
-        }
+        currentUserResolver.assertOrderAccess(
+                order.getUserId(),
+                order.getGuestAccessTokenHash(),
+                currentUserIdOrNull,
+                isAdmin,
+                guestToken
+        );
         if (order.getPaymentStatus() == PaymentStatus.PAID) {
             throw new BusinessException(ErrorCode.PAYMENT_ALREADY_COMPLETED);
         }
@@ -308,6 +328,9 @@ public class VNPayPaymentService {
             order.setPaymentStatus(PaymentStatus.PAID);
             order.setPaidAt(LocalDateTime.now());
             orderRepository.save(order);
+            if (order.getUserId() != null && loyaltyService != null) {
+                loyaltyService.awardPointsForOrder(order);
+            }
             eventPublisher.publishEvent(new OrderCreatedEvent(
                     order.getOrderId(),
                     order.getOrderCode(),

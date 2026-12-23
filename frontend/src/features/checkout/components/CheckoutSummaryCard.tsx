@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Lock, Tag, AlertTriangle, X } from 'lucide-react';
+import { Lock, Tag, AlertTriangle, X, LogIn, Award } from 'lucide-react';
 import type { StoredCartItem } from '@/stores/useCartStore';
+import { useAuthStore } from '@/stores/useAuthStore';
 import type { PaymentMethod } from '../types/checkout.types';
 import { getProductImageFallback } from '@/utils/productImageFallback';
 
@@ -36,16 +37,19 @@ export const CheckoutSummaryCard: React.FC<CheckoutSummaryCardProps> = ({
   onRemoveVoucher,
   onSubmit,
 }) => {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const [voucherCodeInput, setVoucherCodeInput] = useState(
     appliedVoucherCode || ''
   );
   const [voucherError, setVoucherError] = useState<string | null>(null);
   const [isApplying, setIsApplying] = useState(false);
 
-  const effectiveDiscount = appliedVoucherCode
-    ? Math.min(discountAmount, subtotalAmount)
-    : 0;
+  const effectiveDiscount =
+    isAuthenticated && appliedVoucherCode
+      ? Math.min(discountAmount, subtotalAmount)
+      : 0;
   const totalAmount = Math.max(0, subtotalAmount - effectiveDiscount);
+  const expectedPoints = Math.floor(totalAmount / 10000);
   const hasStockShortage = Object.keys(stockErrors).length > 0;
   const isVNPay = paymentMethod === 'TRANSFER' || paymentMethod === 'CARD';
 
@@ -144,48 +148,66 @@ export const CheckoutSummaryCard: React.FC<CheckoutSummaryCardProps> = ({
         </div>
       )}
 
-      {/* Voucher */}
-      <form onSubmit={(e) => void handleVoucherSubmit(e)} className="space-y-2">
-        <div className="flex gap-2">
-          <div className="relative flex-1">
-            <Tag className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={voucherCodeInput}
-              onChange={(e) =>
-                setVoucherCodeInput(e.target.value.toUpperCase())
-              }
-              placeholder="Mã giảm giá..."
-              className="w-full pl-8 pr-2 py-2 text-xs font-bold uppercase border border-slate-200 rounded-xl focus:outline-none focus:border-smart-blue"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={isApplying}
-            className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition"
-          >
-            {isApplying ? '...' : 'ÁP DỤNG'}
-          </button>
-        </div>
-        {voucherError && (
-          <p className="text-xs font-semibold text-smart-red">{voucherError}</p>
-        )}
-        {appliedVoucherCode && (
-          <div className="flex items-center justify-between text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 rounded-lg font-bold">
-            <span>Đã áp dụng mã {appliedVoucherCode}</span>
+      {/* Voucher Gate */}
+      {isAuthenticated ? (
+        <form onSubmit={(e) => void handleVoucherSubmit(e)} className="space-y-2">
+          <div className="flex gap-2">
+            <div className="relative flex-1">
+              <Tag className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={voucherCodeInput}
+                onChange={(e) =>
+                  setVoucherCodeInput(e.target.value.toUpperCase())
+                }
+                placeholder="Mã giảm giá..."
+                className="w-full pl-8 pr-2 py-2 text-xs font-bold uppercase border border-slate-200 rounded-xl focus:outline-none focus:border-smart-blue"
+              />
+            </div>
             <button
-              type="button"
-              onClick={() => {
-                setVoucherCodeInput('');
-                onRemoveVoucher();
-              }}
-              aria-label="Xóa voucher"
+              type="submit"
+              disabled={isApplying}
+              className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition"
             >
-              <X className="w-3.5 h-3.5" />
+              {isApplying ? '...' : 'ÁP DỤNG'}
             </button>
           </div>
-        )}
-      </form>
+          {voucherError && (
+            <p className="text-xs font-semibold text-smart-red">{voucherError}</p>
+          )}
+          {appliedVoucherCode && (
+            <div className="flex items-center justify-between text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 rounded-lg font-bold">
+              <span>Đã áp dụng mã {appliedVoucherCode}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setVoucherCodeInput('');
+                  onRemoveVoucher();
+                }}
+                aria-label="Xóa voucher"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+        </form>
+      ) : (
+        <div
+          data-testid="checkout-voucher-login-prompt"
+          className="rounded-xl border border-blue-200/80 bg-blue-50/70 p-3 space-y-1.5"
+        >
+          <p className="text-xs text-slate-700 leading-snug">
+            Đăng nhập để áp dụng mã giảm giá &amp; tích điểm thưởng SmartPC.
+          </p>
+          <Link
+            to="/login?redirect=/checkout"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-smart-blue hover:text-blue-800"
+          >
+            <LogIn className="w-3.5 h-3.5" />
+            <span>Đăng nhập ngay</span>
+          </Link>
+        </div>
+      )}
 
       {/* Totals */}
       <div className="border-t border-slate-100 pt-4 space-y-2 text-xs sm:text-sm">
@@ -214,6 +236,20 @@ export const CheckoutSummaryCard: React.FC<CheckoutSummaryCardProps> = ({
             {formatVND(totalAmount)}
           </span>
         </div>
+        {isAuthenticated && expectedPoints > 0 && (
+          <div
+            data-testid="checkout-expected-points"
+            className="flex items-center justify-between text-xs text-emerald-700 bg-emerald-50/80 border border-emerald-200 rounded-lg px-2.5 py-1.5 font-semibold"
+          >
+            <span className="inline-flex items-center gap-1">
+              <Award className="w-3.5 h-3.5" />
+              <span>Điểm thưởng dự kiến</span>
+            </span>
+            <span className="font-mono font-bold tabular-nums">
+              +{expectedPoints.toLocaleString('vi-VN')} điểm
+            </span>
+          </div>
+        )}
       </div>
 
       <button

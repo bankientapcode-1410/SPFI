@@ -121,12 +121,12 @@ public class CartController {
     @PostMapping("/evaluate")
     public ResponseEntity<ApiResponse<CartEvaluationResponseDTO>> evaluateCart(
             @RequestBody(required = false) CartEvaluateRequest body,
-            HttpServletRequest request,
             Authentication authentication
     ) {
-        String userId = currentUserResolver.resolveUserId(request, authentication);
+        String userId = currentUserResolver.resolveOptionalUserId(authentication).orElse(null);
         CartEvaluationResponseDTO data = cartCompatibilityService.evaluateSelectedCartItems(
                 userId,
+                body != null ? body.getItems() : null,
                 body != null ? body.getProductIds() : null
         );
         return ResponseEntity.ok(ApiResponse.success(data, "Đánh giá tương thích giỏ hàng thành công"));

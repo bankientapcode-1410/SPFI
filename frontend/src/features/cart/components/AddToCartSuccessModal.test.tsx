@@ -12,6 +12,7 @@ import { ProductCard } from '@/features/product-catalog/components/ProductCard';
 import { cartService } from '@/services/cartService';
 import { productService } from '@/services/productService';
 import { useCartStore } from '@/stores/useCartStore';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { AddToCartSuccessModal } from './AddToCartSuccessModal';
 import { selectRecommendedProducts } from '../utils/cartRecommendations';
 
@@ -101,12 +102,14 @@ describe('TC-UC4-06b: AddToCartSuccessModal & Đề xuất Sản phẩm khác', 
   beforeEach(() => {
     localStorage.clear();
     useCartStore.getState().clearCart();
+    useAuthStore.getState().clearSession();
     vi.restoreAllMocks();
   });
 
   afterEach(() => {
     cleanup();
     useCartStore.getState().clearCart();
+    useAuthStore.getState().clearSession();
     localStorage.clear();
     vi.restoreAllMocks();
   });
@@ -132,6 +135,24 @@ describe('TC-UC4-06b: AddToCartSuccessModal & Đề xuất Sản phẩm khác', 
   });
 
   it('mở popup thành công khi bấm Thêm giỏ trên ProductCard, hiển thị đề xuất và cho phép thêm nhanh SP đề xuất ngay trong popup', async () => {
+    useAuthStore.getState().setSession(
+      {
+        access_token: 'tok-1',
+        refresh_token: 'ref-1',
+        token_type: 'Bearer',
+        expires_in: 3600,
+        redirect_to: '/',
+        user: {
+          user_id: 'u-1',
+          name: 'Member',
+          email: 'member@smartpc.vn',
+          role: 'USER',
+          auth_provider: 'LOCAL',
+          is_active: true,
+        },
+      },
+      true
+    );
     vi.spyOn(productService, 'getProducts').mockResolvedValue({
       success: true,
       status_code: 200,

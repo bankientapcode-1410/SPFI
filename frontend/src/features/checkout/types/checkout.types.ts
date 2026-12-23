@@ -45,6 +45,7 @@ export interface CheckoutRequestPayload {
   note?: string | null;
   force_bypass: boolean;
   idempotency_key: string;
+  items?: Array<{ product_id: string; quantity: number }>;
 }
 
 export interface OrderDetailItemDTO {
@@ -83,6 +84,8 @@ export interface OrderResponseDTO {
   note?: string | null;
   compatibility_bypassed: boolean;
   email_status: EmailDeliveryStatus;
+  points_earned?: number;
+  guest_access_token?: string | null;
   created_at: string;
   items: OrderDetailItemDTO[];
 }

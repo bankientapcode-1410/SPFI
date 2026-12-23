@@ -1,6 +1,7 @@
 package com.smartpc.modules.payment.service;
 
 import com.smartpc.modules.cart.repository.VoucherRepository;
+import com.smartpc.modules.loyalty.service.LoyaltyService;
 import com.smartpc.modules.order.entity.Order;
 import com.smartpc.modules.order.entity.OrderDetail;
 import com.smartpc.modules.order.model.OrderStatus;
@@ -31,6 +32,7 @@ public class UnpaidOrderExpirationScheduler {
     private final ProductRepository productRepository;
     private final VoucherRepository voucherRepository;
     private final PaymentTransactionRepository transactionRepository;
+    private final LoyaltyService loyaltyService;
     private final TransactionTemplate requiresNewTxTemplate;
 
     @Autowired
@@ -40,6 +42,7 @@ public class UnpaidOrderExpirationScheduler {
             ProductRepository productRepository,
             VoucherRepository voucherRepository,
             PaymentTransactionRepository transactionRepository,
+            LoyaltyService loyaltyService,
             PlatformTransactionManager transactionManager
     ) {
         this.properties = properties;
@@ -47,6 +50,7 @@ public class UnpaidOrderExpirationScheduler {
         this.productRepository = productRepository;
         this.voucherRepository = voucherRepository;
         this.transactionRepository = transactionRepository;
+        this.loyaltyService = loyaltyService;
         this.requiresNewTxTemplate = new TransactionTemplate(transactionManager);
         this.requiresNewTxTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
@@ -127,6 +131,13 @@ public class UnpaidOrderExpirationScheduler {
 
         if (order.getVoucherCode() != null && !order.getVoucherCode().isBlank()) {
             voucherRepository.releaseVoucherAtomically(order.getVoucherCode());
+        }
+
+        if (loyaltyService != null
+                && order.getPointsAwardedAt() != null
+                && order.getPointsEarned() != null
+                && order.getPointsEarned() > 0L) {
+            loyaltyService.reversePointsForOrder(order);
         }
 
         log.info("Cancelled unpaid VNPAY order {} and restored stock", order.getOrderCode());
