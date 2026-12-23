@@ -9,7 +9,7 @@ import { ruleAdminService, FALLBACK_RULE_METADATA } from '../../../../services/r
 import { RuleFilterBar } from '../components/RuleFilterBar';
 import { RuleTable } from '../components/RuleTable';
 import { RuleFormModal } from '../components/RuleFormModal';
-import { Sliders, Sparkles, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2 } from 'lucide-react';
 
 export const AdminRuleListPage: React.FC = () => {
   const [rules, setRules] = useState<CompatRule[]>([]);
@@ -150,27 +150,24 @@ export const AdminRuleListPage: React.FC = () => {
       {/* Page Title & Stats */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 text-xs font-bold text-amber-700 uppercase tracking-wider mb-1">
-            <Sliders className="w-4 h-4 text-amber-600" />
-            Phân Hệ Quản Trị Hệ Thống
-          </div>
-          <h1 className="text-2xl font-black text-slate-800 tracking-tight">
-            Quản Lý Tập Luật Tương Thích Phần Cứng
+          <h1 className="text-2xl font-medium tracking-[-0.015em] text-ink-primary">
+            Quản lý tập luật tương thích phần cứng
           </h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Cấu hình tập luật suy diễn cho PC Builder, PC Profile và Giỏ hàng • Bộ nhớ đệm Caffeine &lt; 2ms
+          <p className="text-sm text-ink-muted mt-1">
+            Cấu hình tập luật kiểm tra cho PC Builder, PC Profile và Giỏ hàng · Caffeine Cache &lt; 2 ms
           </p>
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="px-3.5 py-2 rounded-xl bg-white border border-slate-200/80 shadow-2xs text-xs">
-            <span className="text-slate-400 block text-[10px]">Tập luật khả dụng</span>
-            <span className="text-slate-800 font-extrabold text-sm">{totalElements} quy tắc</span>
+          <div className="px-4 py-2.5 rounded-xl bg-white border border-slate-900/[0.08] shadow-ink-xs">
+            <span className="text-xs text-ink-muted block">Tập luật khả dụng</span>
+            <span className="text-base font-mono font-medium tabular-nums text-ink-primary">{totalElements} quy tắc</span>
           </div>
-          <div className="px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 shadow-2xs text-xs">
-            <span className="text-emerald-600 block text-[10px]">Caffeine Cache</span>
-            <span className="text-emerald-800 font-extrabold text-sm flex items-center gap-1">
-              <Sparkles className="w-3.5 h-3.5" /> Ready (In-Memory)
+          <div className="px-4 py-2.5 rounded-xl bg-white border border-slate-900/[0.08] shadow-ink-xs">
+            <span className="text-xs text-ink-muted block">Caffeine Cache</span>
+            <span className="text-sm font-mono font-medium text-[#16A34A] flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A]" />
+              Ready (In-Memory)
             </span>
           </div>
         </div>

@@ -20,6 +20,7 @@ export interface ChatRequest {
 export interface ChatResponse {
   reply: string;
   suggestions?: string[];
+  recommended_product_ids?: string[];
   is_fallback?: boolean;
   fallback?: boolean;
 }

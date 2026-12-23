@@ -1,6 +1,6 @@
-import { Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import React, { useEffect, useState, useCallback } from 'react';
-import { Search, Sparkles, Filter, ShieldCheck, Zap, Cpu } from 'lucide-react';
+import { Search, Filter, ShieldCheck, Cpu, CheckCircle2 } from 'lucide-react';
 import { useCategoryStore } from '../../../stores/useCategoryStore';
 import { useProductFilter } from '../hooks/useProductFilter';
 import { productService } from '../../../services/productService';
@@ -19,6 +19,7 @@ import { SortDropdown, SortValue } from '../components/SortDropdown';
 import { ProductGrid } from '../components/ProductGrid';
 
 export const CategoryBrowsePage: React.FC = () => {
+  const navigate = useNavigate();
   const { categories, fetchCategories } = useCategoryStore();
   const {
     filters,
@@ -31,7 +32,6 @@ export const CategoryBrowsePage: React.FC = () => {
     setPriceRange,
     setSort,
     setPage,
-    setSearch,
     resetFilters,
   } = useProductFilter();
 
@@ -120,77 +120,97 @@ export const CategoryBrowsePage: React.FC = () => {
     fetchProducts();
   }, [fetchProducts]);
 
-  // Handle Search Submit
+  // Handle Search Submit -> Hỏi Chuyên gia AI
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setSearch(searchInput);
+    if (searchInput.trim()) {
+      navigate(`/ai-search?q=${encodeURIComponent(searchInput.trim())}`);
+    } else {
+      navigate('/ai-search');
+    }
   };
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto px-4 py-6">
-      {/* Bright Search Header Banner (matching docs/screens/screen1.png) */}
-      <div className="bg-gradient-to-r from-[#FFFDF7] via-[#F9F5EB] to-[#EFF6FF] border border-amber-200/70 rounded-3xl p-6 md:p-8 text-smart-navy shadow-sm relative overflow-hidden">
-        <div className="relative z-10 max-w-3xl space-y-4">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 border border-blue-200 text-smart-blue text-xs font-bold shadow-xs">
-            <Sparkles className="w-3.5 h-3.5 text-smart-blue" />
-            <span>SmartPC Catalog — Duyệt linh kiện chuẩn xác & Kiểm tra tương thích</span>
+      {/* Workbench Hero Panel (Ink Light + Cobalt) */}
+      <section className="bg-white border border-slate-900/[0.08] rounded-2xl p-6 md:p-8 shadow-ink-xs">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
+          <div className="lg:col-span-8 space-y-4">
+            <h1 className="text-2xl md:text-[32px] font-medium tracking-[-0.02em] text-ink-primary leading-[1.15]">
+              Linh kiện máy tính &amp; kiểm tra tương thích phần cứng
+            </h1>
+
+            <p className="text-sm text-ink-secondary leading-relaxed max-w-2xl">
+              Mọi linh kiện đều chuẩn hóa thông số kỹ thuật theo từng dòng sản phẩm, tự động đối soát Socket CPU, chuẩn RAM, chiều dài GPU và công suất nguồn.
+            </p>
+
+            {/* Search bar */}
+            <form onSubmit={handleSearchSubmit} className="relative max-w-xl pt-1">
+              <div className="relative flex items-center">
+                <Search className="w-4 h-4 text-ink-muted absolute left-3.5 pointer-events-none" strokeWidth={1.5} />
+                <input
+                  type="text"
+                  placeholder="Tìm linh kiện hoặc nhập nhu cầu cấu hình"
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  className="w-full h-11 pl-10 pr-28 bg-ink-bg focus:bg-white border border-slate-900/[0.1] focus:border-smart-blue rounded-[10px] text-sm text-ink-primary placeholder:text-ink-muted focus:outline-none transition-colors duration-150 ease-smooth"
+                />
+                <button
+                  type="submit"
+                  className="absolute right-1.5 h-8 px-4 bg-smart-blue hover:bg-smart-blue-hover active:scale-[0.98] text-white rounded-[8px] text-xs font-medium transition-[background-color,transform] duration-150 ease-smooth"
+                  title="Tìm kiếm và tư vấn cấu hình SmartPC"
+                >
+                  Tìm kiếm
+                </button>
+              </div>
+            </form>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-ink-muted">Gợi ý:</span>
+              {[
+                '20 triệu build gì',
+                'Card chiến LOL ngon',
+                'Chip cho máy văn phòng',
+                'Cấu hình đồ họa 25 triệu',
+              ].map((prompt, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => navigate(`/ai-search?q=${encodeURIComponent(prompt)}`)}
+                  className="text-xs px-2.5 py-1 rounded-[6px] bg-ink-bg hover:bg-ink-raised text-ink-secondary hover:text-ink-primary border border-slate-900/[0.08] transition-colors duration-150 ease-smooth"
+                >
+                  {prompt}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <h1 className="text-2xl md:text-4xl font-extrabold tracking-tight text-smart-navy">
-            Kho Linh Kiện Máy Tính Chính Hãng
-          </h1>
-
-          <p className="text-xs md:text-sm text-slate-600 leading-relaxed">
-            Tất cả linh kiện đều được định danh thông số kỹ thuật chuẩn hóa, tự động kiểm tra tương thích Socket, Bus RAM và Công suất nguồn trong thời gian thực.
-          </p>
-
-          {/* Feature Highlights (Bright White Pills matching screen1.png) */}
-          <div className="flex flex-wrap items-center gap-2.5 pt-1">
-            <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-slate-200/90 shadow-xs text-xs font-semibold text-slate-700">
-              <ShieldCheck className="w-4 h-4 text-smart-blue" />
-              <span>Bảo hành 36T tận nơi</span>
+          {/* Right compact technical summary column */}
+          <div className="lg:col-span-4 bg-ink-bg border border-slate-900/[0.06] rounded-xl p-4 space-y-3">
+            <div className="flex items-start gap-3">
+              <Cpu className="w-4 h-4 text-ink-muted mt-0.5 flex-shrink-0" strokeWidth={1.5} />
+              <div className="min-w-0">
+                <div className="text-xs font-medium text-ink-primary">Đối soát tương thích tự động</div>
+                <div className="text-xs text-ink-muted font-mono tabular-nums mt-0.5">Rule Engine &lt; 2 ms</div>
+              </div>
             </div>
-            <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-slate-200/90 shadow-xs text-xs font-semibold text-slate-700">
-              <Cpu className="w-4 h-4 text-amber-600" />
-              <span>Rule-check &lt; 2ms</span>
+            <div className="border-t border-slate-900/[0.06] pt-3 flex items-start gap-3">
+              <CheckCircle2 className="w-4 h-4 text-[#16A34A] mt-0.5 flex-shrink-0" strokeWidth={1.5} />
+              <div className="min-w-0">
+                <div className="text-xs font-medium text-ink-primary">Thông số kỹ thuật chuẩn hóa</div>
+                <div className="text-xs text-ink-muted mt-0.5">Lọc nhanh theo Socket, VRAM, TDP, Form Factor</div>
+              </div>
             </div>
-            <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-slate-200/90 shadow-xs text-xs font-semibold text-slate-700">
-              <Zap className="w-4 h-4 text-emerald-600" />
-              <span>Nâng cấp vượt trội</span>
+            <div className="border-t border-slate-900/[0.06] pt-3 flex items-start gap-3">
+              <ShieldCheck className="w-4 h-4 text-ink-muted mt-0.5 flex-shrink-0" strokeWidth={1.5} />
+              <div className="min-w-0">
+                <div className="text-xs font-medium text-ink-primary">Bảo hành chính hãng 36 tháng</div>
+                <div className="text-xs text-ink-muted mt-0.5">Hỗ trợ 1 đổi 1 và giao nhanh nội thành 2h</div>
+              </div>
             </div>
-          </div>
-
-          {/* Search bar */}
-          <form onSubmit={handleSearchSubmit} className="relative max-w-xl pt-2">
-            <div className="relative flex items-center">
-              <Search className="w-4 h-4 text-slate-400 absolute left-4 pointer-events-none" />
-              <input
-                type="text"
-                placeholder="Tìm linh kiện theo tên, thương hiệu, thông số (VD: RTX 4060, i5-13600K, DDR5...)"
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                className="w-full pl-11 pr-28 py-3 bg-white border border-slate-200 rounded-2xl text-xs md:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 transition shadow-sm"
-              />
-              <button
-                type="submit"
-                className="absolute right-1.5 px-4 py-2 bg-smart-blue hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition shadow-sm"
-              >
-                Tìm kiếm
-              </button>
-            </div>
-          </form>
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <span className="text-xs text-slate-500 font-medium">Hoặc chuyển sang:</span>
-            <Link
-              to={`/ai-search?q=${encodeURIComponent(searchInput || '')}`}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 hover:bg-blue-100 text-smart-blue font-bold text-xs border border-blue-200 transition shadow-xs"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-smart-blue animate-pulse" />
-              <span>Hỏi Chuyên Gia AI (Semantic Search)</span>
-            </Link>
           </div>
         </div>
-      </div>
+      </section>
 
       {/* Category Hierarchy Navigation */}
       <CategoryHierarchyNav
@@ -225,18 +245,18 @@ export const CategoryBrowsePage: React.FC = () => {
       )}
 
       {/* Toolbar: Product Count & Sort */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white px-4 py-3 rounded-xl border border-slate-900/[0.08] shadow-ink-xs">
         <div className="flex items-center gap-2">
-          <Filter className="w-4 h-4 text-smart-blue" />
-          <span className="text-xs md:text-sm font-semibold text-slate-700">
+          <Filter className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
+          <span className="text-sm text-ink-secondary">
             Tìm thấy{' '}
-            <span className="font-extrabold text-smart-blue text-sm md:text-base">
+            <span className="font-mono font-medium text-ink-primary tabular-nums">
               {totalElements}
             </span>{' '}
-            sản phẩm linh kiện
+            sản phẩm
           </span>
           {filters.category && (
-            <span className="bg-blue-50 text-smart-blue text-xs font-bold px-2 py-0.5 rounded-lg border border-blue-200">
+            <span className="spec-tag text-smart-blue bg-smart-blue/[0.06] border-smart-blue/20">
               {filters.category}
             </span>
           )}

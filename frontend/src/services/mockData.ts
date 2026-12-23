@@ -3259,5 +3259,278 @@ export const MOCK_PRODUCTS: AdminProductDTO[] = [
     "version": 0,
     "created_at": "2026-11-14T12:00:00Z",
     "updated_at": "2026-11-14T12:00:00Z"
+  },
+  {
+    "product_id": "e0000001-0000-0000-0000-000000000101",
+    "name": "Bộ nhớ RAM Kingston FURY Beast Black 16GB (2x8GB) DDR5 5600MHz",
+    "brand": "KINGSTON",
+    "category": {
+      "category_id": "c0000001-0000-0000-0000-000000000003",
+      "category_code": "RAM",
+      "category_name": "Bộ nhớ trong (RAM)"
+    },
+    "description": "Kit RAM DDR5 16GB (2x8GB) bus 5600MHz tản nhôm đen, tối ưu cho nền tảng Intel Gen 13/14 và AMD AM5, tự động ép xung Intel XMP 3.0 và AMD EXPO.",
+    "price": 1490000,
+    "stock_quantity": 35,
+    "benchmark_score": 82.0,
+    "image_url": "/images/products/e0000001-0000-0000-0000-000000000037.jpg",
+    "gallery_urls": [
+      "https://m.media-amazon.com/images/I/61OkIqQkxBL._AC_SL1500_.jpg"
+    ],
+    "specs": {
+      "memory_type": "DDR5",
+      "capacity_gb": 16,
+      "bus_speed_mhz": 5600,
+      "modules_per_kit": 2
+    },
+    "is_active": true,
+    "sync_status": "SYNCED",
+    "version": 0,
+    "created_at": "2026-11-04T12:00:00Z",
+    "updated_at": "2026-11-04T12:00:00Z"
+  },
+  {
+    "product_id": "e0000001-0000-0000-0000-000000000102",
+    "name": "RAM Corsair Vengeance Black 16GB (1x16GB) DDR5 5200MHz",
+    "brand": "CORSAIR",
+    "category": {
+      "category_id": "c0000001-0000-0000-0000-000000000003",
+      "category_code": "RAM",
+      "category_name": "Bộ nhớ trong (RAM)"
+    },
+    "description": "Thanh đơn RAM DDR5 16GB bus 5200MHz thiết kế nhỏ gọn low-profile, dễ dàng nâng cấp dual channel sau này, tương thích tuyệt đối mọi tản nhiệt CPU.",
+    "price": 1390000,
+    "stock_quantity": 28,
+    "benchmark_score": 80.0,
+    "image_url": "/images/products/e0000001-0000-0000-0000-000000000011.jpg",
+    "gallery_urls": [
+      "https://m.media-amazon.com/images/I/71AV5PQu1yL._AC_.jpg"
+    ],
+    "specs": {
+      "memory_type": "DDR5",
+      "capacity_gb": 16,
+      "bus_speed_mhz": 5200,
+      "modules_per_kit": 1
+    },
+    "is_active": true,
+    "sync_status": "SYNCED",
+    "version": 0,
+    "created_at": "2026-11-04T12:00:00Z",
+    "updated_at": "2026-11-04T12:00:00Z"
+  },
+  {
+    "product_id": "e0000001-0000-0000-0000-000000000103",
+    "name": "RAM ADATA XPG Lancer Blade RGB 16GB (2x8GB) DDR5 6000MHz Black",
+    "brand": "ADATA",
+    "category": {
+      "category_id": "c0000001-0000-0000-0000-000000000003",
+      "category_code": "RAM",
+      "category_name": "Bộ nhớ trong (RAM)"
+    },
+    "description": "Kit RAM DDR5 16GB tốc độ cao 6000MHz trang bị tản nhiệt nhôm xước và dải LED RGB viền mỏng tuyệt đẹp, hỗ trợ On-die ECC tự sửa lỗi hạt.",
+    "price": 1690000,
+    "stock_quantity": 20,
+    "benchmark_score": 86.0,
+    "image_url": "/images/products/e0000001-0000-0000-0000-000000000038.jpg",
+    "gallery_urls": [
+      "https://m.media-amazon.com/images/I/71Tyd3prKVL._AC_SL1500_.jpg"
+    ],
+    "specs": {
+      "memory_type": "DDR5",
+      "capacity_gb": 16,
+      "bus_speed_mhz": 6000,
+      "modules_per_kit": 2
+    },
+    "is_active": true,
+    "sync_status": "SYNCED",
+    "version": 0,
+    "created_at": "2026-11-04T12:00:00Z",
+    "updated_at": "2026-11-04T12:00:00Z"
+  },
+  {
+    "product_id": "e0000001-0000-0000-0000-000000000104",
+    "name": "Card màn hình MSI GeForce RTX 4090 SUPRIM X 24G",
+    "brand": "MSI",
+    "category": {
+      "category_id": "c0000001-0000-0000-0000-000000000004",
+      "category_code": "GPU",
+      "category_name": "Card màn hình (VGA)"
+    },
+    "description": "Dòng card đầu bảng cao cấp nhất của MSI với lớp vỏ nhôm phay xước, tản nhiệt buồng hơi Vapor Chamber, quạt TORX FAN 5.0 và 24GB GDDR6X.",
+    "price": 56990000,
+    "stock_quantity": 5,
+    "benchmark_score": 99.8,
+    "image_url": "/images/products/e0000001-0000-0000-0000-000000000016.jpg",
+    "gallery_urls": [
+      "https://storage-asset.msi.com/global/picture/product/product_1665558117c244585141f32a76fa66c39f2bc5fe8a.png"
+    ],
+    "specs": {
+      "vram_gb": 24,
+      "length_mm": 336.0,
+      "tdp_w": 450.0,
+      "recommended_psu_w": 1000,
+      "pcie_gen": 4.0,
+      "vram_type": "GDDR6X"
+    },
+    "is_active": true,
+    "sync_status": "SYNCED",
+    "version": 0,
+    "created_at": "2026-11-04T12:00:00Z",
+    "updated_at": "2026-11-04T12:00:00Z"
+  },
+  {
+    "product_id": "e0000001-0000-0000-0000-000000000105",
+    "name": "Card màn hình GIGABYTE AORUS GeForce RTX 4080 SUPER MASTER 16G",
+    "brand": "GIGABYTE",
+    "category": {
+      "category_id": "c0000001-0000-0000-0000-000000000004",
+      "category_code": "GPU",
+      "category_name": "Card màn hình (VGA)"
+    },
+    "description": "Siêu phẩm AORUS Master trang bị màn hình LCD Edge View hiển thị nhiệt độ/ảnh GIF, hệ thống tản nhiệt WINDFORCE bionic shark fans, 16GB GDDR6X.",
+    "price": 32990000,
+    "stock_quantity": 7,
+    "benchmark_score": 98.2,
+    "image_url": "/images/products/e0000001-0000-0000-0000-000000000015.jpg",
+    "gallery_urls": [
+      "https://www.gigabyte.com/FileUpload/Global/KeyFeature/2573/innergigabyte/images/box.png"
+    ],
+    "specs": {
+      "vram_gb": 16,
+      "length_mm": 342.0,
+      "tdp_w": 320.0,
+      "recommended_psu_w": 850,
+      "pcie_gen": 4.0,
+      "vram_type": "GDDR6X"
+    },
+    "is_active": true,
+    "sync_status": "SYNCED",
+    "version": 0,
+    "created_at": "2026-11-04T12:00:00Z",
+    "updated_at": "2026-11-04T12:00:00Z"
+  },
+  {
+    "product_id": "e0000001-0000-0000-0000-000000000106",
+    "name": "Card màn hình ASUS TUF Gaming GeForce RTX 4070 Ti SUPER 16GB GDDR6X",
+    "brand": "ASUS",
+    "category": {
+      "category_id": "c0000001-0000-0000-0000-000000000004",
+      "category_code": "GPU",
+      "category_name": "Card màn hình (VGA)"
+    },
+    "description": "Dòng card TUF siêu bền với chứng nhận quân đội, tản nhiệt 3 quạt Axial-tech làm mát tối ưu, 16GB VRAM GDDR6X cân tốt mọi game 4K và đồ họa 3D.",
+    "price": 23990000,
+    "stock_quantity": 8,
+    "benchmark_score": 95.0,
+    "image_url": "/images/products/e0000001-0000-0000-0000-000000000014.jpg",
+    "gallery_urls": [
+      "https://dlcdnwebimgs.asus.com/files/media/95BEF168-5DFD-47C5-9781-8B291D11B55E/v1/img/kv/TUF-RTX4070TIS-16G-GAMING.png"
+    ],
+    "specs": {
+      "vram_gb": 16,
+      "length_mm": 305.0,
+      "tdp_w": 285.0,
+      "recommended_psu_w": 750,
+      "pcie_gen": 4.0,
+      "vram_type": "GDDR6X"
+    },
+    "is_active": true,
+    "sync_status": "SYNCED",
+    "version": 0,
+    "created_at": "2026-11-04T12:00:00Z",
+    "updated_at": "2026-11-04T12:00:00Z"
+  },
+  {
+    "product_id": "e0000001-0000-0000-0000-000000000107",
+    "name": "Card màn hình MSI GeForce RTX 4070 VENTUS 2X 12G OC GDDR6X",
+    "brand": "MSI",
+    "category": {
+      "category_id": "c0000001-0000-0000-0000-000000000004",
+      "category_code": "GPU",
+      "category_name": "Card màn hình (VGA)"
+    },
+    "description": "Thiết kế quạt kép nhỏ gọn TORX Fan 4.0, hiệu năng mạnh mẽ với kiến trúc Ada Lovelace, DLSS 3 và 12GB GDDR6X siêu tốc độ.",
+    "price": 15490000,
+    "stock_quantity": 12,
+    "benchmark_score": 89.5,
+    "image_url": "/images/products/e0000001-0000-0000-0000-000000000070.jpg",
+    "gallery_urls": [
+      "https://storage-asset.msi.com/global/picture/product/product_16812852270d10b7f6fa1e3895e55e09f7a783789b.png"
+    ],
+    "specs": {
+      "vram_gb": 12,
+      "length_mm": 242.0,
+      "tdp_w": 200.0,
+      "recommended_psu_w": 650,
+      "pcie_gen": 4.0,
+      "vram_type": "GDDR6X"
+    },
+    "is_active": true,
+    "sync_status": "SYNCED",
+    "version": 0,
+    "created_at": "2026-11-04T12:00:00Z",
+    "updated_at": "2026-11-04T12:00:00Z"
+  },
+  {
+    "product_id": "e0000001-0000-0000-0000-000000000108",
+    "name": "Card màn hình GIGABYTE Radeon RX 7700 XT GAMING OC 12GB GDDR6",
+    "brand": "GIGABYTE",
+    "category": {
+      "category_id": "c0000001-0000-0000-0000-000000000004",
+      "category_code": "GPU",
+      "category_name": "Card màn hình (VGA)"
+    },
+    "description": "Kiến trúc RDNA 3 tân tiến, 12GB VRAM chuẩn GDDR6, hệ thống làm mát 3 quạt WINDFORCE quay đảo chiều mượt mà chiến mọi tựa game 2K.",
+    "price": 12990000,
+    "stock_quantity": 10,
+    "benchmark_score": 86.0,
+    "image_url": "/images/products/e0000001-0000-0000-0000-000000000015.jpg",
+    "gallery_urls": [
+      "https://www.gigabyte.com/FileUpload/Global/KeyFeature/2464/innergigabyte/images/box.png"
+    ],
+    "specs": {
+      "vram_gb": 12,
+      "length_mm": 302.0,
+      "tdp_w": 245.0,
+      "recommended_psu_w": 700,
+      "pcie_gen": 4.0,
+      "vram_type": "GDDR6"
+    },
+    "is_active": true,
+    "sync_status": "SYNCED",
+    "version": 0,
+    "created_at": "2026-11-04T12:00:00Z",
+    "updated_at": "2026-11-04T12:00:00Z"
+  },
+  {
+    "product_id": "e0000001-0000-0000-0000-000000000109",
+    "name": "Card màn hình ASUS ROG Strix GeForce RTX 4080 SUPER 16GB OC GDDR6X",
+    "brand": "ASUS",
+    "category": {
+      "category_id": "c0000001-0000-0000-0000-000000000004",
+      "category_code": "GPU",
+      "category_name": "Card màn hình (VGA)"
+    },
+    "description": "Đỉnh cao thiết kế ROG Strix với khung kim loại đúc, buồng hơi tản nhiệt làm mát bằng chất lỏng buồng hơi độc quyền, LED Aura Sync rực rỡ.",
+    "price": 33990000,
+    "stock_quantity": 5,
+    "benchmark_score": 98.8,
+    "image_url": "/images/products/e0000001-0000-0000-0000-000000000016.jpg",
+    "gallery_urls": [
+      "https://dlcdnwebimgs.asus.com/files/media/8AC81F4B-FE96-41A8-8F0E-9BC4E35BC302/v1/img/kv/ROG-Strix-RTX4080S-O16G-GAMING.png"
+    ],
+    "specs": {
+      "vram_gb": 16,
+      "length_mm": 357.6,
+      "tdp_w": 320.0,
+      "recommended_psu_w": 850,
+      "pcie_gen": 4.0,
+      "vram_type": "GDDR6X"
+    },
+    "is_active": true,
+    "sync_status": "SYNCED",
+    "version": 0,
+    "created_at": "2026-11-04T12:00:00Z",
+    "updated_at": "2026-11-04T12:00:00Z"
   }
 ];

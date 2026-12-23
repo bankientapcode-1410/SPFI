@@ -1,36 +1,36 @@
 import { useState, useRef, useEffect } from 'react';
 import {
   Bot,
-  Sparkles,
   X,
   Send,
   RefreshCw,
   ShieldCheck,
 } from 'lucide-react';
-import { aiChatService } from '../../../services/aiChatService';
+import { aiChatService, extractProductsFromAiReply } from '../../../services/aiChatService';
+import { MOCK_PRODUCTS } from '../../../services/mockData';
 import { ChatMessage } from '../types/chat.types';
 import type { AskAIBuildEventDetail } from '../../pc-builder/types/builder.types';
 
 const INITIAL_MESSAGE: ChatMessage = {
   id: 'welcome',
   role: 'assistant',
-  content: `Chào bạn! Mình là **Chuyên gia AI SmartPC** 🤖
+  content: `Chào bạn, mình là trợ lý cấu hình phần cứng **SmartPC**.
 
-Mình có thể hỗ trợ bạn:
-* 🖥️ **Tư vấn build PC trọn gói:** Theo ngân sách từ 10 - 100 triệu (Gaming, Đồ họa 3D, Văn phòng).
-* 🔍 **Kiểm tra tương thích phần cứng:** Socket CPU vs Mainboard, công suất nguồn TDP, chuẩn RAM.
-* ⚖️ **So sánh linh kiện:** Giữa Intel vs AMD, NVIDIA vs Radeon.
-* 🚀 **Gợi ý lộ trình nâng cấp PC:** Khắc phục nghẽn cổ chai hiệu năng.
+Mình có thể hỗ trợ:
+* **Tư vấn build PC trọn gói:** Theo ngân sách từ 10 – 100 triệu (Gaming, Đồ họa 3D, Văn phòng).
+* **Kiểm tra tương thích phần cứng:** Socket CPU vs Mainboard, công suất nguồn TDP, chuẩn RAM.
+* **So sánh linh kiện:** Giữa Intel vs AMD, NVIDIA vs Radeon.
+* **Gợi ý nâng cấp PC:** Phát hiện và xử lý nghẽn cổ chai hiệu năng.
 
-Bạn đang cần tư vấn cho nhu cầu hay ngân sách nào?`,
+Bạn đang cần tư vấn theo nhu cầu hay ngân sách nào?`,
   timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
 };
 
 const DEFAULT_SUGGESTIONS = [
-  '💡 Build PC gaming 15 triệu',
-  '💡 Card đồ họa < 8 triệu tốt nhất',
-  '💡 Nâng cấp từ i3 10100 lên gì?',
-  '💡 Nguồn 550W kéo được RTX 4060 không?',
+  'Build PC gaming 15 triệu',
+  'Card đồ họa dưới 8 triệu',
+  'Nâng cấp từ i3 10100 lên gì?',
+  'Nguồn 550W kéo được RTX 4060 không?',
 ];
 
 export function AIChatWidget() {
@@ -92,10 +92,12 @@ export function AIChatWidget() {
         history,
       });
 
+      const { cleanReply } = extractProductsFromAiReply(response.reply, MOCK_PRODUCTS);
+
       const assistantMsg: ChatMessage = {
         id: `assistant-${Date.now()}`,
         role: 'assistant',
-        content: response.reply,
+        content: cleanReply || response.reply,
         timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
       };
 
@@ -201,21 +203,14 @@ export function AIChatWidget() {
         {!isOpen && (
           <button
             onClick={() => setIsOpen(true)}
-            className="group relative flex items-center gap-2.5 bg-gradient-to-r from-smart-navy via-slate-900 to-smart-blue text-white p-3 sm:px-4 sm:py-3 rounded-full shadow-xl hover:shadow-2xl hover:scale-105 transition-all duration-200 border border-smart-cyan/30"
-            title="Chat tư vấn với Chuyên gia AI SmartPC"
+            className="relative flex items-center gap-2 bg-ink-primary hover:bg-slate-800 active:scale-[0.98] text-white h-11 px-4 rounded-xl shadow-ink-float transition-[background-color,transform] duration-150 ease-smooth border border-slate-900/[0.12]"
+            title="Chat tư vấn cấu hình SmartPC"
           >
-            <div className="relative">
-              <Bot className="w-6 h-6 text-smart-cyan animate-pulse" />
-              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-emerald-400 rounded-full ring-2 ring-slate-900" />
-            </div>
-            <span className="hidden sm:inline font-bold text-xs md:text-sm tracking-wide">
-              Hỏi Chuyên Gia AI <Sparkles className="w-3.5 h-3.5 inline text-smart-cyan ml-0.5" />
-            </span>
+            <Bot className="w-[18px] h-[18px] text-white" strokeWidth={1.5} />
+            <span className="hidden sm:inline font-medium text-sm">Tư vấn cấu hình</span>
 
             {hasUnread && (
-              <span className="absolute -top-1.5 -left-1.5 bg-smart-red text-white text-[10px] font-black px-1.5 py-0.5 rounded-full shadow-md animate-bounce">
-                Mới
-              </span>
+              <span className="w-2 h-2 bg-[#4CC38A] rounded-full" />
             )}
           </button>
         )}
@@ -223,80 +218,69 @@ export function AIChatWidget() {
 
       {/* Chat Popup Box */}
       {isOpen && (
-        <div className="fixed bottom-6 right-4 sm:right-6 z-50 w-[380px] sm:w-[420px] max-w-[calc(100vw-24px)] h-[580px] max-h-[calc(100vh-100px)] bg-white rounded-2xl shadow-2xl border border-slate-200/90 flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-5 duration-200">
+        <div className="fixed bottom-6 right-4 sm:right-6 z-50 w-[380px] sm:w-[420px] max-w-[calc(100vw-24px)] h-[580px] max-h-[calc(100vh-100px)] bg-white rounded-2xl shadow-ink-float border border-slate-900/[0.1] flex flex-col overflow-hidden">
           {/* Header */}
-          <div className="bg-gradient-to-r from-smart-navy to-slate-900 text-white px-4 py-3.5 flex items-center justify-between border-b border-slate-800 flex-shrink-0">
-            <div className="flex items-center space-x-2.5">
-              <div className="w-9 h-9 rounded-xl bg-smart-blue flex items-center justify-center text-white shadow-inner border border-white/10">
-                <Bot className="w-5 h-5 text-smart-cyan" />
+          <div className="bg-white text-ink-primary px-4 py-3 flex items-center justify-between border-b border-slate-900/[0.08] flex-shrink-0">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-smart-blue/[0.08] text-smart-blue flex items-center justify-center">
+                <Bot className="w-[18px] h-[18px]" strokeWidth={1.5} />
               </div>
               <div className="leading-tight">
-                <div className="flex items-center gap-1.5">
-                  <h3 className="font-extrabold text-sm text-white">Chuyên gia AI SmartPC</h3>
-                </div>
-                <div className="flex items-center gap-1.5 text-[11px] text-slate-300">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block animate-ping" />
-                  <span className="text-emerald-400 font-semibold">Trực tuyến</span>
-                  <span>• Tư vấn cấu hình & tương thích</span>
+                <h3 className="font-medium text-sm text-ink-primary">Trợ lý phần cứng SmartPC</h3>
+                <div className="flex items-center gap-1.5 text-xs text-ink-muted">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A] inline-block" />
+                  <span>Trực tuyến · Đối soát tương thích</span>
                 </div>
               </div>
             </div>
 
-            <div className="flex items-center space-x-1">
+            <div className="flex items-center gap-1">
               <button
                 onClick={handleResetChat}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
+                className="p-1.5 rounded-lg text-ink-muted hover:text-ink-primary hover:bg-ink-raised transition-colors duration-150 ease-smooth"
                 title="Làm mới cuộc trò chuyện"
               >
-                <RefreshCw className="w-4 h-4" />
+                <RefreshCw className="w-4 h-4" strokeWidth={1.5} />
               </button>
               <button
                 onClick={() => setIsOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
+                className="p-1.5 rounded-lg text-ink-muted hover:text-ink-primary hover:bg-ink-raised transition-colors duration-150 ease-smooth"
                 title="Đóng hộp thoại"
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4" strokeWidth={1.5} />
               </button>
             </div>
           </div>
 
           {/* Messages Area */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-3.5 bg-slate-50/60 text-xs sm:text-sm">
+          <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-ink-bg text-sm">
             {messages.map((msg) => (
               <div
                 key={msg.id}
                 className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}
               >
                 <div
-                  className={`max-w-[88%] rounded-2xl p-3.5 shadow-sm ${
+                  className={`max-w-[88%] rounded-xl p-3 ${
                     msg.role === 'user'
-                      ? 'bg-smart-blue text-white rounded-tr-none'
-                      : 'bg-white text-slate-800 border border-slate-200/90 rounded-tl-none'
+                      ? 'bg-smart-blue text-white'
+                      : 'bg-white text-ink-primary border border-slate-900/[0.08]'
                   }`}
                 >
                   {msg.role === 'assistant' ? (
-                    <div className="space-y-1">{renderFormattedContent(msg.content)}</div>
+                    <div className="space-y-1 text-xs sm:text-sm">{renderFormattedContent(msg.content)}</div>
                   ) : (
-                    <p className="whitespace-pre-wrap leading-relaxed">{msg.content}</p>
+                    <p className="whitespace-pre-wrap leading-relaxed text-xs sm:text-sm">{msg.content}</p>
                   )}
                 </div>
-                <span className="text-[10px] text-slate-400 mt-1 px-1">{msg.timestamp}</span>
+                <span className="text-[11px] font-mono text-ink-muted mt-1 px-1 tabular-nums">{msg.timestamp}</span>
               </div>
             ))}
 
             {/* Loading Indicator */}
             {isLoading && (
               <div className="flex items-start gap-2">
-                <div className="w-7 h-7 rounded-lg bg-smart-blue/10 text-smart-blue flex items-center justify-center flex-shrink-0 animate-pulse">
-                  <Bot className="w-4 h-4 text-smart-blue" />
-                </div>
-                <div className="bg-white border border-slate-200/90 rounded-2xl rounded-tl-none p-3 shadow-sm flex items-center space-x-2">
-                  <span className="text-xs text-slate-600 font-medium">Chuyên gia đang phân tích & tra cứu kho hàng...</span>
-                  <div className="flex space-x-1">
-                    <span className="w-1.5 h-1.5 bg-smart-blue rounded-full animate-bounce [animation-delay:-0.3s]" />
-                    <span className="w-1.5 h-1.5 bg-smart-cyan rounded-full animate-bounce [animation-delay:-0.15s]" />
-                    <span className="w-1.5 h-1.5 bg-smart-blue rounded-full animate-bounce" />
-                  </div>
+                <div className="bg-white border border-slate-900/[0.08] rounded-xl px-3 py-2 text-xs text-ink-secondary">
+                  Đang tra cứu kho hàng và kiểm tra tương thích...
                 </div>
               </div>
             )}
@@ -304,26 +288,24 @@ export function AIChatWidget() {
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Quick Suggestions Chips */}
+          {/* Quick Suggestions */}
           {suggestions.length > 0 && !isLoading && (
-            <div className="px-3.5 py-2 bg-white border-t border-slate-100 flex items-center gap-1.5 overflow-x-auto scrollbar-none flex-shrink-0">
-              <span className="text-[10px] text-slate-400 font-bold whitespace-nowrap uppercase">
-                Gợi ý:
-              </span>
+            <div className="px-3.5 py-2 bg-white border-t border-slate-900/[0.06] flex items-center gap-1.5 overflow-x-auto scrollbar-none flex-shrink-0">
+              <span className="text-xs text-ink-muted whitespace-nowrap">Gợi ý:</span>
               {suggestions.map((sug, idx) => (
                 <button
                   key={idx}
                   onClick={() => handleSendMessage(sug.replace('💡 ', ''))}
-                  className="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-blue-50 hover:text-smart-blue hover:border-smart-blue/30 text-slate-600 text-[11px] font-medium transition border border-slate-200/80 whitespace-nowrap flex-shrink-0"
+                  className="px-2.5 py-1 rounded-[6px] bg-ink-bg hover:bg-ink-raised text-ink-secondary hover:text-ink-primary text-xs transition-colors duration-150 ease-smooth border border-slate-900/[0.08] whitespace-nowrap flex-shrink-0"
                 >
-                  {sug}
+                  {sug.replace('💡 ', '')}
                 </button>
               ))}
             </div>
           )}
 
           {/* Input Box */}
-          <div className="p-3 bg-white border-t border-slate-200 flex-shrink-0">
+          <div className="p-3 bg-white border-t border-slate-900/[0.08] flex-shrink-0">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -336,23 +318,23 @@ export function AIChatWidget() {
                 type="text"
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
-                placeholder="Hỏi về build PC, chọn VGA, socket CPU..."
-                className="flex-1 bg-slate-50 border border-slate-200 focus:border-smart-blue focus:bg-white focus:outline-none rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-slate-800 placeholder-slate-400 transition"
+                placeholder="Hỏi về cấu hình PC, VGA, socket CPU"
+                className="flex-1 h-10 bg-ink-bg border border-slate-900/[0.1] focus:border-smart-blue focus:bg-white focus:outline-none rounded-[8px] px-3 text-sm text-ink-primary placeholder:text-ink-muted transition-colors duration-150 ease-smooth"
                 disabled={isLoading}
               />
               <button
                 type="submit"
                 disabled={!inputValue.trim() || isLoading}
-                className="bg-smart-blue hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white p-2.5 rounded-xl transition shadow-sm flex items-center justify-center flex-shrink-0"
+                className="bg-smart-blue hover:bg-smart-blue-hover active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed text-white h-10 w-10 rounded-[8px] transition-[background-color,transform] duration-150 ease-smooth flex items-center justify-center flex-shrink-0"
                 title="Gửi câu hỏi"
               >
-                <Send className="w-4 h-4" />
+                <Send className="w-4 h-4" strokeWidth={1.5} />
               </button>
             </form>
-            <div className="flex items-center justify-between text-[10px] text-slate-400 pt-1.5 px-0.5">
-              <span>Hệ thống Chuyên gia AI SmartPC</span>
-              <span className="flex items-center gap-0.5 text-emerald-600">
-                <ShieldCheck className="w-3 h-3" />
+            <div className="flex items-center justify-between text-[11px] text-ink-muted pt-1.5 px-0.5">
+              <span>SmartPC Hardware Advisor</span>
+              <span className="flex items-center gap-1 text-ink-secondary">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#16A34A]" strokeWidth={1.5} />
                 Đối soát Rule Engine
               </span>
             </div>

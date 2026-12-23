@@ -2,18 +2,19 @@ import { useState, useEffect } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import {
   Bot,
-  Sparkles,
   Search,
   ArrowRight,
   ShieldCheck,
   Cpu,
   Loader2,
 } from 'lucide-react';
-import { aiChatService } from '../../../services/aiChatService';
+import { aiChatService, extractProductsFromAiReply } from '../../../services/aiChatService';
 import { productService } from '../../../services/productService';
-import { ProductSummaryDTO } from '../../product-catalog/types/product.types';
+import { ProductSummaryDTO, AdminProductDTO } from '../../product-catalog/types/product.types';
+import { MOCK_PRODUCTS } from '../../../services/mockData';
 import { ChatResponse } from '../types/chat.types';
 import { ProductCard } from '../../product-catalog/components/ProductCard';
+import { ChatAdviceRenderer } from '../components/ChatAdviceRenderer';
 
 const SAMPLE_PROMPTS = [
   'Card màn hình dưới 8 triệu chơi game mượt',
@@ -29,6 +30,7 @@ export function AISearchPage() {
   const [inputQuery, setInputQuery] = useState(initialQuery);
   const [activeQuery, setActiveQuery] = useState(initialQuery);
   const [aiData, setAiData] = useState<ChatResponse | null>(null);
+  const [chatRecommendedProducts, setChatRecommendedProducts] = useState<AdminProductDTO[]>([]);
   const [products, setProducts] = useState<ProductSummaryDTO[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -59,12 +61,45 @@ export function AISearchPage() {
     try {
       // 1. Gọi Chat AI Gemini để phân tích và tư vấn
       const aiRes = await aiChatService.sendMessage({ message: queryText });
-      setAiData(aiRes);
 
-      // 2. Tìm kiếm sản phẩm theo ngữ nghĩa & ý định phần cứng kết hợp đề xuất từ AI
-      const prodRes = await productService.searchSemantic(queryText, aiRes?.reply);
-      if (prodRes && prodRes.data && prodRes.data.content) {
-        setProducts(prodRes.data.content);
+      // 2. Trích xuất sản phẩm trực tiếp từ AI đề xuất ("AI đề xuất gì thì kèm theo sản phẩm đó trên đoạn chat")
+      // Ưu tiên danh sách recommended_product_ids mà AI trả về, kết hợp trích xuất từ nội dung phản hồi
+      const { cleanReply, recommendedProducts: extractedProducts } = extractProductsFromAiReply(
+        aiRes?.reply,
+        MOCK_PRODUCTS
+      );
+
+      const recommendedProducts: AdminProductDTO[] = [];
+      const seenIds = new Set<string>();
+
+      if (Array.isArray(aiRes?.recommended_product_ids)) {
+        for (const id of aiRes.recommended_product_ids) {
+          const matched = MOCK_PRODUCTS.find((p) => p.product_id === id);
+          if (matched && !seenIds.has(matched.product_id)) {
+            seenIds.add(matched.product_id);
+            recommendedProducts.push(matched);
+          }
+        }
+      }
+
+      for (const p of extractedProducts) {
+        if (!seenIds.has(p.product_id)) {
+          seenIds.add(p.product_id);
+          recommendedProducts.push(p);
+        }
+      }
+
+      setAiData({
+        ...aiRes,
+        reply: cleanReply || aiRes?.reply || '',
+      });
+      setChatRecommendedProducts(recommendedProducts);
+
+      // 3. Lấy danh sách "Các sản phẩm đề xuất khác" (phù hợp nhu cầu nhưng KHÔNG trùng với sản phẩm trên chat)
+      const chatProductIds = recommendedProducts.map((p) => p.product_id);
+      const otherRes = await productService.getOtherRecommendedProducts(queryText, chatProductIds);
+      if (otherRes && otherRes.data && otherRes.data.content) {
+        setProducts(otherRes.data.content);
       }
     } catch (err) {
       console.error('Lỗi khi gọi tìm kiếm AI:', err);
@@ -86,63 +121,52 @@ export function AISearchPage() {
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-8 space-y-8">
-      {/* Search Header Banner */}
-      <div className="bg-gradient-to-r from-smart-navy via-slate-900 to-[#101b2b] text-white rounded-2xl p-6 sm:p-10 shadow-xl border border-slate-800">
+      {/* Search Header Panel */}
+      <div className="bg-white rounded-2xl p-6 sm:p-8 shadow-ink-xs border border-slate-900/[0.08]">
         <div className="max-w-3xl space-y-4">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-smart-cyan/15 border border-smart-cyan/30 text-smart-cyan text-xs font-bold">
-            <Bot className="w-4 h-4" />
-            <span>Chuyên gia AI SmartPC • Phân tích & Tư vấn Phần cứng</span>
-          </div>
-
-          <h1 className="text-2xl sm:text-4xl font-black leading-tight">
-            Tìm Kiếm & Tư Vấn Linh Kiện Bằng <br />
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-smart-cyan to-blue-400">
-              Trí Tuệ Nhân Tạo AI
-            </span>
+          <h1 className="text-2xl sm:text-[32px] font-medium tracking-[-0.02em] text-ink-primary leading-[1.15]">
+            Tìm kiếm &amp; tư vấn cấu hình phần cứng
           </h1>
 
-          <p className="text-slate-300 text-xs sm:text-sm leading-relaxed">
-            Nhập yêu cầu bằng ngôn ngữ tự nhiên: mục đích sử dụng, mức giá dự kiến hoặc tựa game muốn chơi. AI sẽ phân tích thông số và tư vấn cấu hình phù hợp 100%.
+          <p className="text-sm text-ink-secondary leading-relaxed">
+            Nhập mục đích sử dụng, ngân sách dự kiến hoặc tựa game muốn chơi. Hệ thống phân tích thông số kho hàng và đối soát tương thích trực tiếp.
           </p>
 
-          <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-2.5 pt-2">
+          <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-2.5 pt-1">
             <div className="relative flex-1">
-              <Search className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-ink-muted absolute left-3.5 top-1/2 -translate-y-1/2" strokeWidth={1.5} />
               <input
                 type="text"
                 value={inputQuery}
                 onChange={(e) => setInputQuery(e.target.value)}
-                placeholder="VD: Card đồ họa dưới 8 triệu chơi game mượt, CPU dựng video Premiere..."
-                className="w-full bg-slate-800/90 text-white placeholder-slate-400 text-xs sm:text-sm rounded-xl pl-11 pr-4 py-3.5 border border-slate-700 focus:border-smart-cyan focus:outline-none focus:ring-2 focus:ring-smart-cyan/20 transition"
+                placeholder="VD: Card đồ họa dưới 8 triệu, CPU dựng video Premiere"
+                className="w-full h-11 bg-ink-bg focus:bg-white text-ink-primary placeholder:text-ink-muted text-sm rounded-[10px] pl-10 pr-4 border border-slate-900/[0.1] focus:border-smart-blue focus:outline-none transition-colors duration-150 ease-smooth"
               />
             </div>
             <button
               type="submit"
               disabled={isLoading || !inputQuery.trim()}
-              className="bg-smart-blue hover:bg-blue-700 disabled:opacity-50 text-white font-bold text-xs sm:text-sm px-6 py-3.5 rounded-xl transition shadow-md flex items-center justify-center gap-2 flex-shrink-0"
+              className="h-11 bg-smart-blue hover:bg-smart-blue-hover active:scale-[0.98] disabled:opacity-50 text-white font-medium text-sm px-5 rounded-[10px] transition-[background-color,transform] duration-150 ease-smooth flex items-center justify-center gap-2 flex-shrink-0"
             >
               {isLoading ? (
                 <>
-                  <Loader2 className="w-4 h-4 text-smart-cyan animate-spin" />
-                  <span>Đang phân tích...</span>
+                  <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.75} />
+                  <span>Đang phân tích</span>
                 </>
               ) : (
-                <>
-                  <Sparkles className="w-4 h-4 text-smart-cyan" />
-                  <span>Gửi câu hỏi cho AI</span>
-                </>
+                <span>Phân tích cấu hình</span>
               )}
             </button>
           </form>
 
           {/* Quick Prompts */}
-          <div className="pt-2 flex flex-wrap items-center gap-2">
-            <span className="text-[11px] text-slate-400 font-semibold">Gợi ý câu hỏi:</span>
+          <div className="pt-1 flex flex-wrap items-center gap-2">
+            <span className="text-xs text-ink-muted">Gợi ý:</span>
             {SAMPLE_PROMPTS.map((p, idx) => (
               <button
                 key={idx}
                 onClick={() => handlePromptClick(p)}
-                className="text-[11px] px-3 py-1 rounded-full bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
+                className="text-xs px-2.5 py-1 rounded-[6px] bg-ink-bg hover:bg-ink-raised text-ink-secondary hover:text-ink-primary border border-slate-900/[0.08] transition-colors duration-150 ease-smooth"
               >
                 {p}
               </button>
@@ -151,100 +175,81 @@ export function AISearchPage() {
         </div>
       </div>
 
-      {/* Modern High-Visibility AI Analyzing Box */}
+      {/* Clean Analyzing Status Box */}
       {isLoading && (
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 via-smart-navy to-[#0d162b] border border-blue-500/40 p-6 sm:p-8 shadow-2xl text-white space-y-5">
-          {/* Running Top Laser Line */}
-          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-smart-cyan to-smart-blue animate-pulse" />
-
-          {/* Header trạng thái */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-700/80 pb-5">
-            <div className="flex items-center space-x-3.5">
-              <div className="relative">
-                <div className="w-12 h-12 rounded-2xl bg-smart-blue/30 border border-smart-cyan/50 flex items-center justify-center text-smart-cyan shadow-lg shadow-smart-cyan/20">
-                  <Bot className="w-7 h-7 text-smart-cyan animate-bounce" />
-                </div>
-                <span className="absolute -top-1 -right-1 flex h-3.5 w-3.5">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                  <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-emerald-500" />
-                </span>
+        <div className="rounded-2xl bg-white border border-slate-900/[0.08] p-6 shadow-ink-xs space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-900/[0.06] pb-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-ink-raised border border-slate-900/[0.06] flex items-center justify-center text-smart-blue">
+                <Loader2 className="w-5 h-5 animate-spin" strokeWidth={1.75} />
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <h3 className="font-extrabold text-base sm:text-lg text-white">
-                    Chuyên gia AI SmartPC đang phân tích
+                  <h3 className="font-medium text-base text-ink-primary">
+                    Đang phân tích cấu hình
                   </h3>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-smart-cyan/20 text-smart-cyan border border-smart-cyan/40">
-                    <Loader2 className="w-3 h-3 animate-spin" />
-                    <span>Thời gian: {elapsedSeconds}s</span>
-                  </span>
+                  <span className="spec-tag">{elapsedSeconds}s</span>
                 </div>
-                <p className="text-xs text-slate-300 mt-0.5">
-                  Đang xử lý yêu cầu: <span className="text-smart-cyan font-bold font-mono">"{activeQuery}"</span>
+                <p className="text-xs text-ink-muted mt-0.5">
+                  Truy vấn: <span className="text-ink-primary font-mono">&quot;{activeQuery}&quot;</span>
                 </p>
               </div>
             </div>
 
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700 text-slate-300 text-xs self-start sm:self-auto">
-              <ShieldCheck className="w-4 h-4 text-emerald-400" />
-              <span>Đối soát quy tắc tương thích phần cứng</span>
+            <div className="inline-flex items-center gap-1.5 text-xs text-ink-secondary self-start sm:self-auto">
+              <ShieldCheck className="w-4 h-4 text-[#16A34A]" strokeWidth={1.5} />
+              <span>Đối soát quy tắc tương thích</span>
             </div>
           </div>
 
-          {/* Thanh chỉ báo nhịp thở suy nghĩ */}
-          <div className="bg-slate-800/60 rounded-xl p-4 border border-slate-700/60 flex items-center gap-2.5 text-xs text-slate-300">
-            <span className="w-2.5 h-2.5 rounded-full bg-smart-cyan animate-ping inline-block flex-shrink-0" />
-            <span>
-              {elapsedSeconds < 3 && 'Đang gửi câu hỏi và ngữ cảnh phần cứng tới mô hình AI...'}
-              {elapsedSeconds >= 3 && elapsedSeconds < 7 && 'Đang tính toán cấu hình tối ưu hiệu năng/giá thành (P/P)...'}
-              {elapsedSeconds >= 7 && elapsedSeconds < 12 && 'Đang rà soát giá niêm yết và tồn kho thực tế tại SmartPC...'}
-              {elapsedSeconds >= 12 && 'Đang hoàn tất bản phân tích chi tiết & danh mục linh kiện...'}
-            </span>
+          <div className="bg-ink-bg rounded-lg px-4 py-3 border border-slate-900/[0.06] text-xs text-ink-secondary">
+            {elapsedSeconds < 3 && 'Đang gửi truy vấn và ngữ cảnh phần cứng tới hệ thống phân tích...'}
+            {elapsedSeconds >= 3 && elapsedSeconds < 7 && 'Đang tính toán cấu hình cân bằng hiệu năng và ngân sách...'}
+            {elapsedSeconds >= 7 && elapsedSeconds < 12 && 'Đang rà soát giá niêm yết và tồn kho thực tế tại SmartPC...'}
+            {elapsedSeconds >= 12 && 'Đang hoàn tất danh sách linh kiện đề xuất...'}
           </div>
         </div>
       )}
 
-      {/* AI Analysis Panel (Khi đã phân tích xong) */}
+      {/* AI Analysis Panel */}
       {!isLoading && aiData && (
-        <div className="bg-blue-50/70 border border-blue-200 rounded-2xl p-6 sm:p-8 shadow-sm space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-blue-200/60 pb-4">
-            <div className="flex items-center space-x-3">
-              <div className="w-10 h-10 rounded-xl bg-smart-blue text-white flex items-center justify-center shadow-sm">
-                <Bot className="w-6 h-6 text-smart-cyan" />
+        <div className="bg-white border border-slate-900/[0.08] rounded-2xl p-6 sm:p-8 shadow-ink-xs space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-900/[0.06] pb-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-smart-blue/[0.08] text-smart-blue flex items-center justify-center">
+                <Bot className="w-5 h-5" strokeWidth={1.5} />
               </div>
               <div>
-                <h3 className="font-extrabold text-base text-smart-navy flex items-center gap-2">
-                  <span>Lời Khuyên Của Chuyên Gia AI</span>
-                  <span className="bg-blue-100 text-smart-blue text-[10px] font-black px-2 py-0.5 rounded-full border border-blue-200">
-                    Phân tích ngữ cảnh
-                  </span>
+                <h3 className="font-medium text-base text-ink-primary">
+                  Phân tích &amp; đề xuất phần cứng
                 </h3>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-ink-muted">
                   Truy vấn: &quot;{activeQuery}&quot;
                 </p>
               </div>
             </div>
 
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold self-start sm:self-auto">
-              <ShieldCheck className="w-4 h-4 text-emerald-600" />
-              <span>Đối soát quy tắc tương thích</span>
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] bg-emerald-50 border border-emerald-200 text-[#16A34A] text-xs font-medium self-start sm:self-auto">
+              <ShieldCheck className="w-4 h-4" strokeWidth={1.5} />
+              <span>Đã đối soát tương thích</span>
             </div>
           </div>
 
-          {/* AI Markdown Advice Content */}
-          <div className="prose prose-sm max-w-none text-slate-700 leading-relaxed space-y-2 whitespace-pre-wrap">
-            {aiData.reply}
-          </div>
+          {/* AI Advice with Inline ChatProductCards */}
+          <ChatAdviceRenderer
+            reply={aiData.reply}
+            recommendedProducts={chatRecommendedProducts}
+          />
 
           {/* Suggestions */}
           {aiData.suggestions && aiData.suggestions.length > 0 && (
-            <div className="pt-4 border-t border-blue-200/60 flex flex-wrap items-center gap-2">
-              <span className="text-xs font-bold text-slate-600">Câu hỏi tiếp theo:</span>
+            <div className="pt-4 border-t border-slate-900/[0.06] flex flex-wrap items-center gap-2">
+              <span className="text-xs text-ink-muted">Câu hỏi tiếp theo:</span>
               {aiData.suggestions.map((sug, idx) => (
                 <button
                   key={idx}
                   onClick={() => handlePromptClick(sug)}
-                  className="px-3 py-1.5 rounded-lg bg-white hover:bg-smart-blue hover:text-white text-smart-blue text-xs font-semibold transition border border-blue-200 shadow-2xs"
+                  className="px-2.5 py-1 rounded-[6px] bg-ink-bg hover:bg-ink-raised text-ink-secondary hover:text-ink-primary text-xs font-medium transition-colors duration-150 ease-smooth border border-slate-900/[0.08]"
                 >
                   {sug}
                 </button>
@@ -257,35 +262,33 @@ export function AISearchPage() {
       {/* Matching Products Grid */}
       {!isLoading && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-bold text-smart-navy flex items-center gap-2">
-              <Cpu className="w-5 h-5 text-smart-blue" />
-              <span>{activeQuery ? `Linh kiện phù hợp với "${activeQuery}"` : 'Linh kiện đề xuất phù hợp'}</span>
+          <div className="flex items-center justify-between gap-4">
+            <h2 className="text-base font-medium text-ink-primary flex items-center gap-2">
+              <Cpu className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
+              <span>{activeQuery ? `Sản phẩm đề xuất khác cho "${activeQuery}"` : 'Sản phẩm đề xuất khác'}</span>
               {products.length > 0 && (
-                <span className="text-xs font-semibold text-slate-500">
-                  ({products.length} sản phẩm)
-                </span>
+                <span className="spec-tag">{products.length}</span>
               )}
             </h2>
 
             <Link
               to="/products"
-              className="text-xs font-bold text-smart-blue hover:underline flex items-center gap-1"
+              className="text-xs font-medium text-smart-blue hover:underline flex items-center gap-1 flex-shrink-0"
             >
               <span>Xem toàn bộ danh mục</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} />
             </Link>
           </div>
 
           {products.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
               {products.map((product) => (
                 <ProductCard key={product.product_id} product={product} />
               ))}
             </div>
           ) : (
-            <div className="bg-white rounded-2xl p-12 text-center border border-slate-200 text-slate-500 space-y-3">
-              <p>Hãy nhập câu hỏi phía trên để chuyên gia AI tư vấn cấu hình và linh kiện phù hợp nhất cho bạn.</p>
+            <div className="bg-white rounded-xl p-10 text-center border border-slate-900/[0.08] text-sm text-ink-muted">
+              <p>Nhập câu hỏi phía trên để nhận phân tích cấu hình và danh sách linh kiện phù hợp.</p>
             </div>
           )}
         </div>

@@ -75,7 +75,22 @@ public enum ErrorCode {
     PAYMENT_TRANSACTION_NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy giao dịch thanh toán tương ứng"),
     PAYMENT_AMOUNT_MISMATCH(HttpStatus.BAD_REQUEST, "Số tiền giao dịch không khớp với giá trị đơn hàng"),
     PAYMENT_ALREADY_COMPLETED(HttpStatus.CONFLICT, "Đơn hàng này đã được thanh toán trước đó"),
-    PAYMENT_RETRY_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "Đơn hàng không thuộc trạng thái cho phép thanh toán lại hoặc hủy chưa thanh toán");
+    PAYMENT_RETRY_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "Đơn hàng không thuộc trạng thái cho phép thanh toán lại hoặc hủy chưa thanh toán"),
+
+    // Auth & User Management Subsystem (UC0 & UC7)
+    AUTH_INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "Email hoặc mật khẩu không chính xác"),
+    AUTH_ACCOUNT_BANNED(HttpStatus.FORBIDDEN, "Tài khoản của bạn đã bị khóa do vi phạm chính sách. Vui lòng liên hệ Admin"),
+    AUTH_ACCOUNT_TEMP_LOCKED(HttpStatus.LOCKED, "Tài khoản tạm thời bị khóa 15 phút do đăng nhập sai quá 5 lần liên tiếp"),
+    AUTH_EMAIL_ALREADY_EXISTS(HttpStatus.CONFLICT, "Email đã được đăng ký sử dụng trong hệ thống"),
+    AUTH_INVALID_TOKEN(HttpStatus.UNAUTHORIZED, "Phiên đăng nhập không hợp lệ hoặc đã hết hạn"),
+    AUTH_REFRESH_TOKEN_REVOKED(HttpStatus.UNAUTHORIZED, "Refresh token đã bị thu hồi hoặc hết hạn. Vui lòng đăng nhập lại"),
+    AUTH_PASSWORD_MISMATCH(HttpStatus.BAD_REQUEST, "Mật khẩu hiện tại không chính xác"),
+    AUTH_PASSWORD_CONFIRM_MISMATCH(HttpStatus.BAD_REQUEST, "Mật khẩu xác nhận không khớp"),
+    AUTH_RESET_OTP_INVALID(HttpStatus.BAD_REQUEST, "Mã xác nhận (OTP) không chính xác hoặc đã hết hạn"),
+    AUTH_OAUTH2_FAILED(HttpStatus.UNAUTHORIZED, "Xác thực qua mạng xã hội thất bại"),
+    USER_NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy tài khoản người dùng"),
+    USER_SELF_LOCK_FORBIDDEN(HttpStatus.BAD_REQUEST, "Không thể tự khóa hoặc hạ quyền tài khoản Quản trị viên đang đăng nhập"),
+    USER_LAST_ADMIN_FORBIDDEN(HttpStatus.CONFLICT, "Hệ thống phải giữ lại ít nhất một tài khoản Quản trị viên đang hoạt động");
 
     private final HttpStatus httpStatus;
     private final String defaultMessage;

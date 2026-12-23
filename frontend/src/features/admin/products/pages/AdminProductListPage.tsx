@@ -13,7 +13,6 @@ import {
   ChevronsRight,
   Flame,
   Power,
-  Layers,
 } from 'lucide-react';
 import { AdminProductDTO } from '../../../product-catalog/types/product.types';
 import { productAdminService } from '../../../../services/productAdminService';
@@ -176,24 +175,23 @@ export const AdminProductListPage: React.FC = () => {
       {/* Page Title & Actions */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-black text-smart-navy flex items-center gap-2">
-            <Layers className="w-6 h-6 text-smart-blue" />
-            <span>Quản trị Kho Linh Kiện</span>
+          <h1 className="text-2xl font-medium tracking-[-0.015em] text-ink-primary">
+            Quản trị kho linh kiện
           </h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Quản lý thông số phần cứng JSON Specs, kiểm soát xung đột phiên bản (Optimistic Locking) và trạng thái Vector Embedding AI
+          <p className="text-sm text-ink-muted mt-1">
+            Quản lý thông số JSON Specs, kiểm soát phiên bản đồng thời và trạng thái đồng bộ Vector Search.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
           {selectedIds.length > 0 && (
             <button
               onClick={handleBatchSync}
               disabled={batchSyncLoading}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white transition shadow-sm disabled:opacity-50"
+              className="inline-flex items-center gap-2 h-10 px-4 rounded-[10px] text-xs font-medium bg-ink-raised hover:bg-slate-200/80 text-ink-primary border border-slate-900/[0.08] transition-colors duration-150 ease-smooth disabled:opacity-50"
             >
-              <RefreshCw className={`w-4 h-4 ${batchSyncLoading ? 'animate-spin' : ''}`} />
-              <span>Batch Re-sync ({selectedIds.length})</span>
+              <RefreshCw className={`w-4 h-4 ${batchSyncLoading ? 'animate-spin' : ''}`} strokeWidth={1.5} />
+              <span>Đồng bộ ({selectedIds.length})</span>
             </button>
           )}
 
@@ -202,10 +200,10 @@ export const AdminProductListPage: React.FC = () => {
               setEditingProduct(null);
               setIsModalOpen(true);
             }}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs md:text-sm font-bold bg-smart-blue hover:bg-blue-700 text-white shadow-lg shadow-blue-500/20 transition active:scale-95"
+            className="inline-flex items-center gap-2 h-10 px-4 rounded-[10px] text-sm font-medium bg-smart-blue hover:bg-smart-blue-hover active:scale-[0.98] text-white transition-[background-color,transform] duration-150 ease-smooth"
           >
-            <Plus className="w-4 h-4 stroke-[3]" />
-            <span>Thêm linh kiện mới</span>
+            <Plus className="w-4 h-4" strokeWidth={1.75} />
+            <span>Thêm linh kiện</span>
           </button>
         </div>
       </div>

@@ -1,0 +1,452 @@
+import React, { useState, useEffect } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  User,
+  Mail,
+  Phone,
+  MapPin,
+  ShieldCheck,
+  KeyRound,
+  Package,
+  LogOut,
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
+  Save,
+  ArrowRight,
+} from 'lucide-react';
+import { useAuthStore } from '../../../stores/useAuthStore';
+import { userService } from '../../../services/userService';
+import { extractErrorMessage } from '../../../services/authService';
+import { UserOrderSummary } from '../types/auth.types';
+
+const ORDER_STATUS_BADGE: Record<string, { label: string; cls: string }> = {
+  PENDING: { label: 'Chờ xác nhận', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
+  CONFIRMED: { label: 'Đã xác nhận', cls: 'bg-blue-50 text-smart-blue border-blue-200' },
+  SHIPPING: { label: 'Đang giao hàng', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+  DELIVERED: { label: 'Giao thành công', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  CANCELLED: { label: 'Đã hủy', cls: 'bg-red-50 text-red-700 border-red-200' },
+};
+
+export function AccountProfilePage() {
+  const navigate = useNavigate();
+  const { user, isAuthenticated, updateProfile, refreshProfile, logout } = useAuthStore();
+
+  const [activeTab, setActiveTab] = useState<'profile' | 'security' | 'orders'>('profile');
+
+  // Profile form
+  const [name, setName] = useState(user?.name || '');
+  const [phone, setPhone] = useState(user?.phone || '');
+  const [address, setAddress] = useState(user?.address || '');
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  // Password form
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [savingPassword, setSavingPassword] = useState(false);
+
+  // Orders
+  const [orders, setOrders] = useState<UserOrderSummary[]>([]);
+  const [loadingOrders, setLoadingOrders] = useState(false);
+
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      navigate('/login?redirect=/account', { replace: true });
+      return;
+    }
+    refreshProfile();
+  }, [isAuthenticated, navigate]);
+
+  useEffect(() => {
+    if (user) {
+      setName(user.name || '');
+      setPhone(user.phone || '');
+      setAddress(user.address || '');
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (activeTab === 'orders' && isAuthenticated) {
+      setLoadingOrders(true);
+      userService
+        .getMyOrders(0, 10)
+        .then((res) => {
+          if (res.success && res.data) {
+            setOrders(res.data.content || []);
+          }
+        })
+        .catch(() => {})
+        .finally(() => setLoadingOrders(false));
+    }
+  }, [activeTab, isAuthenticated]);
+
+  if (!user) return null;
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+    setSavingProfile(true);
+    try {
+      await updateProfile({
+        name: name.trim(),
+        phone: phone.trim() || undefined,
+        address: address.trim() || undefined,
+      });
+      setFeedback({ type: 'success', text: 'Đã lưu cập nhật thông tin hồ sơ cá nhân' });
+    } catch (err) {
+      setFeedback({ type: 'error', text: extractErrorMessage(err, 'Không thể cập nhật hồ sơ') });
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+    setSavingPassword(true);
+    try {
+      await userService.changeMyPassword({
+        current_password: currentPassword || undefined,
+        new_password: newPassword,
+        confirm_password: confirmPassword,
+      });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setFeedback({ type: 'success', text: 'Đổi mật khẩu thành công. Các phiên đăng nhập khác đã được thu hồi.' });
+    } catch (err) {
+      setFeedback({ type: 'error', text: extractErrorMessage(err, 'Không thể đổi mật khẩu') });
+    } finally {
+      setSavingPassword(false);
+    }
+  };
+
+  const handleLogoutAll = async () => {
+    await logout(true);
+    navigate('/login');
+  };
+
+  return (
+    <div className="max-w-5xl mx-auto px-4 py-8 space-y-6">
+      {/* Header Banner */}
+      <div className="bg-white rounded-2xl border border-slate-900/[0.08] shadow-ink-xs p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <div className="w-12 h-12 rounded-xl bg-ink-primary text-white flex items-center justify-center font-medium text-lg">
+            {user.name?.charAt(0)?.toUpperCase() || 'U'}
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-xl font-medium text-ink-primary">{user.name}</h1>
+              <span className="spec-tag text-smart-blue bg-smart-blue/[0.06] border-smart-blue/20">
+                {user.role}
+              </span>
+              <span className="spec-tag">{user.auth_provider}</span>
+            </div>
+            <p className="text-xs text-ink-muted mt-1">{user.email}</p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {user.role === 'ADMIN' && (
+            <Link
+              to="/admin/users"
+              className="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition"
+            >
+              Portal Quản trị
+            </Link>
+          )}
+          <button
+            type="button"
+            onClick={handleLogoutAll}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-red-50 hover:text-red-600 hover:border-red-200 text-slate-600 text-xs font-bold transition"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Đăng xuất</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Tabs */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="flex border-b border-slate-200 bg-slate-50/70 px-4">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('profile');
+              setFeedback(null);
+            }}
+            className={`px-4 py-3.5 text-xs sm:text-sm font-bold flex items-center gap-2 border-b-2 transition ${
+              activeTab === 'profile'
+                ? 'border-smart-blue text-smart-blue bg-white'
+                : 'border-transparent text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            <User className="w-4 h-4" />
+            <span>Hồ sơ cá nhân</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('security');
+              setFeedback(null);
+            }}
+            className={`px-4 py-3.5 text-xs sm:text-sm font-bold flex items-center gap-2 border-b-2 transition ${
+              activeTab === 'security'
+                ? 'border-smart-blue text-smart-blue bg-white'
+                : 'border-transparent text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            <KeyRound className="w-4 h-4" />
+            <span>Đổi mật khẩu &amp; Bảo mật</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('orders');
+              setFeedback(null);
+            }}
+            className={`px-4 py-3.5 text-xs sm:text-sm font-bold flex items-center gap-2 border-b-2 transition ${
+              activeTab === 'orders'
+                ? 'border-smart-blue text-smart-blue bg-white'
+                : 'border-transparent text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            <Package className="w-4 h-4" />
+            <span>Lịch sử đơn hàng</span>
+          </button>
+        </div>
+
+        <div className="p-6">
+          {feedback && (
+            <div
+              className={`mb-5 flex items-start gap-2.5 p-3.5 rounded-xl border text-xs font-medium ${
+                feedback.type === 'success'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                  : 'bg-red-50 border-red-200 text-red-700'
+              }`}
+            >
+              {feedback.type === 'success' ? (
+                <CheckCircle2 className="w-4 h-4 flex-shrink-0 mt-0.5" />
+              ) : (
+                <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+              )}
+              <span>{feedback.text}</span>
+            </div>
+          )}
+
+          {activeTab === 'profile' && (
+            <form onSubmit={handleSaveProfile} className="max-w-xl space-y-4">
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-700">Email đăng nhập</label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="email"
+                    disabled
+                    value={user.email}
+                    className="w-full pl-10 pr-4 py-2.5 text-sm bg-slate-100 text-slate-500 border border-slate-200 rounded-xl cursor-not-allowed"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-700">Họ và tên *</label>
+                <div className="relative">
+                  <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    className="w-full pl-10 pr-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-700">Số điện thoại</label>
+                <div className="relative">
+                  <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="0901234567"
+                    className="w-full pl-10 pr-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-700">Địa chỉ nhận hàng mặc định</label>
+                <div className="relative">
+                  <MapPin className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    placeholder="Số nhà, đường, quận/huyện, tỉnh/thành"
+                    className="w-full pl-10 pr-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={savingProfile}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-smart-blue hover:bg-blue-700 disabled:opacity-50 text-white text-sm font-bold transition shadow-sm"
+              >
+                {savingProfile ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                <span>Lưu thay đổi</span>
+              </button>
+            </form>
+          )}
+
+          {activeTab === 'security' && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+              <form onSubmit={handleChangePassword} className="space-y-4">
+                <h3 className="text-sm font-extrabold text-smart-navy">
+                  {user.has_password === false ? 'Thiết lập mật khẩu đăng nhập cục bộ' : 'Đổi mật khẩu tài khoản'}
+                </h3>
+
+                {user.has_password !== false && (
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-slate-700">Mật khẩu hiện tại *</label>
+                    <input
+                      type="password"
+                      required
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none"
+                    />
+                  </div>
+                )}
+
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-700">Mật khẩu mới *</label>
+                  <input
+                    type="password"
+                    required
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Tối thiểu 8 ký tự (Hoa, thường, số)"
+                    className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-700">Xác nhận mật khẩu mới *</label>
+                  <input
+                    type="password"
+                    required
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={savingPassword}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-smart-blue hover:bg-blue-700 disabled:opacity-50 text-white text-sm font-bold transition"
+                >
+                  {savingPassword ? <Loader2 className="w-4 h-4 animate-spin" /> : <KeyRound className="w-4 h-4" />}
+                  <span>Cập nhật mật khẩu</span>
+                </button>
+              </form>
+
+              <div className="bg-slate-50 rounded-2xl border border-slate-200 p-5 space-y-3 self-start">
+                <div className="flex items-center gap-2 text-smart-navy font-extrabold text-sm">
+                  <ShieldCheck className="w-5 h-5 text-emerald-600" />
+                  <span>Trạng thái Bảo mật Phiên (JWT)</span>
+                </div>
+                <ul className="text-xs text-slate-600 space-y-2 leading-relaxed">
+                  <li>• Phương thức liên kết: <strong>{user.auth_provider}</strong></li>
+                  <li>• Trạng thái tài khoản: <strong className="text-emerald-600">Đang hoạt động</strong></li>
+                  <li>• Bảo vệ Brute-force: Tự động khóa tạm 15 phút nếu nhập sai 5 lần liên tiếp.</li>
+                  <li>• Refresh Token Rotation tự động thu hồi phiên cũ khi đổi mật khẩu hoặc đăng xuất toàn bộ.</li>
+                </ul>
+                <button
+                  type="button"
+                  onClick={handleLogoutAll}
+                  className="mt-2 inline-flex items-center gap-1.5 text-xs font-bold text-red-600 hover:underline"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Đăng xuất khỏi tất cả thiết bị</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'orders' && (
+            <div className="space-y-4">
+              {loadingOrders ? (
+                <div className="py-10 text-center text-slate-500 text-xs flex items-center justify-center gap-2">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Đang tải lịch sử đơn hàng...</span>
+                </div>
+              ) : orders.length === 0 ? (
+                <div className="py-12 text-center space-y-3 text-slate-500">
+                  <Package className="w-10 h-10 mx-auto text-slate-300" />
+                  <p className="text-sm font-semibold">Bạn chưa có đơn hàng nào tại SmartPC.</p>
+                  <Link
+                    to="/products"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-smart-blue text-white text-xs font-bold hover:bg-blue-700 transition"
+                  >
+                    <span>Khám phá linh kiện ngay</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {orders.map((ord) => {
+                    const badge = ORDER_STATUS_BADGE[ord.status] || {
+                      label: ord.status,
+                      cls: 'bg-slate-100 text-slate-700 border-slate-200',
+                    };
+                    return (
+                      <div
+                        key={ord.order_id}
+                        className="p-4 rounded-xl border border-slate-200 hover:border-blue-200 transition flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-mono font-bold text-xs text-smart-navy">
+                              #{ord.order_id}
+                            </span>
+                            <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${badge.cls}`}>
+                              {badge.label}
+                            </span>
+                            <span className="text-[11px] text-slate-500">
+                              • {ord.payment_method} ({ord.payment_status})
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-600">
+                            Giao tới: {ord.shipping_address} • {ord.phone}
+                          </p>
+                          <p className="text-[11px] text-slate-400">
+                            {ord.item_count} sản phẩm • Đặt lúc {ord.created_at?.replace('T', ' ')}
+                          </p>
+                        </div>
+
+                        <div className="text-left sm:text-right">
+                          <span className="text-xs text-slate-500 block">Tổng thanh toán</span>
+                          <span className="text-base font-black text-smart-red">
+                            {Number(ord.total_amount || 0).toLocaleString('vi-VN')} ₫
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
