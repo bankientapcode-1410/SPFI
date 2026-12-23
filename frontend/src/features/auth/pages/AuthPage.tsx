@@ -26,6 +26,35 @@ import {
   validateDeliveryAddress,
   type DeliveryAddressParts,
 } from '@/utils/vietnamAddress';
+import {
+  validateConfirmPassword,
+  validateEmail,
+  validateName,
+  validateNewPassword,
+  validateOptionalPhone,
+} from '@/utils/authValidation';
+
+const LOGIN_FIELDS = ['loginEmail', 'loginPassword'] as const;
+const REGISTER_FIELDS = [
+  'regName',
+  'regEmail',
+  'regPhone',
+  'regPassword',
+  'regConfirmPassword',
+] as const;
+type FieldName =
+  | (typeof LOGIN_FIELDS)[number]
+  | (typeof REGISTER_FIELDS)[number];
+
+const INVALID_INPUT_CLASS =
+  'aria-[invalid=true]:border-smart-red aria-[invalid=true]:bg-red-50/40';
+
+// Tên đăng nhập tắt cho tài khoản demo trong scripts/seed-demo-users.sql.
+const resolveLoginEmail = (value: string) =>
+  value.trim().toLowerCase() === 'admin' ? 'admin@demo.smartpc.vn' : value.trim();
+
+// Giữ focus khi nhấn chuột: nếu ô nhập blur lúc này, dòng lỗi hiện ra đẩy nút đi và làm hụt click.
+const keepFocus = (e: React.MouseEvent) => e.preventDefault();
 
 export function AuthPage() {
   const navigate = useNavigate();
@@ -63,6 +92,54 @@ export function AuthPage() {
   const [regConfirmPassword, setRegConfirmPassword] = useState('');
   const [showRegPwd, setShowRegPwd] = useState(false);
 
+  const [touched, setTouched] = useState<Partial<Record<FieldName, boolean>>>({});
+  const fieldErrors: Record<FieldName, string | undefined> = {
+    loginEmail: validateEmail(resolveLoginEmail(loginEmail)),
+    loginPassword: loginPassword.trim() ? undefined : 'Mật khẩu không được để trống',
+    regName: validateName(regName),
+    regEmail: validateEmail(regEmail),
+    regPhone: validateOptionalPhone(regPhone),
+    regPassword: validateNewPassword(regPassword),
+    regConfirmPassword: validateConfirmPassword(regPassword, regConfirmPassword),
+  };
+
+  const fieldProps = (field: FieldName) => {
+    const invalid = Boolean(touched[field] && fieldErrors[field]);
+    return {
+      name: field,
+      onBlur: () => setTouched((prev) => ({ ...prev, [field]: true })),
+      'aria-invalid': invalid,
+      'aria-describedby': invalid ? `${field}-error` : undefined,
+    };
+  };
+
+  const renderFieldError = (field: FieldName) =>
+    touched[field] && fieldErrors[field] ? (
+      <p
+        id={`${field}-error`}
+        role="alert"
+        className="text-xs font-semibold text-smart-red"
+      >
+        {fieldErrors[field]}
+      </p>
+    ) : null;
+
+  const revealFieldErrors = (
+    form: HTMLFormElement,
+    fields: readonly FieldName[]
+  ): boolean => {
+    setTouched(Object.fromEntries(fields.map((f) => [f, true])));
+    const firstInvalid = fields.find((f) => fieldErrors[f]);
+    if (!firstInvalid) return false;
+    form.querySelector<HTMLInputElement>(`[name="${firstInvalid}"]`)?.focus();
+    return true;
+  };
+
+  const handleRegAddressBlur = (e: React.FocusEvent<HTMLDivElement>) => {
+    if (e.currentTarget.contains(e.relatedTarget)) return;
+    setRegAddressErrors(validateDeliveryAddress(regAddress, { required: false }));
+  };
+
   const handleRegAddressChange = (
     field: keyof DeliveryAddressParts,
     value: string
@@ -83,6 +160,10 @@ export function AuthPage() {
   }, [location.pathname]);
 
   useEffect(() => {
+    setTouched({});
+  }, [activeTab]);
+
+  useEffect(() => {
     if (isAuthenticated && user) {
       if (redirectParam) {
         navigate(redirectParam, { replace: true });
@@ -92,12 +173,13 @@ export function AuthPage() {
     }
   }, [isAuthenticated, user, redirectParam, navigate]);
 
-  const handleLoginSubmit = async (e: React.FormEvent) => {
+  const handleLoginSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setErrorMsg(null);
+    if (revealFieldErrors(e.currentTarget, LOGIN_FIELDS)) return;
     try {
       const auth = await login({
-        email: loginEmail.trim(),
+        email: resolveLoginEmail(loginEmail),
         password: loginPassword,
         remember_me: rememberMe,
       });
@@ -111,21 +193,15 @@ export function AuthPage() {
     }
   };
 
-  const handleRegisterSubmit = async (e: React.FormEvent) => {
+  const handleRegisterSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setErrorMsg(null);
-    setRegAddressErrors({});
-    if (regPassword !== regConfirmPassword) {
-      setErrorMsg('Mật khẩu xác nhận không khớp');
-      return;
-    }
     const addressValidationErrors = validateDeliveryAddress(regAddress, {
       required: false,
     });
-    if (Object.keys(addressValidationErrors).length > 0) {
-      setRegAddressErrors(addressValidationErrors);
-      return;
-    }
+    setRegAddressErrors(addressValidationErrors);
+    const hasFieldErrors = revealFieldErrors(e.currentTarget, REGISTER_FIELDS);
+    if (hasFieldErrors || Object.keys(addressValidationErrors).length > 0) return;
     try {
       const auth = await register({
         name: regName.trim(),
@@ -304,7 +380,7 @@ export function AuthPage() {
                 </p>
               </div>
 
-              <form onSubmit={handleLoginSubmit} className="space-y-4">
+              <form noValidate onSubmit={handleLoginSubmit} className="space-y-4">
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium text-ink-secondary">Email</label>
                   <div className="relative">
@@ -314,10 +390,12 @@ export function AuthPage() {
                       required
                       value={loginEmail}
                       onChange={(e) => setLoginEmail(e.target.value)}
+                      {...fieldProps('loginEmail')}
                       placeholder="ten@smartpc.vn"
-                      className="w-full h-10 pl-10 pr-4 text-sm bg-ink-bg focus:bg-white border border-slate-900/[0.1] rounded-[10px] focus:border-smart-blue focus:outline-none transition-colors duration-150 ease-smooth"
+                      className={`w-full h-10 pl-10 pr-4 text-sm bg-ink-bg focus:bg-white border border-slate-900/[0.1] rounded-[10px] focus:border-smart-blue focus:outline-none transition-colors duration-150 ease-smooth ${INVALID_INPUT_CLASS}`}
                     />
                   </div>
+                  {renderFieldError('loginEmail')}
                 </div>
 
                 <div className="space-y-1.5">
@@ -329,8 +407,9 @@ export function AuthPage() {
                       required
                       value={loginPassword}
                       onChange={(e) => setLoginPassword(e.target.value)}
+                      {...fieldProps('loginPassword')}
                       placeholder="Nhập mật khẩu"
-                      className="w-full h-10 pl-10 pr-10 text-sm bg-ink-bg focus:bg-white border border-slate-900/[0.1] rounded-[10px] focus:border-smart-blue focus:outline-none transition-colors duration-150 ease-smooth"
+                      className={`w-full h-10 pl-10 pr-10 text-sm bg-ink-bg focus:bg-white border border-slate-900/[0.1] rounded-[10px] focus:border-smart-blue focus:outline-none transition-colors duration-150 ease-smooth ${INVALID_INPUT_CLASS}`}
                     />
                     <button
                       type="button"
@@ -340,6 +419,7 @@ export function AuthPage() {
                       {showLoginPwd ? <EyeOff className="w-4 h-4" strokeWidth={1.5} /> : <Eye className="w-4 h-4" strokeWidth={1.5} />}
                     </button>
                   </div>
+                  {renderFieldError('loginPassword')}
                 </div>
 
                 <div className="flex items-center justify-between text-xs">
@@ -354,6 +434,7 @@ export function AuthPage() {
                   </label>
                   <button
                     type="button"
+                    onMouseDown={keepFocus}
                     onClick={() => setShowForgotModal(true)}
                     className="font-medium text-smart-blue hover:underline"
                   >
@@ -375,6 +456,7 @@ export function AuthPage() {
                 Chưa có tài khoản?{' '}
                 <button
                   type="button"
+                  onMouseDown={keepFocus}
                   onClick={() => {
                     setActiveTab('register');
                     setErrorMsg(null);
@@ -394,7 +476,7 @@ export function AuthPage() {
                 </p>
               </div>
 
-              <form onSubmit={handleRegisterSubmit} className="space-y-3.5">
+              <form noValidate onSubmit={handleRegisterSubmit} className="space-y-3.5">
                 <div className="space-y-1">
                   <label className="text-xs font-bold text-slate-700">Họ và tên *</label>
                   <div className="relative">
@@ -404,10 +486,12 @@ export function AuthPage() {
                       required
                       value={regName}
                       onChange={(e) => setRegName(e.target.value)}
+                      {...fieldProps('regName')}
                       placeholder="Nguyễn Văn A"
-                      className="w-full pl-10 pr-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none"
+                      className={`w-full pl-10 pr-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none ${INVALID_INPUT_CLASS}`}
                     />
                   </div>
+                  {renderFieldError('regName')}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -420,10 +504,12 @@ export function AuthPage() {
                         required
                         value={regEmail}
                         onChange={(e) => setRegEmail(e.target.value)}
+                        {...fieldProps('regEmail')}
                         placeholder="email@smartpc.vn"
-                        className="w-full pl-10 pr-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none"
+                        className={`w-full pl-10 pr-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none ${INVALID_INPUT_CLASS}`}
                       />
                     </div>
+                    {renderFieldError('regEmail')}
                   </div>
                   <div className="space-y-1">
                     <label className="text-xs font-bold text-slate-700">Số điện thoại</label>
@@ -433,14 +519,19 @@ export function AuthPage() {
                         type="tel"
                         value={regPhone}
                         onChange={(e) => setRegPhone(e.target.value)}
+                        {...fieldProps('regPhone')}
                         placeholder="0901234567"
-                        className="w-full pl-10 pr-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none"
+                        className={`w-full pl-10 pr-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none ${INVALID_INPUT_CLASS}`}
                       />
                     </div>
+                    {renderFieldError('regPhone')}
                   </div>
                 </div>
 
-                <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/50 p-3">
+                <div
+                  onBlur={handleRegAddressBlur}
+                  className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/50 p-3"
+                >
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700">
                       <MapPin className="w-3.5 h-3.5 text-smart-blue" />
@@ -470,8 +561,9 @@ export function AuthPage() {
                         required
                         value={regPassword}
                         onChange={(e) => setRegPassword(e.target.value)}
+                        {...fieldProps('regPassword')}
                         placeholder=">=8 ký tự, Hoa, thường, số"
-                        className="w-full pl-10 pr-9 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none"
+                        className={`w-full pl-10 pr-9 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none ${INVALID_INPUT_CLASS}`}
                       />
                       <button
                         type="button"
@@ -481,6 +573,7 @@ export function AuthPage() {
                         {showRegPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
                     </div>
+                    {renderFieldError('regPassword')}
                   </div>
                   <div className="space-y-1">
                     <label className="text-xs font-bold text-slate-700">Xác nhận mật khẩu *</label>
@@ -491,10 +584,12 @@ export function AuthPage() {
                         required
                         value={regConfirmPassword}
                         onChange={(e) => setRegConfirmPassword(e.target.value)}
+                        {...fieldProps('regConfirmPassword')}
                         placeholder="Nhập lại mật khẩu"
-                        className="w-full pl-10 pr-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none"
+                        className={`w-full pl-10 pr-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none ${INVALID_INPUT_CLASS}`}
                       />
                     </div>
+                    {renderFieldError('regConfirmPassword')}
                   </div>
                 </div>
 
@@ -512,6 +607,7 @@ export function AuthPage() {
                 Đã có tài khoản SmartPC?{' '}
                 <button
                   type="button"
+                  onMouseDown={keepFocus}
                   onClick={() => {
                     setActiveTab('login');
                     setErrorMsg(null);
@@ -533,6 +629,7 @@ export function AuthPage() {
         onSuccessReset={(resetEmail) => {
           setLoginEmail(resetEmail);
           setLoginPassword('');
+          setTouched({});
         }}
       />
     </div>

@@ -186,3 +186,122 @@ describe('TC-AUTH-12: AuthPage Register structured delivery address', () => {
     ).toBeInTheDocument();
   });
 });
+
+describe('TC-AUTH-13: AuthPage validates each field on blur', () => {
+  const { login, register } = useAuthStore.getState();
+
+  beforeEach(() => {
+    useAuthStore.setState({ user: null, isAuthenticated: false, isLoading: false });
+  });
+
+  afterEach(() => {
+    useAuthStore.setState({ login, register });
+  });
+
+  function blurWith(placeholder: string, value: string) {
+    const input = screen.getByPlaceholderText(placeholder);
+    fireEvent.change(input, { target: { value } });
+    fireEvent.blur(input);
+    return input;
+  }
+
+  it.each([
+    ['Nguyễn Văn A', '', 'Họ và tên không được để trống'],
+    ['Nguyễn Văn A', 'A', 'Họ và tên phải từ 2 đến 255 ký tự'],
+    ['email@smartpc.vn', '', 'Email không được để trống'],
+    ['email@smartpc.vn', 'sai-email', 'Định dạng email không hợp lệ'],
+    ['0901234567', '123', 'Số điện thoại không hợp lệ (VD: 0988123456)'],
+    ['>=8 ký tự, Hoa, thường, số', '', 'Mật khẩu không được để trống'],
+    ['>=8 ký tự, Hoa, thường, số', 'Abc1', 'Mật khẩu phải từ 8 đến 100 ký tự'],
+    [
+      '>=8 ký tự, Hoa, thường, số',
+      'matkhau123',
+      'Mật khẩu phải chứa ít nhất 1 chữ hoa, 1 chữ thường và 1 chữ số',
+    ],
+    ['Nhập lại mật khẩu', '', 'Vui lòng nhập xác nhận mật khẩu'],
+    ['Nhập lại mật khẩu', 'khac', 'Mật khẩu xác nhận không khớp'],
+  ])('register: "%s" = "%s" shows "%s"', (placeholder, value, message) => {
+    renderRegisterPage();
+    const input = blurWith(placeholder, value);
+    expect(screen.getByRole('alert')).toHaveTextContent(message);
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('shows no error before blur, accepts an empty phone, and clears once fixed', () => {
+    renderRegisterPage();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    blurWith('0901234567', '');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    const name = blurWith('Nguyễn Văn A', '');
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    fireEvent.change(name, { target: { value: 'Trần Gia Bảo' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(name).toHaveAttribute('aria-invalid', 'false');
+  });
+
+  it('validates a partly filled address only after leaving the whole group', () => {
+    renderRegisterPage();
+    const province = screen.getByLabelText(/Tỉnh \/ Thành phố/i);
+    const street = screen.getByLabelText(/Địa chỉ nhận hàng chi tiết/i);
+    const message = 'Vui lòng nhập số nhà, tên đường chi tiết';
+    fireEvent.change(province, { target: { value: 'Đà Nẵng' } });
+    fireEvent.blur(province, { relatedTarget: street });
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+    fireEvent.blur(street);
+    expect(screen.getByText(message)).toBeInTheDocument();
+  });
+
+  it('register: submitting an empty form reveals errors, focuses the first and skips the API', () => {
+    const registerMock = vi.fn();
+    useAuthStore.setState({ register: registerMock });
+    renderRegisterPage();
+    fireEvent.click(screen.getByRole('button', { name: /ĐĂNG KÝ TÀI KHOẢN MỚI/i }));
+    expect(screen.getAllByRole('alert')).toHaveLength(4);
+    expect(screen.getByPlaceholderText('Nguyễn Văn A')).toHaveFocus();
+    expect(registerMock).not.toHaveBeenCalled();
+  });
+
+  it('login: validates on blur without a strength check, and blocks invalid submits', async () => {
+    const loginMock = vi.fn().mockRejectedValue(new Error('x'));
+    useAuthStore.setState({ login: loginMock });
+    const { container } = render(
+      <MemoryRouter initialEntries={['/login']}>
+        <AuthPage />
+      </MemoryRouter>
+    );
+    blurWith('ten@smartpc.vn', 'sai-email');
+    expect(screen.getByText('Định dạng email không hợp lệ')).toBeInTheDocument();
+    blurWith('Nhập mật khẩu', '');
+    expect(screen.getByText('Mật khẩu không được để trống')).toBeInTheDocument();
+
+    const form = container.querySelector('form')!;
+    fireEvent.submit(form);
+    expect(loginMock).not.toHaveBeenCalled();
+
+    blurWith('ten@smartpc.vn', 'user@smartpc.vn');
+    blurWith('Nhập mật khẩu', 'yeu');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.submit(form);
+    await waitFor(() => expect(loginMock).toHaveBeenCalledTimes(1));
+  });
+
+  it('login: accepts the "admin" shortcut and sends the demo admin email', async () => {
+    const loginMock = vi.fn().mockRejectedValue(new Error('x'));
+    useAuthStore.setState({ login: loginMock });
+    const { container } = render(
+      <MemoryRouter initialEntries={['/login']}>
+        <AuthPage />
+      </MemoryRouter>
+    );
+    blurWith('ten@smartpc.vn', 'admin');
+    blurWith('Nhập mật khẩu', 'admin123');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.submit(container.querySelector('form')!);
+    await waitFor(() =>
+      expect(loginMock).toHaveBeenCalledWith(
+        expect.objectContaining({ email: 'admin@demo.smartpc.vn', password: 'admin123' })
+      )
+    );
+  });
+});

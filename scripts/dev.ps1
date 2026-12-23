@@ -15,7 +15,7 @@
 
 param(
     [Parameter(Position = 0)]
-    [ValidateSet("menu", "check", "ui", "backend", "full", "docker", "infra", "setup-db", "seed", "stop", "help")]
+    [ValidateSet("menu", "check", "ui", "backend", "full", "docker", "infra", "setup-db", "seed", "seed-users", "stop", "help")]
     [string]$Mode = "menu",
 
     [switch]$NoBrowser
@@ -634,6 +634,53 @@ function Seed-WarehouseInventory {
     }
 }
 
+function Seed-DemoUsers {
+    $sqlFile = Join-Path $ScriptDir "seed-demo-users.sql"
+    if (-not (Test-Path $sqlFile)) {
+        Write-Host "[ERROR] Demo users file not found: $sqlFile" -ForegroundColor Red
+        exit 31
+    }
+
+    $status = Get-EnvironmentStatus
+    $container = $null
+    if ($status.HasDocker) {
+        try { $container = & docker ps --filter "name=smartpc-mysql" --format "{{.Names}}" 2>$null } catch {}
+    }
+
+    $prevMySqlPwd = $env:MYSQL_PWD
+    try {
+        if ($container) {
+            Write-Host "[INFO] Seeding demo users into Docker container smartpc-mysql..." -ForegroundColor Cyan
+            $exe = "docker"
+            $mysqlArgs = 'exec -i smartpc-mysql sh -c "MYSQL_PWD=$MYSQL_PASSWORD exec mysql --table -u$MYSQL_USER $MYSQL_DATABASE"'
+        } elseif ($status.HasMySqlClient) {
+            $dbHost = if ($env:DB_HOST) { $env:DB_HOST } else { "127.0.0.1" }
+            $dbPort = if ($env:DB_PORT) { $env:DB_PORT } else { $MySqlPort }
+            $dbName = if ($env:DB_NAME) { $env:DB_NAME } else { "smartpc_db" }
+            $dbUser = if ($env:DB_USER) { $env:DB_USER } else { "smartpc_user" }
+            $env:MYSQL_PWD = if ($env:DB_PASSWORD) { $env:DB_PASSWORD } else { "smartpc_password" }
+            Write-Host "[INFO] Seeding demo users into $dbName at ${dbHost}:$dbPort..." -ForegroundColor Cyan
+            $exe = $status.MySqlExe
+            $mysqlArgs = "--table -h $dbHost -P $dbPort -u $dbUser $dbName"
+        } else {
+            Write-Host "[ERROR] (ENV-MYSQL-01) mysql.exe client was not found." -ForegroundColor Red
+            exit 30
+        }
+
+        # Redirect the file itself: a PowerShell pipe would re-encode the Vietnamese text
+        $proc = Start-Process -FilePath $exe -ArgumentList $mysqlArgs -RedirectStandardInput $sqlFile -NoNewWindow -Wait -PassThru
+    } finally {
+        $env:MYSQL_PWD = $prevMySqlPwd
+    }
+
+    if ($proc.ExitCode -ne 0) {
+        Write-Host "[ERROR] Could not seed demo users. Check DB_USER/DB_PASSWORD in .env, and start the backend once so Flyway creates the tables." -ForegroundColor Red
+        exit 32
+    }
+    Write-Host "[OK] Demo users are ready. Login: admin / admin123 (other LOCAL accounts: User@123)" -ForegroundColor Green
+    Write-Host "     Admin page: http://localhost:$FrontendPort/admin/users (backend must be running)" -ForegroundColor Cyan
+}
+
 function Stop-AllDevServices {
     Write-Banner
     Write-Host "[INFO] Stopping local development processes on ports $FrontendPort and $BackendPort..." -ForegroundColor Yellow
@@ -692,6 +739,7 @@ function Show-Help {
     Write-Host "    full       Start Backend + Frontend together (auto-fallback to UI if no JDK)"
     Write-Host "    setup-db   Create 'smartpc_db' & 'smartpc_user' and seed warehouse products"
     Write-Host "    seed       Seed warehouse hardware products & rules into database (Local/Docker)"
+    Write-Host "    seed-users Create demo accounts for the admin user management page (admin / admin123)"
     Write-Host "    docker     Start full stack via 'docker compose up -d'"
     Write-Host "    infra      Start only MySQL, Redis, Mailhog containers via Docker"
     Write-Host "    check      Run pre-flight environment & port diagnostics"
@@ -748,6 +796,7 @@ switch ($Mode) {
     "infra"    { Start-DockerEnvironment -InfraOnly $true }
     "setup-db" { Initialize-LocalDatabase }
     "seed"     { Seed-WarehouseInventory }
+    "seed-users" { Seed-DemoUsers }
     "stop"     { Stop-AllDevServices }
     "help"     { Show-Help }
 }

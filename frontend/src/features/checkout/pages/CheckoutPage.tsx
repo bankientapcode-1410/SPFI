@@ -6,6 +6,7 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { voucherService } from '@/services/voucherService';
 import { orderService, saveGuestOrderToken } from '@/services/orderService';
 import { paymentService } from '@/services/paymentService';
+import { EMAIL_REGEX, VN_PHONE_REGEX } from '@/utils/authValidation';
 import {
   formatDeliveryAddress,
   getDistrictsByProvince,
@@ -38,9 +39,6 @@ function generateIdempotencyKey(): string {
     return v.toString(16);
   });
 }
-
-const VN_PHONE_REGEX = /^(0|\+84)(3|5|7|8|9)\d{8}$/;
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const CheckoutPage: React.FC = () => {
   const navigate = useNavigate();

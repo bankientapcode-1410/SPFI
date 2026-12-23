@@ -225,6 +225,7 @@ sequenceDiagram
 | :--- | :---: | :--- | :--- |
 | `.\dev.cmd full` | `full` | `[-NoBrowser]` | Khởi chạy Backend (`8080`) ẩn cùng phiên (ghi log `logs/backend-dev.log`, stream log khởi động tại chỗ) rồi chạy Frontend Vite (`3000`) ngay trong terminal hiện tại; tự động dọn process tree Backend khi thoát |
 | `.\dev.cmd seed` | `seed` | `[-Count <n>] [-Reset]` | Nạp hoặc sinh mới linh kiện kho hàng vào MySQL (tự động nhận diện local hay Docker) |
+| `.\dev.cmd seed-users` | `seed-users` | Không | Nạp `scripts/seed-demo-users.sql`: tài khoản demo cho trang quản lý tài khoản (UC7), chỉ dùng cho local/demo. Ưu tiên container `smartpc-mysql` nếu đang chạy, ngược lại dùng MySQL theo `DB_HOST/DB_PORT/DB_NAME/DB_USER/DB_PASSWORD` (`.env`). Chạy lại sẽ đưa các tài khoản demo về trạng thái ban đầu, không đụng tài khoản khác |
 | `.\dev.cmd setup-db` | `setup-db` | `[-NoSeed]` | Tạo database, user, cấp quyền và nạp ngay cả rule engine lẫn sản phẩm kho hàng |
 | `.\dev.cmd docker` | `docker` | Không | Chạy Docker Compose, backend tự động chạy Flyway `V5` sinh kho hàng ngay khi khởi động |
 
@@ -330,3 +331,4 @@ INSERT IGNORE INTO products (
 | `DEV-TC-13` | Khởi chạy `.\dev.cmd full` trên duy nhất 1 terminal | Chạy `.\dev.cmd full` trong PowerShell/IDE terminal | Không bật cửa sổ PowerShell mới; reset sạch `logs/backend-dev.log`, stream log khởi động tại chỗ (flush đủ dòng cuối nếu crash), sau đó Vite chạy ngay trên terminal hiện tại và chờ cổng `3000` sẵn sàng rồi mới mở trình duyệt; khi thoát (`q`/`Ctrl+C`) Backend trên cổng `8080` được dọn sạch. |
 | `DEV-TC-14` | Chạy `.\dev.cmd full` khi Redis (`6379`) tắt | Mở `http://localhost:3000/`, `/admin/categories`, `/products` | `GET /api/v1/categories` và `GET /api/v1/products` đều trả `HTTP 200` (không lỗi `500 RedisConnectionFailureException`); `ProductListCacheManager` fallback sang `inMemoryCache` trong thời gian cooldown mà không spam lỗi Redis trên mỗi request. |
 | `DEV-TC-15` | Khả năng truy cập Frontend qua cả `localhost` và `127.0.0.1` + nạp `.env` | `.\dev.cmd full` với `.env` chứa `DB_USER`/`DB_PASSWORD` và truy cập `http://127.0.0.1:3000` + `http://localhost:3000` | Backend nhận đúng biến từ `.env`, kết nối MySQL thành công; cả hai địa chỉ `localhost:3000` và `127.0.0.1:3000` đều phản hồi `HTTP 200`. |
+| `DEV-TC-16` | Nạp tài khoản demo UC7 | Chạy `.\dev.cmd seed-users` 2 lần, giữa 2 lần khóa/đổi vai trò một tài khoản demo | Có đủ 10 tài khoản `@demo.smartpc.vn`, không nhân đôi; lần 2 khôi phục trạng thái ban đầu; tài khoản khác giữ nguyên; lỗi SQL trả mã thoát khác `0`. |
