@@ -26,3 +26,21 @@ smartpc:
       api-key: ${GEMINI_API_KEY:}
       model: gemini-3.1-flash-lite
       timeout-seconds: 8
+  checkout:
+    allow-demo-user-fallback: false
+  mail:
+    from: ${MAIL_FROM:no-reply@smartpc.vn}
+    enabled: ${MAIL_ENABLED:true}
+  vnpay:
+    pay-url: ${VNPAY_PAY_URL:https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+    tmn-code: ${VNPAY_TMN_CODE:}
+    hash-secret: ${VNPAY_HASH_SECRET:}
+    return-url: ${VNPAY_RETURN_URL:http://localhost:3000/payments/vnpay/return}
+    ipn-url: ${VNPAY_IPN_URL:}
+    version: "2.1.0"
+    command: "pay"
+    order-type: "other"
+    expire-minutes: 15
+    allow-return-url-confirmation: ${VNPAY_ALLOW_RETURN_CONFIRM:false}
+    expiration-scheduler-enabled: ${VNPAY_EXPIRATION_SCHEDULER_ENABLED:true}
+    expiration-scan-ms: ${VNPAY_EXPIRATION_SCAN_MS:60000}

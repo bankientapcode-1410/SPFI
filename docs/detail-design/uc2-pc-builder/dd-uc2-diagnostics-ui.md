@@ -111,7 +111,7 @@ Tuân thủ thiết kế nền sáng của SmartPC (`tailwind.config.js`), các 
    * Hiển thị pill tổng hợp: số lỗi đỏ (`errors.length`), số cảnh báo vàng (`warnings.length`), hoặc pill xanh `"100% Tương thích"`.
    * Góc phải thẻ gắn huy hiệu hiệu năng `${evaluation_time_ms}ms` (hoặc pill cam `"Chế độ Offline Mock"` nếu `isOfflineMock = true` giúp dev dễ nhận biết).
 4. **Thẻ 4 — Chỉ số Cân bằng (`balance_index` & `balance_label`):**
-   * Vẽ đồng hồ/thanh điểm `0–100` (`bg-smart-blue` / `bg-amber-500`). Gắn tooltip giải thích: *"Ước lượng nhanh dựa trên benchmark_score của CPU/GPU; phân tích nghẽn cổ chai theo từng tựa game sẽ có tại PC Profile (UC3)"*.
+   * Vẽ đồng hồ/thanh điểm `0–100` (`bg-smart-blue` / `bg-amber-500`). Gắn tooltip giải thích: *"Ước lượng nhanh dựa trên benchmark_score của CPU/GPU; phân tích nghẽn cổ chai theo từng tựa game sẽ có tại PC Profile"*.
 
 ### 3.3. Quy tắc Ánh xạ Vi phạm lên Slot & Sidebar
 * **Ánh xạ vào `SlotViolationBanner`:** Đọc `slot_statuses[slotCode].violation_rule_ids`; tìm các phần tử tương ứng trong `compatibility.errors` và `compatibility.warnings`. Mỗi khe chỉ hiển thị tối đa **2 thông báo inline**, kèm nút `"Xem tất cả trong Sidebar"` nếu nhiều hơn để giữ chiều cao bảng khe gọn gàng.

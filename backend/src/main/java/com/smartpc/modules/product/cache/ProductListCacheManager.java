@@ -25,48 +25,79 @@ public class ProductListCacheManager {
     private static final Logger log = LoggerFactory.getLogger(ProductListCacheManager.class);
     private static final String NS_KEY = "prodlist:ns";
     private static final Duration CACHE_TTL = Duration.ofSeconds(120);
+    private static final long REDIS_RETRY_COOLDOWN_MS = 30_000L;
 
     @Autowired(required = false)
     private StringRedisTemplate redisTemplate;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    // Fallback in-memory storage if Redis is unavailable
+    // Fallback in-memory storage if Redis is unavailable (e.g. local dev full mode)
     private final AtomicLong inMemoryNamespace = new AtomicLong(1);
     private final Map<String, CacheEntry> inMemoryCache = new ConcurrentHashMap<>();
+    private final AtomicLong redisUnavailableUntilMs = new AtomicLong(0L);
 
     private record CacheEntry(String json, long expireAt) {}
+
+    public ProductListCacheManager() {
+    }
+
+    ProductListCacheManager(StringRedisTemplate redisTemplate) {
+        this.redisTemplate = redisTemplate;
+    }
+
+    private boolean isRedisAvailable() {
+        return redisTemplate != null && System.currentTimeMillis() >= redisUnavailableUntilMs.get();
+    }
+
+    private void markRedisUnavailable(String operation, Exception e) {
+        long now = System.currentTimeMillis();
+        long previousUntil = redisUnavailableUntilMs.getAndSet(now + REDIS_RETRY_COOLDOWN_MS);
+        if (now >= previousUntil) {
+            log.warn("Redis unavailable during {} ({}). Falling back to in-memory product list cache for {}s.",
+                    operation, e.getMessage(), REDIS_RETRY_COOLDOWN_MS / 1000);
+        }
+    }
 
     public Optional<PageResponse<ProductSummaryDTO>> get(ProductFilterCriteria criteria) {
         if (criteria == null || (criteria.getPage() != null && criteria.getPage() > 0)) {
             return Optional.empty();
         }
 
-        try {
-            long ns = currentNamespaceVersion();
-            String key = buildCacheKey(ns, criteria);
+        long ns = currentNamespaceVersion();
+        String key = buildCacheKey(ns, criteria);
 
-            if (redisTemplate != null) {
+        if (isRedisAvailable()) {
+            try {
                 String json = redisTemplate.opsForValue().get(key);
                 if (json != null) {
                     PageResponse<ProductSummaryDTO> res = objectMapper.readValue(
                             json, new TypeReference<PageResponse<ProductSummaryDTO>>() {});
                     return Optional.ofNullable(res);
                 }
-            } else {
-                CacheEntry entry = inMemoryCache.get(key);
-                if (entry != null) {
-                    if (System.currentTimeMillis() <= entry.expireAt()) {
-                        PageResponse<ProductSummaryDTO> res = objectMapper.readValue(
-                                entry.json(), new TypeReference<PageResponse<ProductSummaryDTO>>() {});
-                        return Optional.ofNullable(res);
-                    } else {
-                        inMemoryCache.remove(key);
-                    }
+                return Optional.empty();
+            } catch (Exception e) {
+                markRedisUnavailable("cache read", e);
+            }
+        }
+
+        return getFromInMemory(key);
+    }
+
+    private Optional<PageResponse<ProductSummaryDTO>> getFromInMemory(String key) {
+        try {
+            CacheEntry entry = inMemoryCache.get(key);
+            if (entry != null) {
+                if (System.currentTimeMillis() <= entry.expireAt()) {
+                    PageResponse<ProductSummaryDTO> res = objectMapper.readValue(
+                            entry.json(), new TypeReference<PageResponse<ProductSummaryDTO>>() {});
+                    return Optional.ofNullable(res);
+                } else {
+                    inMemoryCache.remove(key);
                 }
             }
         } catch (Exception e) {
-            log.warn("Error reading from product list cache: {}", e.getMessage());
+            log.warn("Error reading from in-memory product list cache: {}", e.getMessage());
         }
         return Optional.empty();
     }
@@ -81,44 +112,49 @@ public class ProductListCacheManager {
             String key = buildCacheKey(ns, criteria);
             String json = objectMapper.writeValueAsString(response);
 
-            if (redisTemplate != null) {
-                redisTemplate.opsForValue().set(key, json, CACHE_TTL);
-            } else {
-                inMemoryCache.put(key, new CacheEntry(json, System.currentTimeMillis() + CACHE_TTL.toMillis()));
+            if (isRedisAvailable()) {
+                try {
+                    redisTemplate.opsForValue().set(key, json, CACHE_TTL);
+                    return;
+                } catch (Exception e) {
+                    markRedisUnavailable("cache write", e);
+                }
             }
+
+            inMemoryCache.put(key, new CacheEntry(json, System.currentTimeMillis() + CACHE_TTL.toMillis()));
         } catch (Exception e) {
-            log.warn("Error writing to product list cache: {}", e.getMessage());
+            log.warn("Error serializing product list cache entry: {}", e.getMessage());
         }
     }
 
     public void evictAll() {
-        try {
-            if (redisTemplate != null) {
+        inMemoryNamespace.incrementAndGet();
+        inMemoryCache.clear();
+
+        if (isRedisAvailable()) {
+            try {
                 redisTemplate.opsForValue().increment(NS_KEY);
-            } else {
-                inMemoryNamespace.incrementAndGet();
-                inMemoryCache.clear();
+                log.info("Product list cache evicted successfully (Redis & in-memory namespace incremented).");
+                return;
+            } catch (Exception e) {
+                markRedisUnavailable("cache evict", e);
             }
-            log.info("Product list cache evicted successfully (namespace version incremented).");
-        } catch (Exception e) {
-            log.warn("Error evicting product list cache: {}", e.getMessage());
-            inMemoryNamespace.incrementAndGet();
-            inMemoryCache.clear();
         }
+        log.info("Product list cache evicted successfully (in-memory namespace incremented).");
     }
 
     public long currentNamespaceVersion() {
-        try {
-            if (redisTemplate != null) {
+        if (isRedisAvailable()) {
+            try {
                 String val = redisTemplate.opsForValue().get(NS_KEY);
                 if (val == null) {
                     redisTemplate.opsForValue().set(NS_KEY, "1");
                     return 1L;
                 }
                 return Long.parseLong(val);
+            } catch (Exception e) {
+                markRedisUnavailable("namespace lookup", e);
             }
-        } catch (Exception e) {
-            log.warn("Redis namespace check failed, falling back to in-memory: {}", e.getMessage());
         }
         return inMemoryNamespace.get();
     }

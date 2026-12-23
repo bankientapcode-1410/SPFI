@@ -7,6 +7,7 @@ import {
   Printer,
   Share2,
   ShoppingCart,
+  Trash2,
   Wrench,
   XCircle,
 } from 'lucide-react';
@@ -25,6 +26,7 @@ export interface BuilderBottomBarProps {
   isSubmitting?: boolean;
   onAddToCart: () => void | Promise<void>;
   onOpenRiskModal?: () => void;
+  onClearBuild?: () => void;
   onShareBuild?: () => void;
   onPrintQuote?: () => void;
 }
@@ -143,6 +145,7 @@ export const BuilderBottomBar: React.FC<BuilderBottomBarProps> = ({
   isSubmitting = false,
   onAddToCart,
   onOpenRiskModal,
+  onClearBuild,
   onShareBuild,
   onPrintQuote,
 }) => {
@@ -156,6 +159,8 @@ export const BuilderBottomBar: React.FC<BuilderBottomBarProps> = ({
   });
 
   const isEmpty = gateStatus === 'BLOCKED_EMPTY';
+  const hasNoItems =
+    typeof totalItemsCount === 'number' ? totalItemsCount <= 0 : isEmpty;
   const StatusIcon = presentation.Icon;
 
   const handlePrimaryClick = () => {
@@ -219,8 +224,20 @@ export const BuilderBottomBar: React.FC<BuilderBottomBarProps> = ({
         </span>
       </div>
 
-      {/* Right: Secondary utilities (Share/Print hooks for Wave 5) + Primary Gatekeeper CTA */}
+      {/* Right: Secondary utilities (Clear/Share/Print) + Primary Gatekeeper CTA */}
       <div className="flex flex-wrap items-center justify-end gap-2.5">
+        <button
+          type="button"
+          data-testid="builder-bottom-clear-all-btn"
+          onClick={onClearBuild}
+          disabled={!onClearBuild || hasNoItems || isSubmitting}
+          title="Xóa tất cả thiết bị đã chọn"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-red-50 text-smart-red border border-red-200 hover:border-smart-red text-xs font-bold transition disabled:bg-slate-100 disabled:text-slate-400 disabled:border-slate-200 disabled:cursor-not-allowed"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+          <span>Xóa tất cả</span>
+        </button>
+
         <button
           type="button"
           data-testid="builder-share-btn"

@@ -121,6 +121,10 @@ describe('Final Wave Integration: App Header Compliance (TC-UC2-30) & End-to-End
     expect(builderNavLink.textContent?.trim()).toBe('PC Builder');
     expect(header!.textContent).not.toContain('PC Builder (AI)');
     expect(header!.textContent).not.toMatch(/\bPRO\b/);
+    expect(header!.textContent).not.toMatch(/\bUC\d/i);
+    const footer = document.querySelector('footer');
+    expect(footer).not.toBeNull();
+    expect(footer!.textContent).not.toMatch(/\bUC\d/i);
 
     // Tier 1 cart badge displays live count 3 from useCartStore
     expect(screen.getByTestId('header-cart-badge')).toHaveTextContent('3');

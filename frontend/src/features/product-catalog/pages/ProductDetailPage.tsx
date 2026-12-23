@@ -19,11 +19,13 @@ import type { ProductSummaryDTO } from '../types/product.types';
 import { getProductImageFallback } from '@/utils/productImageFallback';
 import { isBuilderSlotCode } from '@/features/pc-builder/constants/slotConfig';
 import { usePCBuilderStore } from '@/stores/usePCBuilderStore';
+import { useCartStore } from '@/stores/useCartStore';
 
 interface DetailToastState {
   tone: 'success' | 'warning';
   message: string;
   showBuilderLink?: boolean;
+  showCartLink?: boolean;
 }
 
 export const ProductDetailPage: React.FC = () => {
@@ -60,12 +62,40 @@ export const ProductDetailPage: React.FC = () => {
     }, durationMs);
   };
 
-  const handleAddToCart = () => {
+  const handleAddToCart = async () => {
     if (!product || !product.in_stock) return;
-    showToast({
-      tone: 'success',
-      message: `Đã thêm "${product.name}" vào giỏ hàng!`,
-    });
+    const rawCategory = (product.category?.category_code || '').trim().toUpperCase();
+    const productSummary: ProductSummaryDTO = {
+      product_id: product.product_id,
+      name: product.name,
+      brand: product.brand,
+      category_code: rawCategory,
+      category_name: product.category?.category_name || rawCategory,
+      image_url: product.image_url || '',
+      price: product.price,
+      in_stock: product.in_stock,
+      benchmark_score: product.benchmark_score ?? 0,
+      key_specs: (product.specs || {}) as Record<
+        string,
+        string | number | boolean | string[]
+      >,
+    };
+
+    try {
+      await useCartStore.getState().addItemAndSync(productSummary, 1);
+      showToast({
+        tone: 'success',
+        message: `Đã thêm "${product.name}" vào giỏ hàng!`,
+        showCartLink: true,
+      });
+    } catch (err: unknown) {
+      const apiMsg = (err as { response?: { data?: { message?: string } } })
+        ?.response?.data?.message;
+      showToast({
+        tone: 'warning',
+        message: apiMsg || 'Không thể thêm sản phẩm vào giỏ hàng.',
+      });
+    }
   };
 
   const handleAddToBuilder = () => {
@@ -181,6 +211,15 @@ export const ProductDetailPage: React.FC = () => {
               className="ml-2 text-xs font-black text-sky-300 hover:text-white underline underline-offset-2 whitespace-nowrap"
             >
               Mở PC Builder
+            </Link>
+          )}
+          {toastState.showCartLink && (
+            <Link
+              to="/cart"
+              onClick={(e) => e.stopPropagation()}
+              className="ml-2 text-xs font-black text-emerald-300 hover:text-white underline underline-offset-2 whitespace-nowrap"
+            >
+              Xem giỏ hàng
             </Link>
           )}
         </div>

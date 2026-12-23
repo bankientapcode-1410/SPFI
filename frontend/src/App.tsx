@@ -36,6 +36,11 @@ import { AdminRuleListPage } from './features/admin/rules/pages/AdminRuleListPag
 import { AIChatWidget } from './features/ai-chat/components/AIChatWidget';
 import { AISearchPage } from './features/ai-chat/pages/AISearchPage';
 import { PCBuilderPage } from './features/pc-builder/pages/PCBuilderPage';
+import { CartPage } from './features/cart/pages/CartPage';
+import { AddToCartSuccessModal } from './features/cart/components/AddToCartSuccessModal';
+import { CheckoutPage } from './features/checkout/pages/CheckoutPage';
+import { VNPayReturnPage } from './features/checkout/pages/VNPayReturnPage';
+import { OrderConfirmationPage } from './features/checkout/pages/OrderConfirmationPage';
 import { useCartStore } from './stores/useCartStore';
 
 const POPULAR_CATEGORIES = [
@@ -167,7 +172,7 @@ function Header() {
 
             {/* Cart Icon */}
             <Link
-              to="/products"
+              to="/cart"
               className="relative p-2 text-slate-700 hover:text-smart-blue hover:bg-blue-50 rounded-xl transition"
               title="Giỏ hàng SmartPC"
             >
@@ -278,7 +283,7 @@ function Header() {
               }`}
             >
               <Layers className="w-3.5 h-3.5 text-amber-600" />
-              <span>Linh kiện & Vector Specs (UC5)</span>
+              <span>Linh kiện & Vector Specs</span>
             </Link>
             <Link
               to="/admin/categories"
@@ -300,7 +305,7 @@ function Header() {
               }`}
             >
               <Sliders className="w-3.5 h-3.5 text-amber-600" />
-              <span>Tập Luật Tương Thích (UC6)</span>
+              <span>Tập Luật Tương Thích</span>
             </Link>
           </div>
         </div>
@@ -386,22 +391,22 @@ function Footer() {
             <ul className="space-y-2 text-slate-500">
               <li>
                 <Link to="/products" className="hover:text-smart-blue transition">
-                  Kho linh kiện chính hãng (UC1a)
+                  Kho linh kiện chính hãng
                 </Link>
               </li>
               <li>
                 <Link to="/builder" className="hover:text-smart-blue transition">
-                  Công cụ Build PC & Rule Engine (UC2)
+                  Công cụ Build PC & Rule Engine
                 </Link>
               </li>
               <li>
                 <a href="/#profile" className="hover:text-smart-blue transition">
-                  Phân tích nghẽn cổ chai AI (UC3)
+                  Phân tích nghẽn cổ chai AI
                 </a>
               </li>
               <li>
                 <Link to="/admin/products" className="hover:text-smart-blue transition">
-                  Portal Quản trị viên (UC5 / UC6)
+                  Portal Quản trị viên
                 </Link>
               </li>
             </ul>
@@ -467,6 +472,10 @@ export default function App() {
             <Route path="/products" element={<CategoryBrowsePage />} />
             <Route path="/products/:id" element={<ProductDetailPage />} />
             <Route path="/builder" element={<PCBuilderPage />} />
+            <Route path="/cart" element={<CartPage />} />
+            <Route path="/checkout" element={<CheckoutPage />} />
+            <Route path="/payments/vnpay/return" element={<VNPayReturnPage />} />
+            <Route path="/orders/:orderId/confirmation" element={<OrderConfirmationPage />} />
             <Route path="/ai-search" element={<AISearchPage />} />
             <Route path="/admin/products" element={<AdminProductListPage />} />
             <Route path="/admin/categories" element={<AdminCategoryPage />} />
@@ -475,6 +484,7 @@ export default function App() {
         </main>
         <Footer />
         <AIChatWidget />
+        <AddToCartSuccessModal />
       </div>
     </BrowserRouter>
   );

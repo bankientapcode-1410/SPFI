@@ -2,15 +2,18 @@ package com.smartpc.modules.product.repository;
 
 import com.smartpc.modules.product.entity.Product;
 import com.smartpc.modules.product.entity.ProductSyncStatus;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 
 @Repository
@@ -36,6 +39,14 @@ public interface ProductRepository extends JpaRepository<Product, String>, JpaSp
 
     @Query("SELECT p FROM Product p JOIN FETCH p.category WHERE p.productId IN :ids AND p.isActive = true AND p.deletedAt IS NULL")
     List<Product> findAllActiveWithCategoryByIds(@Param("ids") java.util.Collection<String> ids);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Product p JOIN FETCH p.category WHERE p.productId IN :ids AND p.isActive = true AND p.deletedAt IS NULL ORDER BY p.productId ASC")
+    List<Product> findAllActiveForUpdateOrderByIdAsc(@Param("ids") Collection<String> ids);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Product p WHERE p.productId IN :ids ORDER BY p.productId ASC")
+    List<Product> findAllByIdsForUpdateOrderByIdAsc(@Param("ids") Collection<String> ids);
 
     @Query("SELECT COUNT(p) FROM Product p WHERE p.category.categoryId = :categoryId")
     long countByCategoryId(@Param("categoryId") String categoryId);

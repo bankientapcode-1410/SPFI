@@ -637,9 +637,9 @@ public List<CategoryTreeDTO> buildHierarchy(List<Category> allCategories) {
 ```
 
 #### D. Chiến lược Cache Redis cho Cây Danh mục
-* **Cơ chế:** Spring Cache `@Cacheable(cacheNames = "category", key = "'tree'")` trên `CategoryService.getTree()` $\rightarrow$ khóa Redis `category::tree`, TTL 24 giờ, serializer JSON.
-* **Eviction:** `createCategory`, `updateCategory`, `deleteCategory` gắn `@CacheEvict(cacheNames = "category", allEntries = true)` — chạy **sau khi transaction commit** (cấu hình `TransactionAwareCacheManagerProxy`) để không nạp lại dữ liệu cũ trước khi commit.
-* **Fallback:** Redis lỗi $\rightarrow$ `CacheErrorHandler` log WARN và truy vấn trực tiếp DB, không trả lỗi cho client.
+* **Cơ chế:** Spring Cache `@Cacheable(cacheNames = "category", key = "'tree'")` trên `CategoryService.getTree()` $\rightarrow$ khóa Redis `category::tree`, TTL 24 giờ, serializer JSON (đăng ký `JavaTimeModule` cho `LocalDateTime`) được cấu hình trong `com.smartpc.common.config.CacheConfig`.
+* **Eviction:** `createCategory`, `updateCategory`, `deleteCategory` gắn `@CacheEvict(cacheNames = "category", allEntries = true)` — chạy **sau khi transaction commit** (cấu hình `.transactionAware()` trên `RedisCacheManager` trong `CacheConfig`) để không nạp lại dữ liệu cũ trước khi commit.
+* **Fallback:** Redis lỗi hoặc offline (VD: chế độ `dev full` cục bộ) $\rightarrow$ `CacheErrorHandler` trong `CacheConfig` log WARN (giới hạn tần suất tránh spam log) và truy vấn trực tiếp DB, không trả lỗi HTTP 500 cho client.
 
 ---
 
@@ -877,7 +877,7 @@ Bám sát bộ màn hình mẫu trong `docs/screens/screen0.png` $\rightarrow$ `
    * **Huy hiệu cam kết bên phải:** `✓ Chính hãng 100%` (`text-emerald-600`) và `⚡ Giao nhanh 2h` (`text-smart-blue`).
 3. **Tầng 3 — Thanh Danh mục Phổ biến / Submenu Quản trị (Sáng):**
    * **Trên các trang Storefront:** Nền xám sáng (`bg-slate-50/90 border-b border-slate-200/70`) hiển thị lối tắt `Phổ biến:` (`CPU / Vi xử lý`, `VGA / Card đồ họa`, `Mainboard / Bo mạch chủ`, `RAM`, `Ổ cứng SSD`, `Nguồn PSU`, `Vỏ Case`, `Tản nhiệt & Phụ kiện`) liên kết trực tiếp tới `?category=<code>`, cùng huy hiệu trạng thái xanh lá `● AI Compatibility Engine V4.2 Sẵn sàng`.
-   * **Trên các trang Admin (`/admin/*`):** Thanh điều hướng con nền sáng ấm (`bg-amber-50/80 border-b border-amber-200/80 text-slate-700`) cho phép chuyển nhanh giữa `Linh kiện & Vector Specs (UC5)` và `Cây Danh Mục (2 Cấp)`.
+   * **Trên các trang Admin (`/admin/*`):** Thanh điều hướng con nền sáng ấm (`bg-amber-50/80 border-b border-amber-200/80 text-slate-700`) cho phép chuyển nhanh giữa `Linh kiện & Vector Specs` và `Cây Danh Mục (2 Cấp)` (không gắn mã nội bộ `UCx` lên nhãn hiển thị).
 4. **Chân trang (`Footer`):** Nền trắng sáng (`bg-white border-t border-slate-200 text-slate-600`) đồng bộ với các màn hình mẫu `screen1.png`, `screen3.png`, `screen5a.png`, `screen6.png`.
 
 #### A. Giao diện Duyệt Danh mục (`CategoryBrowsePage.tsx`)
@@ -995,7 +995,7 @@ Bám sát mockup `docs/screens/screen1.png` và `docs/screens/screen3.png`:
 * Chỉ cache `page = 0` của API công khai. Khóa: `prodlist:v{ns}:{sha1(canonicalQuery)}` — `canonicalQuery` là chuỗi tham số đã sắp xếp & chuẩn hóa (brand sắp xếp, uppercase).
 * `ns` là số nguyên lưu ở `prodlist:ns`. `evictAll()` = `INCR prodlist:ns` $\rightarrow$ toàn bộ khóa cũ tự vô hiệu (hết hạn theo TTL), không cần `KEYS/SCAN`.
 * `evictAll()` được gọi **sau commit** khi: tạo/sửa/soft delete sản phẩm, đổi `is_active`, đổi giá. Riêng trừ kho checkout (UC4) **không** evict — TTL ngắn **120 giây** chấp nhận được vì danh sách công khai chỉ hiển thị trạng thái `in_stock` (`true`/`false`), còn trạng thái sẵn sàng mua chính xác luôn được kiểm tra lại tại `GET /products/{id}` (không cache) và kiểm tra `stock_quantity >= qty` nguyên tử tại checkout.
-* Redis lỗi $\rightarrow$ bỏ qua cache, truy vấn DB.
+* Redis lỗi / offline $\rightarrow$ kích hoạt circuit-breaker cooldown (30 giây), log WARN một lần và chuyển trực tiếp sang `inMemoryCache` dự phòng để không làm chậm request hoặc spam log.
 
 ---
 

@@ -73,7 +73,7 @@ export const DynamicSpecsEditor: React.FC<DynamicSpecsEditorProps> = ({
         <h4 className="font-bold text-sm text-smart-navy flex items-center gap-1.5">
           <span>Thông số kỹ thuật JSON Specs ({specMetadata.category_code})</span>
           <span className="text-[11px] font-normal text-slate-400">
-            (Bắt buộc cho Rule Engine UC6 & AI Vector UC1)
+            (Bắt buộc cho Rule Engine & AI Vector)
           </span>
         </h4>
       </div>

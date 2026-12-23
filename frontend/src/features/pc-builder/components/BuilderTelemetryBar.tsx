@@ -271,7 +271,7 @@ export const BuilderTelemetryBar: React.FC<BuilderTelemetryBarProps> = ({
         </div>
 
         <div className="text-[11px] text-slate-500 mt-1.5">
-          Đối soát tự động qua Rule Engine UC6
+          Đối soát tự động qua Rule Engine
         </div>
       </div>
 
@@ -283,8 +283,8 @@ export const BuilderTelemetryBar: React.FC<BuilderTelemetryBarProps> = ({
               Chỉ số cân bằng
             </span>
             <span
-              title="Ước lượng nhanh dựa trên benchmark_score của CPU/GPU; phân tích nghẽn cổ chai theo từng tựa game sẽ có tại PC Profile (UC3)"
-              aria-label="Ước lượng nhanh dựa trên benchmark_score của CPU/GPU; phân tích nghẽn cổ chai theo từng tựa game sẽ có tại PC Profile (UC3)"
+              title="Ước lượng nhanh dựa trên benchmark_score của CPU/GPU; phân tích nghẽn cổ chai theo từng tựa game sẽ có tại PC Profile"
+              aria-label="Ước lượng nhanh dựa trên benchmark_score của CPU/GPU; phân tích nghẽn cổ chai theo từng tựa game sẽ có tại PC Profile"
               className="text-slate-400 hover:text-smart-blue cursor-help inline-flex items-center"
             >
               <Info className="w-3.5 h-3.5" />

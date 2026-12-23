@@ -92,7 +92,7 @@ export const AdminCategoryPage: React.FC = () => {
             <span>Quản trị Cây Danh Mục (2 Cấp Phân Cấp)</span>
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Cấu trúc Adjacency List (Nhóm cấp 1 &rarr; Danh mục lá cấp 2). Mã category_code được tham chiếu bởi Hardware Rule Engine (UC6)
+            Cấu trúc Adjacency List (Nhóm cấp 1 &rarr; Danh mục lá cấp 2). Mã category_code được tham chiếu bởi Hardware Rule Engine
           </p>
         </div>
 
@@ -205,7 +205,7 @@ export const AdminCategoryPage: React.FC = () => {
                             {child.has_schema ? (
                               <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full ml-2">
                                 <ShieldCheck className="w-3 h-3 text-emerald-600" />
-                                <span>Có Schema UC6</span>
+                                <span>Có Schema Specs</span>
                               </span>
                             ) : (
                               <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full ml-2">

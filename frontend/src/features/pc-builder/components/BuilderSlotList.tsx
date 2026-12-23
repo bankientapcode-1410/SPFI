@@ -22,6 +22,7 @@ interface BuilderSlotListProps {
   onOpenPicker: (slotCode: AllBuilderSlotCode) => void;
   onRemoveItem: (slotCode: AllBuilderSlotCode, productId: string) => void;
   onUpdateQuantity: (slotCode: AllBuilderSlotCode, productId: string, delta: number) => void;
+  headerAction?: React.ReactNode;
   renderSlotBanner?: (
     slotCode: AllBuilderSlotCode,
     diagnostic?: SlotDiagnosticDTO
@@ -36,6 +37,7 @@ export const BuilderSlotList: React.FC<BuilderSlotListProps> = ({
   onOpenPicker,
   onRemoveItem,
   onUpdateQuantity,
+  headerAction,
   renderSlotBanner,
 }) => {
   const selectedCoreCount = CORE_SLOT_CONFIGS.filter(
@@ -93,13 +95,20 @@ export const BuilderSlotList: React.FC<BuilderSlotListProps> = ({
 
       {/* Section 1: Core Hardware Slots + Internal Optional Storage */}
       <div className="space-y-3">
-        <div className="flex items-center justify-between px-1">
-          <h2 className="text-sm font-extrabold text-smart-navy uppercase tracking-wider">
-            Linh kiện cốt lõi ({selectedCoreCount}/{TOTAL_CORE_SLOTS})
-          </h2>
-          <span className="text-xs text-slate-500">
-            Kiểm tra tương thích tự động bởi Rule Engine UC6
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h2 className="text-sm font-extrabold text-smart-navy uppercase tracking-wider">
+              Linh kiện cốt lõi ({selectedCoreCount}/{TOTAL_CORE_SLOTS})
+            </h2>
+            <span className="text-xs text-slate-500 hidden sm:inline">
+              • Kiểm tra tương thích tự động bởi Rule Engine
+            </span>
+          </div>
+          {headerAction && (
+            <div className="flex items-center gap-2 flex-shrink-0">
+              {headerAction}
+            </div>
+          )}
         </div>
 
         <div className="space-y-3">

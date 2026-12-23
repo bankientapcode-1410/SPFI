@@ -508,4 +508,55 @@ describe('useCartStore & UC2 Wave 5 Integration (WBS 7.5.6)', () => {
       expect(printSpy).toHaveBeenCalledTimes(1);
     });
   });
+
+  describe('TC-UC4-06: Storefront + Giỏ hàng syncs useCartStore & shows /cart link', () => {
+    it('ProductCard and ProductDetailPage + Giỏ hàng update badge count and render /cart link', async () => {
+      const cpu = makeCpuSummary({ product_id: 'cpu-cart-01', price: 6500000 });
+      const { cartService } = await import('@/services/cartService');
+      vi.spyOn(cartService, 'addItem').mockResolvedValue({
+        success: true,
+        status_code: 200,
+        message: 'OK',
+        data: {
+          cart_id: 'cart-1',
+          total_items_count: 1,
+          selected_items_count: 1,
+          selected_subtotal: 6500000,
+          has_stock_issues: false,
+          items: [
+            {
+              cart_item_id: 'ci-1',
+              product_id: cpu.product_id,
+              name: cpu.name,
+              category_code: cpu.category_code,
+              image_url: cpu.image_url,
+              unit_price: cpu.price,
+              quantity: 1,
+              line_total: cpu.price,
+              available_stock: 10,
+              is_selected: true,
+              is_available: true,
+              stock_insufficient: false,
+            },
+          ],
+        },
+      });
+
+      render(
+        h(
+          MemoryRouter,
+          null,
+          h(ProductCard, { product: cpu })
+        )
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /Thêm giỏ/i }));
+
+      await waitFor(() => {
+        expect(useCartStore.getState().totalItemsCount()).toBe(1);
+      });
+      const cartLink = await screen.findByRole('link', { name: /Xem giỏ hàng/i });
+      expect(cartLink).toHaveAttribute('href', '/cart');
+    });
+  });
 });

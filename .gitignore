@@ -42,6 +42,7 @@ backend/.mvn/wrapper/maven-wrapper.jar
 # Environment Variables & Secrets
 .env
 .env.*
+!.env.example
 *.env
 **/.env
 **/.env.*

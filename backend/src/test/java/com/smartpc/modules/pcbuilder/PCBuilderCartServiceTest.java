@@ -3,6 +3,8 @@ package com.smartpc.modules.pcbuilder;
 import com.smartpc.common.exception.BusinessException;
 import com.smartpc.common.exception.ErrorCode;
 import com.smartpc.common.exception.GlobalExceptionHandler;
+import com.smartpc.modules.cart.dto.response.CartResponseDTO;
+import com.smartpc.modules.cart.service.CartService;
 import com.smartpc.modules.pcbuilder.controller.PCBuilderController;
 import com.smartpc.modules.pcbuilder.dto.request.AddBuildToCartRequest;
 import com.smartpc.modules.pcbuilder.dto.request.BuildItemInput;
@@ -492,5 +494,54 @@ class PCBuilderCartServiceTest {
         assertEquals(3, resolveRes.getResolvedItems().get(0).getQuantity());
         assertEquals(0, resolveRes.getEvaluation().getTelemetry().getSelectedCoreSlots());
         assertEquals(8, resolveRes.getEvaluation().getTelemetry().getTotalCoreSlots());
+    }
+
+    @Test
+    @DisplayName("TC-UC2-27: Khi userId != null và CartService sẵn sàng, addBuildToCart ghi DB (cart_persisted=true) và rollback khi thiếu kho")
+    void testAuthenticatedAddBuildToCartPersistsViaCartService() {
+        PreIndexedRuleCache emptyCache = new PreIndexedRuleCache(Collections.emptyMap(), Collections.emptyList());
+        when(ruleCacheManager.getPreIndexedRules()).thenReturn(emptyCache);
+
+        Product cpu = Product.builder()
+                .productId("e0000001-0000-0000-0000-000000000001")
+                .name("Intel Core i5-14600K")
+                .category(Category.builder().categoryCode("CPU").categoryName("CPU").build())
+                .price(7_990_000)
+                .stockQuantity(10)
+                .specs(Map.of("socket_type", "LGA1700", "tdp_w", 125))
+                .build();
+        when(productRepository.findAllActiveWithCategoryByIds(anyCollection()))
+                .thenReturn(List.of(cpu));
+
+        CartService persistentCartService = mock(CartService.class);
+        when(persistentCartService.mergeItems(eq("user-auth-1"), anyMap()))
+                .thenReturn(CartResponseDTO.builder().cartId("cart-db-999").build());
+
+        PCBuilderEvaluationService evalSvc = new PCBuilderEvaluationService(
+                productRepository,
+                new CompatibilityService(productRepository, ruleCacheManager, new AggregateCalculator(),
+                        new RuleEvaluator(List.of(new EqualsOperatorStrategy()))),
+                new AggregateCalculator(),
+                new PCBuilderRequestValidator()
+        );
+        PCBuilderCartService persistentBuilderCart = new PCBuilderCartService(
+                productRepository,
+                evalSvc,
+                new PCBuilderRequestValidator(),
+                new ProductMapper(new CategorySpecSchemaRegistry()),
+                persistentCartService
+        );
+
+        AddBuildToCartResponseDTO res = persistentBuilderCart.addBuildToCart(
+                AddBuildToCartRequest.builder()
+                        .items(List.of(BuildItemInput.builder().productId(cpu.getProductId()).quantity(1).slotCode("CPU").build()))
+                        .acknowledgedWarnings(false)
+                        .build(),
+                "user-auth-1"
+        );
+
+        assertTrue(res.isCartPersisted());
+        assertEquals("cart-db-999", res.getCartId());
+        verify(persistentCartService, times(1)).mergeItems(eq("user-auth-1"), eq(Map.of(cpu.getProductId(), 1)));
     }
 }

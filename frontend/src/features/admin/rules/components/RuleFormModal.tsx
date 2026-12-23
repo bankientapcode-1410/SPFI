@@ -123,7 +123,7 @@ export const RuleFormModal: React.FC<Props> = ({
                   </span>
                 </>
               ) : (
-                'Tạo Mới Quy Tắc Tương Thích (UC6)'
+                'Tạo Mới Quy Tắc Tương Thích'
               )}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">

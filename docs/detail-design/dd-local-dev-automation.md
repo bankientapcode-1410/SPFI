@@ -5,9 +5,9 @@
 | Thuộc tính | Giá trị Chi tiết |
 | :--- | :--- |
 | **Mã tài liệu (Document ID)** | `DD-LOCAL-DEV-AUTOMATION` |
-| **Phiên bản (Version)** | `v1.4` (Cập nhật `.\dev.cmd full` chạy đơn terminal, không mở cửa sổ PowerShell mới) |
-| **Package Backend liên quan** | `com.smartpc.modules.product` & `com.smartpc` (Cross-cutting Developer Tooling, Migration & Seed) |
-| **Thư mục Script & Migrations** | `scripts/dev.ps1`, `scripts/seed-inventory.ps1`, `scripts/seed-products.sql`, `backend/src/main/resources/db/migration/V5__seed_product_inventory.sql`, `dev.cmd`, `.vscode/launch.json`, `.vscode/tasks.json` |
+| **Phiên bản (Version)** | `v1.5` (Nạp `.env` tự động cho Backend, phòng hộ `Get-Service`/`Start-Service`, làm sạch & flush `logs/backend-dev.log`, chờ cổng `3000` sẵn sàng trước khi mở trình duyệt, bind dual-stack Vite và fallback cache Redis khi Redis offline ở chế độ `dev full`) |
+| **Package Backend liên quan** | `com.smartpc.common.config` (`CacheConfig`), `com.smartpc.modules.product` & `com.smartpc` (Cross-cutting Developer Tooling, Migration & Seed) |
+| **Thư mục Script & Migrations** | `scripts/dev.ps1`, `scripts/seed-inventory.ps1`, `scripts/seed-products.sql`, `frontend/vite.config.ts`, `backend/src/main/java/com/smartpc/common/config/CacheConfig.java`, `backend/src/main/java/com/smartpc/modules/product/cache/ProductListCacheManager.java`, `backend/src/main/resources/application-dev.yml`, `backend/src/main/resources/db/migration/V5__seed_product_inventory.sql`, `dev.cmd`, `.vscode/launch.json`, `.vscode/tasks.json` |
 | **Use-Case liên quan** | Cross-cutting Local Development, Demo, Infrastructure Bootstrap, UC1a (Catalog), UC2 (PC Builder), UC4 (Kho hàng & Giỏ hàng), UC5 (Specs) |
 | **Mã phân rã WBS** | `7.0` (Developer Experience, Localhost Demo & Runtime Orchestration) & `7.2.2` (Kho hàng & Sản phẩm mẫu) |
 | **Nền tảng mục tiêu** | Windows PowerShell 5.1+ / PowerShell 7+, Docker Compose, Node.js 20+, Java 25 LTS, MySQL 8.0 |
@@ -210,6 +210,10 @@ sequenceDiagram
 | `ENV-SEED-01` | Seed SQL Script | Kiểm tra sự tồn tại của `scripts/seed-products.sql` hoặc `V5__seed_product_inventory.sql` | Thông báo thiếu file seed, fallback sang tạo file mẫu | `31` |
 | `ENV-SEED-02` | MySQL Connection | Kiểm tra khả năng kết nối tới MySQL host/port | Thử cổng 3306 (local) rồi fallback sang cổng 3307 (docker) | `32` |
 | `ENV-SEED-03` | Foreign Key Check | Kiểm tra 8 danh mục cha đã tồn tại trong bảng `categories` | Tự động chạy nạp `V2__seed_rules.sql` trước khi nạp sản phẩm | `33` |
+| `ENV-DEV-01` | `.env` Loader (`Import-DotEnv`) | Đọc file `.env` tại gốc dự án trước khi chạy `backend` / `full` | Chỉ nạp biến chưa có trong môi trường shell hiện tại; cập nhật `$MySqlPort` theo `DB_PORT` nếu có | `0` |
+| `ENV-DEV-02` | Service Control Manager (`Get-Service`/`Start-Service`) | Kiểm tra / khởi động dịch vụ Windows `MySQL*` | Bọc `try/catch` để không làm vỡ kịch bản dưới `$ErrorActionPreference = "Stop"` khi chạy không có quyền quản trị SCM | `0` |
+| `ENV-DEV-03` | Frontend Readiness & Port Conflict | Kiểm tra cổng `3000` trước khi khởi động Vite và poll cổng sẵn sàng trước khi mở trình duyệt | Nếu cổng `3000` đã chiếm dụng thì cảnh báo rõ PID/cách dừng (`.\dev.cmd stop`); khi khởi chạy mới, background job poll cổng `3000` (tối đa 20s) trước khi gọi `Start-Process` thay vì `Start-Sleep 2` cố định | `0` |
+| `ENV-DEV-04` | Redis Offline Resilience (`dev full`) | Chạy `dev.cmd full` không bật Redis (`localhost:6379`) | `CacheConfig` cung cấp `CacheErrorHandler` (log WARN & fallback truy vấn DB, không trả HTTP 500 trên `/api/v1/categories`), đồng thời `ProductListCacheManager` kích hoạt circuit-breaker cooldown 30s chuyển sang `inMemoryCache` | `0` |
 
 ---
 
@@ -323,4 +327,6 @@ INSERT IGNORE INTO products (
 | `DEV-TC-10` | Hiển thị sản phẩm kho hàng trên Storefront UI | Mở `http://localhost:3000/products` sau khi khởi động | Giao diện hiển thị các card sản phẩm thực tế từ cơ sở dữ liệu thay vì mock rỗng. |
 | `DEV-TC-11` | Nhấn F5 / Fn+F5 khởi chạy Frontend tự động | Nhấn F5 trong IDE | IDE tự khởi động background task `npm: dev (frontend)`, nhận diện port 3000 sẵn sàng, và mở trình duyệt tại `http://localhost:3000`. |
 | `DEV-TC-12` | Hỗ trợ cả Chrome và Edge khi Launch F5 | Chọn cấu hình Edge hoặc Chrome | Trình duyệt tương ứng khởi động không lỗi và mở đúng Storefront. |
-| `DEV-TC-13` | Khởi chạy `.\dev.cmd full` trên duy nhất 1 terminal | Chạy `.\dev.cmd full` trong PowerShell/IDE terminal | Không bật cửa sổ PowerShell mới; log khởi động Backend stream tại chỗ vào `logs/backend-dev.log`, sau đó Vite chạy ngay trên terminal hiện tại; khi thoát (`q`/`Ctrl+C`) Backend trên cổng `8080` được dọn sạch. |
+| `DEV-TC-13` | Khởi chạy `.\dev.cmd full` trên duy nhất 1 terminal | Chạy `.\dev.cmd full` trong PowerShell/IDE terminal | Không bật cửa sổ PowerShell mới; reset sạch `logs/backend-dev.log`, stream log khởi động tại chỗ (flush đủ dòng cuối nếu crash), sau đó Vite chạy ngay trên terminal hiện tại và chờ cổng `3000` sẵn sàng rồi mới mở trình duyệt; khi thoát (`q`/`Ctrl+C`) Backend trên cổng `8080` được dọn sạch. |
+| `DEV-TC-14` | Chạy `.\dev.cmd full` khi Redis (`6379`) tắt | Mở `http://localhost:3000/`, `/admin/categories`, `/products` | `GET /api/v1/categories` và `GET /api/v1/products` đều trả `HTTP 200` (không lỗi `500 RedisConnectionFailureException`); `ProductListCacheManager` fallback sang `inMemoryCache` trong thời gian cooldown mà không spam lỗi Redis trên mỗi request. |
+| `DEV-TC-15` | Khả năng truy cập Frontend qua cả `localhost` và `127.0.0.1` + nạp `.env` | `.\dev.cmd full` với `.env` chứa `DB_USER`/`DB_PASSWORD` và truy cập `http://127.0.0.1:3000` + `http://localhost:3000` | Backend nhận đúng biến từ `.env`, kết nối MySQL thành công; cả hai địa chỉ `localhost:3000` và `127.0.0.1:3000` đều phản hồi `HTTP 200`. |

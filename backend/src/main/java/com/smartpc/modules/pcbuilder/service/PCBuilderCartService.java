@@ -3,6 +3,8 @@ package com.smartpc.modules.pcbuilder.service;
 import com.smartpc.common.exception.BusinessException;
 import com.smartpc.common.exception.ErrorCode;
 import com.smartpc.common.response.FieldErrorDTO;
+import com.smartpc.modules.cart.dto.response.CartResponseDTO;
+import com.smartpc.modules.cart.service.CartService;
 import com.smartpc.modules.pcbuilder.dto.request.AddBuildToCartRequest;
 import com.smartpc.modules.pcbuilder.dto.request.BuildItemInput;
 import com.smartpc.modules.pcbuilder.dto.request.ResolveBuildRequest;
@@ -22,6 +24,7 @@ import com.smartpc.modules.product.repository.ProductRepository;
 import com.smartpc.modules.ruleengine.dto.CompatibilityResult.ViolationDetail;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -46,18 +49,33 @@ public class PCBuilderCartService {
     private final PCBuilderEvaluationService evaluationService;
     private final PCBuilderRequestValidator requestValidator;
     private final ProductMapper productMapper;
+    private final CartService persistentCartService;
 
     @Autowired
     public PCBuilderCartService(
             ProductRepository productRepository,
             PCBuilderEvaluationService evaluationService,
             PCBuilderRequestValidator requestValidator,
-            ProductMapper productMapper
+            ProductMapper productMapper,
+            @Nullable CartService persistentCartService
     ) {
         this.productRepository = productRepository;
         this.evaluationService = evaluationService;
         this.requestValidator = requestValidator;
         this.productMapper = productMapper;
+        this.persistentCartService = persistentCartService;
+    }
+
+    /**
+     * Constructor 4 tham số giữ tương thích ngược cho các unit test UC2 (resolveShareBuild / Guest Mode).
+     */
+    public PCBuilderCartService(
+            ProductRepository productRepository,
+            PCBuilderEvaluationService evaluationService,
+            PCBuilderRequestValidator requestValidator,
+            ProductMapper productMapper
+    ) {
+        this(productRepository, evaluationService, requestValidator, productMapper, null);
     }
 
     /**
@@ -68,7 +86,7 @@ public class PCBuilderCartService {
             PCBuilderEvaluationService evaluationService,
             PCBuilderRequestValidator requestValidator
     ) {
-        this(productRepository, evaluationService, requestValidator, null);
+        this(productRepository, evaluationService, requestValidator, null, null);
     }
 
     /**
@@ -184,14 +202,17 @@ public class PCBuilderCartService {
                     .build());
         }
 
-        // UC0/UC4 chưa kích hoạt persistent cart -> Guest Mode hoặc fallback an toàn trả cart_persisted = false
-        if (userId != null && !userId.isBlank()) {
-            log.debug("Authenticated cart persistence (UC4) chưa kích hoạt, tạm trả Guest payload cho userId={}", userId);
+        boolean cartPersisted = false;
+        String persistedCartId = null;
+        if (userId != null && !userId.isBlank() && persistentCartService != null) {
+            CartResponseDTO persistedCart = persistentCartService.mergeItems(userId, context.quantityMap());
+            cartPersisted = true;
+            persistedCartId = persistedCart.getCartId();
         }
 
         return AddBuildToCartResponseDTO.builder()
-                .cartPersisted(false)
-                .cartId(null)
+                .cartPersisted(cartPersisted)
+                .cartId(persistedCartId)
                 .gateStatus(context.evaluation().getGateStatus())
                 .addedItemsCount(addedItemsCount)
                 .subtotalPrice(subtotalPrice)

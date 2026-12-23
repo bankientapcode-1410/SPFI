@@ -152,7 +152,7 @@ export const AdminRuleListPage: React.FC = () => {
         <div>
           <div className="flex items-center gap-2 text-xs font-bold text-amber-700 uppercase tracking-wider mb-1">
             <Sliders className="w-4 h-4 text-amber-600" />
-            Phân Hệ Quản Trị Hệ Thống (UC6 & WBS 7.4)
+            Phân Hệ Quản Trị Hệ Thống
           </div>
           <h1 className="text-2xl font-black text-slate-800 tracking-tight">
             Quản Lý Tập Luật Tương Thích Phần Cứng

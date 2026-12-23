@@ -371,9 +371,9 @@ sequenceDiagram
 Khi bổ sung trang Quản trị Tập luật (`/admin/rules`) vào `frontend/src/App.tsx`:
 * **Giữ nguyên 100% thiết kế Bright Global Header 3 tầng** theo quy định dự án.
 * Tại **Tầng 3 — Thanh Submenu Quản trị (`bg-amber-50/90 border-t border-amber-200/80`)**, hiển thị các lối tắt quản trị đồng nhất:
-  1. `Linh kiện & Vector Specs (UC5)` (`/admin/products`)
+  1. `Linh kiện & Vector Specs` (`/admin/products`)
   2. `Cây Danh Mục (2 Cấp)` (`/admin/categories`)
-  3. `Tập Luật Tương Thích (UC6)` (`/admin/rules`, kèm icon `Scale` hoặc `Sliders` màu `text-amber-600`, active `bg-white text-amber-800 font-bold border border-amber-300 shadow-sm`).
+  3. `Tập Luật Tương Thích` (`/admin/rules`, kèm icon `Scale` hoặc `Sliders` màu `text-amber-600`, active `bg-white text-amber-800 font-bold border border-amber-300 shadow-sm`).
 
 Bố cục màn hình `AdminRuleListPage.tsx` gồm 2 khu vực trực quan:
 1. **Danh sách & Bộ lọc Tập luật (`RuleFilterBar.tsx` & `RuleTable.tsx`):**

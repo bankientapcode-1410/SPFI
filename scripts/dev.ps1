@@ -37,6 +37,41 @@ $BackendPort = 8080
 $MySqlPort = 3306
 $RedisPort = 6379
 
+function Import-DotEnv {
+    $dotEnvPath = Join-Path $ProjectRoot ".env"
+    if (-not (Test-Path $dotEnvPath)) { return }
+    try {
+        $lines = Get-Content -Path $dotEnvPath -ErrorAction SilentlyContinue
+        foreach ($rawLine in $lines) {
+            if ($null -eq $rawLine) { continue }
+            $line = $rawLine.Trim()
+            if ([string]::IsNullOrWhiteSpace($line) -or $line.StartsWith("#")) { continue }
+            $eqIdx = $line.IndexOf("=")
+            if ($eqIdx -le 0) { continue }
+            $key = $line.Substring(0, $eqIdx).Trim()
+            $val = $line.Substring($eqIdx + 1).Trim()
+            if (($val.StartsWith('"') -and $val.EndsWith('"')) -or ($val.StartsWith("'") -and $val.EndsWith("'"))) {
+                if ($val.Length -ge 2) {
+                    $val = $val.Substring(1, $val.Length - 2)
+                }
+            }
+            if (-not [string]::IsNullOrWhiteSpace($key)) {
+                $existing = [System.Environment]::GetEnvironmentVariable($key, "Process")
+                if ([string]::IsNullOrEmpty($existing)) {
+                    [System.Environment]::SetEnvironmentVariable($key, $val, "Process")
+                }
+            }
+        }
+        if ($env:DB_PORT -and ($env:DB_PORT -match '^\d+$')) {
+            $script:MySqlPort = [int]$env:DB_PORT
+        }
+    } catch {
+        Write-Host "[WARN] Failed to parse .env file: $($_.Exception.Message)" -ForegroundColor Yellow
+    }
+}
+
+Import-DotEnv
+
 # ============================================================================
 # Helper Output Functions
 # ============================================================================
@@ -68,10 +103,56 @@ function Test-TcpPort {
     param([int]$Port)
     try {
         $connections = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
-        return ($null -ne $connections)
-    } catch {
-        return $false
+        if ($null -ne $connections) {
+            return $true
+        }
+    } catch {}
+
+    foreach ($targetHost in @("127.0.0.1", "::1")) {
+        try {
+            $client = New-Object System.Net.Sockets.TcpClient
+            $iar = $client.BeginConnect($targetHost, $Port, $null, $null)
+            $connected = $iar.AsyncWaitHandle.WaitOne(150, $false) -and $client.Connected
+            if ($connected) {
+                $client.EndConnect($iar)
+                $client.Close()
+                return $true
+            }
+            $client.Close()
+        } catch {}
     }
+    return $false
+}
+
+function Try-StartMySqlService {
+    if ($MySqlPort -ne 3306) {
+        Write-Host "[WARN] (ENV-MYSQL-01) MySQL is not listening on configured port $MySqlPort. Ensure your MySQL server/container is running." -ForegroundColor Yellow
+        return
+    }
+    Write-Host "[WARN] (ENV-MYSQL-01) MySQL is not listening on port $MySqlPort. Attempting to start MySQL80 service..." -ForegroundColor Yellow
+    try {
+        Start-Service -Name "MySQL80" -ErrorAction Stop
+    } catch {
+        Write-Host "[WARN] Could not auto-start Windows service MySQL80 ($($_.Exception.Message)). Ensure MySQL is running on port $MySqlPort." -ForegroundColor Yellow
+    }
+}
+
+function Get-PortOwnerSummary {
+    param([int]$Port)
+    try {
+        $conns = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
+        if ($conns) {
+            $pids = $conns | Select-Object -ExpandProperty OwningProcess -Unique
+            $parts = @()
+            foreach ($procId in $pids) {
+                $proc = Get-Process -Id $procId -ErrorAction SilentlyContinue
+                $procName = if ($proc) { $proc.ProcessName } else { "PID" }
+                $parts += "$procName (PID: $procId)"
+            }
+            return ($parts -join ", ")
+        }
+    } catch {}
+    return "unknown process"
 }
 
 function Resolve-JavaEnvironment {
@@ -128,7 +209,12 @@ function Get-EnvironmentStatus {
     $mvnCmd = Get-Command mvn -ErrorAction SilentlyContinue
     $dockerCmd = Get-Command docker -ErrorAction SilentlyContinue
     $mysqlExe = Resolve-MySqlClient
-    $mysqlSvc = Get-Service -Name "MySQL*" -ErrorAction SilentlyContinue | Select-Object -First 1
+    $mysqlSvc = $null
+    try {
+        $mysqlSvc = Get-Service -Name "MySQL*" -ErrorAction SilentlyContinue | Select-Object -First 1
+    } catch {
+        $mysqlSvc = $null
+    }
 
     $nodeVersion = if ($nodeCmd) { (& node -v 2>$null) } else { $null }
     $npmVersion = if ($npmCmd) { (& npm -v 2>$null) } else { $null }
@@ -206,9 +292,9 @@ function Show-EnvironmentReport {
     Write-Host "  [2] ACTIVE SERVICES & PORTS" -ForegroundColor Yellow
 
     if ($status.MySqlRunning) {
-        Write-StatusLine "MySQL Server (3306)" "RUNNING" "Service: $($status.MySqlService)" "Green"
+        Write-StatusLine "MySQL Server ($MySqlPort)" "RUNNING" "Service: $($status.MySqlService)" "Green"
     } else {
-        Write-StatusLine "MySQL Server (3306)" "STOPPED" "Service: $($status.MySqlService)" "Yellow"
+        Write-StatusLine "MySQL Server ($MySqlPort)" "STOPPED" "Service: $($status.MySqlService)" "Yellow"
     }
 
     if ($status.RedisRunning) {
@@ -245,6 +331,13 @@ function Start-FrontendService {
         exit 10
     }
 
+    if ($status.FrontendRunning) {
+        $owner = Get-PortOwnerSummary -Port $FrontendPort
+        Write-Host "[ERROR] (ENV-FE-PORT) Port $FrontendPort is already in use by $owner." -ForegroundColor Red
+        Write-Host "        Run '.\dev.cmd stop' first (or stop the existing process/container) to start a clean Frontend dev server." -ForegroundColor Yellow
+        exit 12
+    }
+
     if (-not $status.HasNodeModules) {
         Write-Host "[INFO] (ENV-FE-DEPS) Installing frontend dependencies (npm install)..." -ForegroundColor Yellow
         Push-Location $FrontendDir
@@ -268,9 +361,26 @@ function Start-FrontendService {
     Write-Host ""
 
     if ($OpenBrowserWindow -and (-not $NoBrowser)) {
-        Start-Job -ScriptBlock {
-            Start-Sleep -Seconds 2
-            Start-Process "http://localhost:3000"
+        Start-Job -ArgumentList $FrontendPort -ScriptBlock {
+            param($port)
+            $deadline = (Get-Date).AddSeconds(20)
+            while ((Get-Date) -lt $deadline) {
+                foreach ($targetHost in @("127.0.0.1", "::1")) {
+                    try {
+                        $client = New-Object System.Net.Sockets.TcpClient
+                        $iar = $client.BeginConnect($targetHost, $port, $null, $null)
+                        if ($iar.AsyncWaitHandle.WaitOne(250, $false) -and $client.Connected) {
+                            $client.EndConnect($iar)
+                            $client.Close()
+                            Start-Process "http://localhost:$port"
+                            return
+                        }
+                        $client.Close()
+                    } catch {}
+                }
+                Start-Sleep -Milliseconds 300
+            }
+            Start-Process "http://localhost:$port"
         } | Out-Null
     }
 
@@ -295,8 +405,7 @@ function Start-BackendService {
     }
 
     if (-not $status.MySqlRunning) {
-        Write-Host "[WARN] (ENV-MYSQL-01) MySQL is not listening on port 3306. Attempting to start MySQL80 service..." -ForegroundColor Yellow
-        Start-Service -Name "MySQL80" -ErrorAction SilentlyContinue
+        Try-StartMySqlService
     }
 
     Write-Host "[INFO] Starting SmartPC Backend on http://localhost:8080 ..." -ForegroundColor Green
@@ -317,15 +426,36 @@ function Start-BackendService {
 }
 
 function Stop-BackendOnPort {
-    $conns = Get-NetTCPConnection -LocalPort $BackendPort -State Listen -ErrorAction SilentlyContinue
-    if ($conns) {
-        $pids = $conns | Select-Object -ExpandProperty OwningProcess -Unique
-        foreach ($procId in $pids) {
-            if ($procId -gt 4) {
-                try {
-                    Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue
-                } catch {}
+    try {
+        $conns = Get-NetTCPConnection -LocalPort $BackendPort -State Listen -ErrorAction SilentlyContinue
+        if ($conns) {
+            $pids = $conns | Select-Object -ExpandProperty OwningProcess -Unique
+            foreach ($procId in $pids) {
+                if ($procId -gt 4) {
+                    try {
+                        Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue
+                    } catch {}
+                }
             }
+        }
+    } catch {}
+}
+
+function Write-NewBackendLogLines {
+    param(
+        [string]$LogPath,
+        [ref]$PrintedLines
+    )
+    if (Test-Path $LogPath) {
+        $lines = @(Get-Content -Path $LogPath -ErrorAction SilentlyContinue)
+        if ($lines.Count -lt $PrintedLines.Value) {
+            $PrintedLines.Value = 0
+        }
+        if ($lines.Count -gt $PrintedLines.Value) {
+            for ($i = $PrintedLines.Value; $i -lt $lines.Count; $i++) {
+                Write-Host "  [BE] $($lines[$i])" -ForegroundColor DarkGray
+            }
+            $PrintedLines.Value = $lines.Count
         }
     }
 }
@@ -342,6 +472,13 @@ function Start-FullStackLocal {
         return
     }
 
+    if ($status.FrontendRunning) {
+        $owner = Get-PortOwnerSummary -Port $FrontendPort
+        Write-Host "[ERROR] (ENV-FE-PORT) Port $FrontendPort is already in use by $owner." -ForegroundColor Red
+        Write-Host "        Run '.\dev.cmd stop' first to free port $FrontendPort before running '.\dev.cmd full'." -ForegroundColor Yellow
+        exit 12
+    }
+
     $backendProc = $null
     $startedBackendHere = $false
     $logsDir = Join-Path $ProjectRoot "logs"
@@ -350,8 +487,7 @@ function Start-FullStackLocal {
     try {
         if (-not $status.BackendRunning) {
             if (-not $status.MySqlRunning) {
-                Write-Host "[WARN] (ENV-MYSQL-01) MySQL is not listening on port 3306. Attempting to start MySQL80 service..." -ForegroundColor Yellow
-                Start-Service -Name "MySQL80" -ErrorAction SilentlyContinue
+                Try-StartMySqlService
             }
 
             if ($status.HasMaven) {
@@ -367,6 +503,9 @@ function Start-FullStackLocal {
                 New-Item -ItemType Directory -Path $logsDir -Force | Out-Null
             }
 
+            # Reset stale log file before launching Backend so startup logs stream cleanly
+            Remove-Item -Path $backendLogPath -Force -ErrorAction SilentlyContinue
+
             Write-Host "[INFO] Starting SmartPC Backend in background on http://localhost:8080 (same terminal, log: logs\backend-dev.log)..." -ForegroundColor Cyan
             $backendProc = Start-Process -FilePath "cmd.exe" `
                 -ArgumentList "/c", "($backendCmdString) > `"$backendLogPath`" 2>&1" `
@@ -380,22 +519,17 @@ function Start-FullStackLocal {
             $deadline = (Get-Date).AddSeconds($maxWaitSeconds)
 
             while ((Get-Date) -lt $deadline) {
-                if (Test-Path $backendLogPath) {
-                    $lines = @(Get-Content -Path $backendLogPath -ErrorAction SilentlyContinue)
-                    if ($lines.Count -gt $printedLines) {
-                        for ($i = $printedLines; $i -lt $lines.Count; $i++) {
-                            Write-Host "  [BE] $($lines[$i])" -ForegroundColor DarkGray
-                        }
-                        $printedLines = $lines.Count
-                    }
-                }
+                Write-NewBackendLogLines -LogPath $backendLogPath -PrintedLines ([ref]$printedLines)
 
                 if (Test-TcpPort -Port $BackendPort) {
+                    Write-NewBackendLogLines -LogPath $backendLogPath -PrintedLines ([ref]$printedLines)
                     Write-Host "[OK] Backend API (8080) is ready! Ongoing logs -> logs\backend-dev.log" -ForegroundColor Green
                     break
                 }
 
                 if ($backendProc.HasExited) {
+                    Start-Sleep -Milliseconds 200
+                    Write-NewBackendLogLines -LogPath $backendLogPath -PrintedLines ([ref]$printedLines)
                     Write-Host "[ERROR] Backend exited unexpectedly (ExitCode: $($backendProc.ExitCode)). Check logs\backend-dev.log" -ForegroundColor Red
                     exit 22
                 }
@@ -460,8 +594,7 @@ function Initialize-LocalDatabase {
     }
 
     if (-not $status.MySqlRunning) {
-        Write-Host "[INFO] Starting Windows service MySQL80..." -ForegroundColor Yellow
-        Start-Service -Name "MySQL80" -ErrorAction SilentlyContinue
+        Try-StartMySqlService
     }
 
     Write-Host ""
@@ -506,7 +639,10 @@ function Stop-AllDevServices {
     Write-Host "[INFO] Stopping local development processes on ports $FrontendPort and $BackendPort..." -ForegroundColor Yellow
 
     foreach ($port in @($FrontendPort, $BackendPort)) {
-        $conns = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue
+        $conns = $null
+        try {
+            $conns = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue
+        } catch {}
         if ($conns) {
             $pids = $conns | Select-Object -ExpandProperty OwningProcess -Unique
             foreach ($procId in $pids) {
@@ -528,7 +664,13 @@ function Stop-AllDevServices {
         Push-Location $ProjectRoot
         try {
             Write-Host "[INFO] Stopping Docker Compose containers (if any)..." -ForegroundColor Yellow
-            & docker compose down 2>$null
+            $prevErrPref = $ErrorActionPreference
+            $ErrorActionPreference = "Continue"
+            try {
+                & docker compose down 2>$null | Out-Null
+            } catch {} finally {
+                $ErrorActionPreference = $prevErrPref
+            }
         } finally {
             Pop-Location
         }

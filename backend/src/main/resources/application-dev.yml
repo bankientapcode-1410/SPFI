@@ -24,15 +24,29 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+      timeout: 1s
+      connect-timeout: 1s
   mail:
     host: ${MAIL_HOST:localhost}
     port: ${MAIL_PORT:1025}
+    properties:
+      mail:
+        smtp:
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
   ai:
     vertex:
       ai:
         gemini:
           project-id: ${GCP_PROJECT_ID:smartpc-dev}
           location: us-central1
+
+smartpc:
+  checkout:
+    allow-demo-user-fallback: ${CHECKOUT_ALLOW_DEMO_FALLBACK:true}
+  vnpay:
+    allow-return-url-confirmation: ${VNPAY_ALLOW_RETURN_CONFIRM:true}
 
 logging:
   level:

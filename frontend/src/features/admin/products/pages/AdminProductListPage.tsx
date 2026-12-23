@@ -178,7 +178,7 @@ export const AdminProductListPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-black text-smart-navy flex items-center gap-2">
             <Layers className="w-6 h-6 text-smart-blue" />
-            <span>Quản trị Kho Linh Kiện (UC5 Product Catalog)</span>
+            <span>Quản trị Kho Linh Kiện</span>
           </h1>
           <p className="text-xs text-slate-500 mt-1">
             Quản lý thông số phần cứng JSON Specs, kiểm soát xung đột phiên bản (Optimistic Locking) và trạng thái Vector Embedding AI

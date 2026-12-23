@@ -54,7 +54,28 @@ public enum ErrorCode {
     BUILDER_SLOT_CAPACITY_EXCEEDED(HttpStatus.BAD_REQUEST, "Khe linh kiện đơn chỉ cho phép chọn tối đa 1 sản phẩm với số lượng 1"),
     BUILDER_COMPATIBILITY_CONFLICT(HttpStatus.CONFLICT, "Cấu hình đang có xung đột phần cứng mức ERROR. Vui lòng khắc phục trước khi thêm vào giỏ"),
     BUILDER_WARNING_ACK_REQUIRED(HttpStatus.CONFLICT, "Cấu hình có cảnh báo kỹ thuật (WARNING). Vui lòng xác nhận rủi ro để tiếp tục"),
-    BUILDER_PRODUCT_UNAVAILABLE(HttpStatus.CONFLICT, "Một hoặc nhiều linh kiện không tồn tại hoặc đã ngừng kinh doanh");
+    BUILDER_PRODUCT_UNAVAILABLE(HttpStatus.CONFLICT, "Một hoặc nhiều linh kiện không tồn tại hoặc đã ngừng kinh doanh"),
+
+    // Cart, Order Checkout & VNPAY Payment Subsystem (UC4)
+    CART_ITEM_NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy sản phẩm yêu cầu trong giỏ hàng"),
+    CART_EMPTY(HttpStatus.BAD_REQUEST, "Giỏ hàng trống hoặc chưa có sản phẩm nào được chọn để thanh toán"),
+    CART_MAX_ITEMS_EXCEEDED(HttpStatus.BAD_REQUEST, "Giỏ hàng chỉ hỗ trợ tối đa 30 mã sản phẩm khác nhau"),
+    CART_QUANTITY_INVALID(HttpStatus.BAD_REQUEST, "Số lượng sản phẩm trong giỏ phải từ 1 đến 16"),
+    VOUCHER_NOT_FOUND(HttpStatus.NOT_FOUND, "Mã giảm giá không tồn tại hoặc không hợp lệ"),
+    VOUCHER_EXPIRED_OR_INACTIVE(HttpStatus.BAD_REQUEST, "Mã giảm giá đã hết hạn hoặc tạm ngừng áp dụng"),
+    VOUCHER_MIN_ORDER_NOT_MET(HttpStatus.BAD_REQUEST, "Giá trị đơn hàng chưa đạt mức tối thiểu để áp dụng mã giảm giá"),
+    VOUCHER_USAGE_LIMIT_REACHED(HttpStatus.CONFLICT, "Mã giảm giá đã hết lượt sử dụng"),
+    ORDER_COMPATIBILITY_CONFLICT(HttpStatus.CONFLICT, "Phát hiện linh kiện không tương thích trong giỏ hàng. Vui lòng xác nhận mua lẻ để tiếp tục"),
+    ORDER_NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy đơn hàng yêu cầu"),
+    ORDER_ACCESS_DENIED(HttpStatus.FORBIDDEN, "Bạn không có quyền truy cập thông tin đơn hàng này"),
+    ORDER_IDEMPOTENCY_CONFLICT(HttpStatus.CONFLICT, "Yêu cầu đặt hàng đang được xử lý hoặc khóa chống trùng lặp không hợp lệ"),
+    PAYMENT_GATEWAY_NOT_CONFIGURED(HttpStatus.SERVICE_UNAVAILABLE, "Cổng thanh toán VNPAY Sandbox chưa được cấu hình (thiếu VNPAY_TMN_CODE hoặc VNPAY_HASH_SECRET)"),
+    PAYMENT_AMOUNT_OUT_OF_RANGE(HttpStatus.BAD_REQUEST, "Giá trị thanh toán qua VNPAY phải từ 5.000đ đến dưới 1.000.000.000đ"),
+    PAYMENT_INVALID_SIGNATURE(HttpStatus.BAD_REQUEST, "Chữ ký xác thực từ cổng thanh toán VNPAY không hợp lệ"),
+    PAYMENT_TRANSACTION_NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy giao dịch thanh toán tương ứng"),
+    PAYMENT_AMOUNT_MISMATCH(HttpStatus.BAD_REQUEST, "Số tiền giao dịch không khớp với giá trị đơn hàng"),
+    PAYMENT_ALREADY_COMPLETED(HttpStatus.CONFLICT, "Đơn hàng này đã được thanh toán trước đó"),
+    PAYMENT_RETRY_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "Đơn hàng không thuộc trạng thái cho phép thanh toán lại hoặc hủy chưa thanh toán");
 
     private final HttpStatus httpStatus;
     private final String defaultMessage;

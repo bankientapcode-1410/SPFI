@@ -148,7 +148,7 @@ export const CategoryTreeEditor: React.FC<CategoryTreeEditorProps> = ({
             />
             {isEditMode ? (
               <span className="text-[11px] text-slate-400 block">
-                Mã danh mục là bất biến vì được các tập luật UC6 tham chiếu
+                Mã danh mục là bất biến vì được các tập luật tương thích tham chiếu
               </span>
             ) : (
               <span className="text-[11px] text-slate-400 block">

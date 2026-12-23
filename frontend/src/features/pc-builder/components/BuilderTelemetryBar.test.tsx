@@ -172,8 +172,10 @@ describe('BuilderTelemetryBar (WBS 7.5.3)', () => {
     expect(screen.getByTestId('balance-progress-bar').className).toContain(
       'bg-amber-500'
     );
-    expect(
-      screen.getByLabelText(/phân tích nghẽn cổ chai.*PC Profile \(UC3\)/i)
-    ).toBeInTheDocument();
+    const balanceTooltip = screen.getByLabelText(
+      /phân tích nghẽn cổ chai.*PC Profile$/i
+    );
+    expect(balanceTooltip).toBeInTheDocument();
+    expect(balanceTooltip.getAttribute('aria-label')).not.toMatch(/\bUC\d/i);
   });
 });

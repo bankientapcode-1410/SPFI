@@ -910,6 +910,7 @@ sequenceDiagram
 5. **Output:** Sau khi tìm được phương án tối ưu (Hiệu năng tốt + Đúng ngân sách + Rule Engine báo tương thích an toàn), AI sẽ sinh văn bản giải thích lý luận của mình và trả về Frontend để người dùng tham khảo và bấm "Thêm vào giỏ".
 
 > **Tài liệu Thiết kế Chi tiết (Detailed Design - DD) theo từng phân hệ:**
+> * **Quản lý Giỏ hàng & Thanh toán ACID (UC4 - WBS 7.7, v1.1 tích hợp VNPAY Sandbox QR & Thẻ):** [docs/detail-design/dd-uc4-cart-checkout.md](docs/detail-design/dd-uc4-cart-checkout.md) | [Wave Plan](docs/implementation-plan/plan-uc4-cart-checkout.md)
 > * **Công cụ Xây dựng PC - PC Builder & Kiểm tra tương thích real-time (UC2 - WBS 7.5, v1.2 `SSD_SATA` 2.5" là khe nội bộ tùy chọn ngay dưới `SSD_M2`):** [docs/detail-design/dd-uc2-pc-builder.md](docs/detail-design/dd-uc2-pc-builder.md) | [Wave Plan](docs/implementation-plan/plan-uc2-pc-builder.md)
 > * **Core Rule Engine - Quản lý Tập luật & Đánh giá Tương thích (UC6 - v1.2 Hardening):** [docs/detail-design/dd-uc6-core-rule-engine.md](docs/detail-design/dd-uc6-core-rule-engine.md) | [Kế hoạch Triển khai](docs/implementation-plan/plan-uc6-core-rule-engine.md)
 > * **Quản lý Sản phẩm & Danh mục (UC1a, UC5 - v1.7 Bổ sung Ổ cứng `SSD_SATA` 2.5" theo PA1):** [docs/detail-design/dd-uc5-product-catalog.md](docs/detail-design/dd-uc5-product-catalog.md) | [Sub-DD SSD_SATA](docs/detail-design/uc5-product-catalog/dd-uc5-ssd-sata.md) | [Kế hoạch Triển khai](docs/implementation-plan/plan-uc5-product-catalog.md)
@@ -1064,6 +1065,8 @@ project1/
     ├── detail-design/
     │   ├── dd-uc2-pc-builder.md           # Master DD Công cụ Xây dựng PC - PC Builder (UC2 & WBS 7.5)
     │   ├── uc2-pc-builder/                # 6 Sub-DD chức năng UC2 (7.5.1 slot-picker -> 7.5.6 add-to-cart)
+    │   ├── dd-uc4-cart-checkout.md        # Master DD Quản lý Giỏ hàng & Thanh toán ACID (UC4 & WBS 7.7 - v1.1 VNPAY Sandbox)
+    │   ├── uc4-cart-checkout/             # 6 Sub-DD chức năng UC4 (7.7.1 cart-management -> 7.7.6 vnpay-sandbox-payment)
     │   ├── dd-uc5-product-catalog.md      # Thiết kế chi tiết Quản lý Sản phẩm & Danh mục (UC1a, UC5 - v1.7 Mở rộng SSD_SATA)
     │   ├── uc5-product-catalog/           # Sub-DD mở rộng UC5 (dd-uc5-ssd-sata.md)
     │   ├── dd-uc6-core-rule-engine.md     # Thiết kế chi tiết Core Rule Engine & Quản lý Tập luật (UC6 - v1.2)
@@ -1071,6 +1074,7 @@ project1/
     │   └── dd-local-dev-automation.md     # Thiết kế kịch bản tự động hóa Local Dev / Demo & Sinh kho hàng tự động (v1.2)
     └── implementation-plan/
         ├── plan-uc2-pc-builder.md         # Wave & Coordination Plan PC Builder (UC2 & WBS 7.5)
+        ├── plan-uc4-cart-checkout.md      # Wave & Coordination Plan Giỏ hàng & Thanh toán ACID (UC4 & WBS 7.7)
         └── plan-uc6-core-rule-engine.md   # Kế hoạch triển khai Core Rule Engine (UC6 & WBS 7.4)
 ```
 

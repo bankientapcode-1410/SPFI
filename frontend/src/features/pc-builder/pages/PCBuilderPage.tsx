@@ -4,8 +4,8 @@ import axios from 'axios';
 import {
   AlertTriangle,
   CheckCircle2,
-  RotateCcw,
   ShieldCheck,
+  Trash2,
   Wrench,
   XCircle,
 } from 'lucide-react';
@@ -31,6 +31,7 @@ import { BuilderBottomBar } from '@/features/pc-builder/components/BuilderBottom
 import { BuilderPrintSheetModal } from '@/features/pc-builder/components/BuilderPrintSheetModal';
 import { BuilderSlotList } from '@/features/pc-builder/components/BuilderSlotList';
 import { BuilderTelemetryBar } from '@/features/pc-builder/components/BuilderTelemetryBar';
+import { ClearBuildConfirmModal } from '@/features/pc-builder/components/ClearBuildConfirmModal';
 import { ComponentPickerModal } from '@/features/pc-builder/components/ComponentPickerModal';
 import { QuickFixPanel } from '@/features/pc-builder/components/QuickFixPanel';
 import { RiskConfirmationModal } from '@/features/pc-builder/components/RiskConfirmationModal';
@@ -111,6 +112,7 @@ export const PCBuilderPage: React.FC = () => {
     useState<AllBuilderSlotCode | null>(null);
   const [isRiskModalOpen, setIsRiskModalOpen] = useState(false);
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
+  const [isClearModalOpen, setIsClearModalOpen] = useState(false);
   const [isSubmittingCart, setIsSubmittingCart] = useState(false);
   const [shareNotice, setShareNotice] = useState<{
     tone: 'success' | 'warning';
@@ -350,10 +352,26 @@ export const PCBuilderPage: React.FC = () => {
         });
         const cartItems = response.data.items || [];
         useCartStore.getState().addBuildBundle(cartItems);
+        if (!response.data.cart_persisted) {
+          void useCartStore.getState().syncBuildBundle(cartItems);
+        }
         const totalQtyAdded = cartItems.reduce(
           (sum, item) => sum + item.quantity,
           0
         );
+
+        useCartStore.getState().openAddToCartPopup({
+          source: 'BUILDER',
+          addedTotalQuantity: totalQtyAdded,
+          addedItems: cartItems.map((item) => ({
+            product_id: item.product_id,
+            name: item.name,
+            category_code: item.category_code || item.slot_code,
+            image_url: item.image_url || '',
+            price: item.unit_price,
+            quantity: item.quantity,
+          })),
+        });
 
         setGateFeedback({
           tone: 'success',
@@ -425,6 +443,18 @@ export const PCBuilderPage: React.FC = () => {
               (sum, item) => sum + item.quantity,
               0
             );
+            useCartStore.getState().openAddToCartPopup({
+              source: 'BUILDER',
+              addedTotalQuantity: totalQtyAdded,
+              addedItems: localItems.map((item) => ({
+                product_id: item.product_id,
+                name: item.name,
+                category_code: item.category_code || item.slot_code,
+                image_url: item.image_url || '',
+                price: item.unit_price,
+                quantity: item.quantity,
+              })),
+            });
             setGateFeedback({
               tone: 'success',
               message:
@@ -484,6 +514,18 @@ export const PCBuilderPage: React.FC = () => {
     setAcknowledgedWarnings(true);
     await handleAddToCartGate(true);
   }, [setAcknowledgedWarnings, handleAddToCartGate]);
+
+  const handleConfirmClearBuild = useCallback(() => {
+    clearBuild();
+    setIsClearModalOpen(false);
+    setIsRiskModalOpen(false);
+    setIsPrintModalOpen(false);
+    setGateFeedback(null);
+    setShareNotice({
+      tone: 'success',
+      message: 'Đã xóa tất cả thiết bị đã chọn khỏi cấu hình PC.',
+    });
+  }, [clearBuild]);
 
   const handleShareBuild = useCallback(async () => {
     if (selectedItems.length === 0) {
@@ -565,19 +607,6 @@ export const PCBuilderPage: React.FC = () => {
               </p>
             </div>
           </div>
-
-          <div className="flex items-center gap-2.5 flex-shrink-0">
-            {selectedItems.length > 0 && (
-              <button
-                type="button"
-                onClick={() => clearBuild()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-red-50 text-slate-700 hover:text-smart-red border border-slate-200 hover:border-red-200 text-xs font-bold transition shadow-sm"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Làm mới cấu hình</span>
-              </button>
-            )}
-          </div>
         </div>
 
         {/* Notice Toast / Banner for slot quantity or distinct cap limits */}
@@ -653,6 +682,27 @@ export const PCBuilderPage: React.FC = () => {
               }
               onUpdateQuantity={(slotCode, productId, delta) =>
                 updateSlotQuantity(slotCode, productId, delta)
+              }
+              headerAction={
+                <button
+                  type="button"
+                  data-testid="builder-clear-all-btn"
+                  disabled={selectedItems.length === 0}
+                  onClick={() => setIsClearModalOpen(true)}
+                  title="Xóa tất cả thiết bị đã chọn"
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border text-xs font-bold transition shadow-sm whitespace-nowrap ${
+                    selectedItems.length > 0
+                      ? 'bg-red-50 hover:bg-smart-red text-smart-red hover:text-white border-red-200 hover:border-smart-red'
+                      : 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed shadow-none'
+                  }`}
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>
+                    {selectedItems.length > 0
+                      ? `Xóa tất cả (${totalItemsCount})`
+                      : 'Xóa tất cả'}
+                  </span>
+                </button>
               }
               renderSlotBanner={(slotCode, diagnostic) => (
                 <SlotViolationBanner
@@ -747,6 +797,7 @@ export const PCBuilderPage: React.FC = () => {
             isEvaluating={isEvaluating}
             isSubmitting={isSubmittingCart}
             onOpenRiskModal={() => setIsRiskModalOpen(true)}
+            onClearBuild={() => setIsClearModalOpen(true)}
             onAddToCart={() => void handleAddToCartGate(false)}
             onShareBuild={() => void handleShareBuild()}
             onPrintQuote={() => setIsPrintModalOpen(true)}
@@ -780,6 +831,14 @@ export const PCBuilderPage: React.FC = () => {
         peripherals={peripherals}
         evaluation={evaluation}
         onClose={() => setIsPrintModalOpen(false)}
+      />
+
+      {/* Clear All Build Confirmation Modal */}
+      <ClearBuildConfirmModal
+        isOpen={isClearModalOpen}
+        totalItemsCount={totalItemsCount}
+        onConfirm={handleConfirmClearBuild}
+        onCancel={() => setIsClearModalOpen(false)}
       />
     </div>
   );

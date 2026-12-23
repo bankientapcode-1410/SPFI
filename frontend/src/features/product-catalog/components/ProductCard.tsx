@@ -5,6 +5,7 @@ import { ProductSummaryDTO } from '../types/product.types';
 import { getProductImageFallback } from '@/utils/productImageFallback';
 import { isBuilderSlotCode } from '@/features/pc-builder/constants/slotConfig';
 import { usePCBuilderStore } from '@/stores/usePCBuilderStore';
+import { useCartStore } from '@/stores/useCartStore';
 
 interface ProductCardProps {
   product: ProductSummaryDTO;
@@ -16,6 +17,7 @@ interface CardToastState {
   tone: 'success' | 'warning';
   message: string;
   showBuilderLink?: boolean;
+  showCartLink?: boolean;
 }
 
 export const ProductCard: React.FC<ProductCardProps> = ({
@@ -52,15 +54,36 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     }).format(price);
   };
 
-  const handleAddToCart = (e: React.MouseEvent) => {
+  const handleAddToCart = async (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
     if (!product.in_stock) return;
 
     if (onAddToCart) {
       onAddToCart(product);
-    } else {
-      showToast({ tone: 'success', message: 'Đã thêm vào giỏ hàng!' }, 2000);
+      return;
+    }
+
+    try {
+      await useCartStore.getState().addItemAndSync(product, 1);
+      showToast(
+        {
+          tone: 'success',
+          message: 'Đã thêm vào giỏ hàng!',
+          showCartLink: true,
+        },
+        3000
+      );
+    } catch (err: unknown) {
+      const apiMsg = (err as { response?: { data?: { message?: string } } })
+        ?.response?.data?.message;
+      showToast(
+        {
+          tone: 'warning',
+          message: apiMsg || 'Không thể thêm vào giỏ hàng. Vui lòng thử lại.',
+        },
+        3500
+      );
     }
   };
 
@@ -260,6 +283,15 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               className="flex-shrink-0 text-[11px] font-black text-sky-300 hover:text-white underline underline-offset-2"
             >
               Mở PC Builder
+            </Link>
+          )}
+          {toastState.showCartLink && (
+            <Link
+              to="/cart"
+              onClick={(e) => e.stopPropagation()}
+              className="flex-shrink-0 text-[11px] font-black text-emerald-300 hover:text-white underline underline-offset-2"
+            >
+              Xem giỏ hàng
             </Link>
           )}
         </div>
