@@ -64,4 +64,8 @@ public class VNPayCallbackResultDTO {
 
     @JsonProperty("late_payment_detected")
     private boolean latePaymentDetected;
+
+    /** VNPAY đã báo thành công trên Return URL nhưng IPN chưa về nên đơn chưa PAID. */
+    @JsonProperty("awaiting_ipn")
+    private boolean awaitingIpn;
 }

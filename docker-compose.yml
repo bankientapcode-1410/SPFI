@@ -80,10 +80,11 @@ services:
       MAIL_PORT: 1025
       GEMINI_API_KEY: ${GEMINI_API_KEY:-dummy_key_for_dev}
       JWT_SECRET: ${JWT_SECRET:-9a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b}
+      VNPAY_PAY_URL: ${VNPAY_PAY_URL:-https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html}
       VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-}
       VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:-}
       VNPAY_RETURN_URL: ${VNPAY_RETURN_URL:-http://localhost:3000/payments/vnpay/return}
-      VNPAY_ALLOW_RETURN_CONFIRM: ${VNPAY_ALLOW_RETURN_CONFIRM:-true}
+      VNPAY_ALLOW_RETURN_CONFIRM: ${VNPAY_ALLOW_RETURN_CONFIRM:-false}
 
   # ========================================================
   # Frontend Web Client (React 18 + Nginx)

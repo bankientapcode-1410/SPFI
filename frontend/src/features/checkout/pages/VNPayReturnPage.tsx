@@ -36,6 +36,9 @@ const RETRY_CHANNELS: Array<{
   { value: 'ALL', label: 'Chọn trên VNPAY', Icon: CreditCard },
 ];
 
+const IPN_POLL_INTERVAL_MS = 3000;
+const IPN_POLL_MAX_ATTEMPTS = 10;
+
 export const VNPayReturnPage: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -48,11 +51,38 @@ export const VNPayReturnPage: React.FC = () => {
   const [isRetrying, setIsRetrying] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
+  const [ipnTimedOut, setIpnTimedOut] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
+    let pollTimer: number | undefined;
     setIsLoading(true);
     setVerifyError(null);
+    setIpnTimedOut(false);
+
+    // Đơn chỉ chuyển PAID khi IPN về; Return URL có thể đến trước nên hỏi lại vài lần.
+    const pollUntilIpnArrives = (attempt: number) => {
+      if (attempt > IPN_POLL_MAX_ATTEMPTS) {
+        setIpnTimedOut(true);
+        return;
+      }
+      pollTimer = window.setTimeout(() => {
+        void paymentService
+          .verifyVNPayReturn(location.search)
+          .then((res) => {
+            if (cancelled) return;
+            setResult(res.data);
+            if (res.data.awaiting_ipn) {
+              pollUntilIpnArrives(attempt + 1);
+            }
+          })
+          .catch(() => {
+            if (!cancelled) {
+              pollUntilIpnArrives(attempt + 1);
+            }
+          });
+      }, IPN_POLL_INTERVAL_MS);
+    };
 
     void paymentService
       .verifyVNPayReturn(location.search)
@@ -61,6 +91,9 @@ export const VNPayReturnPage: React.FC = () => {
         setResult(res.data);
         if (res.data.payment_succeeded) {
           void fetchCart().catch(() => {});
+        }
+        if (res.data.awaiting_ipn) {
+          pollUntilIpnArrives(1);
         }
       })
       .catch((err: unknown) => {
@@ -80,6 +113,7 @@ export const VNPayReturnPage: React.FC = () => {
 
     return () => {
       cancelled = true;
+      window.clearTimeout(pollTimer);
     };
   }, [location.search, fetchCart]);
 
@@ -173,6 +207,24 @@ export const VNPayReturnPage: React.FC = () => {
             <p className="text-sm text-slate-600">{result.response_message}</p>
           </div>
 
+          {result.awaiting_ipn && (
+            <div
+              data-testid="vnpay-awaiting-ipn"
+              className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-start gap-2.5 text-xs sm:text-sm text-amber-900"
+            >
+              {ipnTimedOut ? (
+                <AlertTriangle className="w-5 h-5 text-amber-600 flex-shrink-0" />
+              ) : (
+                <Loader2 className="w-5 h-5 text-amber-600 animate-spin flex-shrink-0" />
+              )}
+              <p>
+                {ipnTimedOut
+                  ? 'Xác nhận từ VNPAY đến chậm hơn bình thường. Đơn hàng sẽ tự cập nhật khi có xác nhận, vui lòng không thanh toán lại.'
+                  : 'Đang chờ VNPAY gửi xác nhận để cập nhật đơn hàng. Vui lòng không thanh toán lại.'}
+              </p>
+            </div>
+          )}
+
           <div className="bg-slate-50 rounded-2xl border border-slate-200 p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm">
             <div>
               <span className="text-slate-500 block text-xs">Mã đơn hàng</span>
@@ -206,6 +258,7 @@ export const VNPayReturnPage: React.FC = () => {
             {result.order_id && (
               <Link
                 to={`/orders/${result.order_id}/confirmation`}
+                state={{ awaitingIpn: result.awaiting_ipn }}
                 className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-smart-blue hover:bg-blue-700 text-white font-bold text-sm transition"
               >
                 <span>Xem chi tiết đơn hàng</span>

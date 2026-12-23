@@ -47,8 +47,6 @@ smartpc:
     expose-dev-otp: true
   checkout:
     allow-demo-user-fallback: ${CHECKOUT_ALLOW_DEMO_FALLBACK:true}
-  vnpay:
-    allow-return-url-confirmation: ${VNPAY_ALLOW_RETURN_CONFIRM:true}
 
 logging:
   level:

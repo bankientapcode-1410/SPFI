@@ -196,7 +196,7 @@ sequenceDiagram
     "payment_status": "UNPAID",
     "payment_gateway": "VNPAY",
     "payment_channel": "VNBANK",
-    "payment_url": "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_Amount=1579000000&...",
+    "payment_url": "https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html?vnp_Amount=1579000000&...",
     "payment_expires_at": "2026-11-29T04:15:00",
     "paid_at": null,
     "vnp_transaction_no": null,

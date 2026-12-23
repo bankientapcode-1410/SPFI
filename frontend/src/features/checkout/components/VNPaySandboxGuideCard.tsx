@@ -36,6 +36,9 @@ export const VNPaySandboxGuideCard: React.FC = () => {
             <div className="font-mono bg-white/80 rounded-lg p-2 mt-1 border border-amber-200">
               Số thẻ: 9704198526191432198 • Chủ thẻ: NGUYEN VAN A • Ngày phát hành: 07/15 • OTP: 123456
             </div>
+            <div className="font-mono bg-white/80 rounded-lg p-2 mt-1 border border-amber-200">
+              Thẻ không đủ số dư (test thất bại): 9704195798459170488 • NGUYEN VAN A • 07/15
+            </div>
           </div>
           <div>
             <strong>2. Thẻ Quốc tế (Visa Sandbox):</strong>

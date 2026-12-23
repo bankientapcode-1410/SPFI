@@ -3,6 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { OrderConfirmationPage } from '../pages/OrderConfirmationPage';
 import { orderService } from '@/services/orderService';
+import type { OrderResponseDTO } from '../types/checkout.types';
 
 describe('TC-UC4-30: OrderConfirmationPage Render, Builder Link & Print Modal', () => {
   beforeEach(() => {
@@ -85,5 +86,67 @@ describe('TC-UC4-30: OrderConfirmationPage Render, Builder Link & Print Modal', 
     ).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('order-print-trigger-btn'));
     expect(printSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('TC-UC4-43: hides retry while awaiting IPN and refreshes the order status', async () => {
+    const unpaidOrder: OrderResponseDTO = {
+      order_id: 'o-await-1',
+      order_code: 'SPC-20261129-333333',
+      status: 'PENDING',
+      payment_method: 'CARD',
+      payment_status: 'UNPAID',
+      payment_gateway: 'VNPAY',
+      payment_channel: 'VNBANK',
+      shipping_method: 'SMARTSPEED_2H',
+      recipient_name: 'Nguyễn Thành Long',
+      phone: '0988123456',
+      recipient_email: 'long.nguyen@example.com',
+      shipping_address: 'Cầu Giấy, Hà Nội',
+      subtotal_amount: 5000000,
+      discount_amount: 0,
+      shipping_fee: 0,
+      total_amount: 5000000,
+      compatibility_bypassed: false,
+      email_status: 'PENDING',
+      created_at: '2026-11-29T04:10:00',
+      items: [],
+    };
+    const response = { success: true, status_code: 200, message: 'OK' };
+    vi.spyOn(orderService, 'getOrderById')
+      .mockResolvedValueOnce({ ...response, data: unpaidOrder })
+      .mockResolvedValue({
+        ...response,
+        data: { ...unpaidOrder, payment_status: 'PAID' },
+      });
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          {
+            pathname: '/orders/o-await-1/confirmation',
+            state: { awaitingIpn: true },
+          },
+        ]}
+      >
+        <Routes>
+          <Route
+            path="/orders/:orderId/confirmation"
+            element={<OrderConfirmationPage />}
+          />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(
+      await screen.findByTestId('confirm-vnpay-awaiting-ipn-box')
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Thanh toán lại qua VNPAY/i })
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Cập nhật trạng thái/i }));
+    expect(
+      await screen.findByTestId('confirm-vnpay-paid-badge')
+    ).toBeInTheDocument();
   });
 });

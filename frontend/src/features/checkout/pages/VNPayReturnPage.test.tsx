@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { VNPayReturnPage } from '../pages/VNPayReturnPage';
 import { paymentService } from '@/services/paymentService';
+import type { VNPayCallbackResultDTO } from '../types/checkout.types';
 
 describe('TC-UC4-38: VNPayReturnPage Verification & Retry Flow', () => {
   beforeEach(() => {
@@ -10,6 +11,7 @@ describe('TC-UC4-38: VNPayReturnPage Verification & Retry Flow', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -35,6 +37,7 @@ describe('TC-UC4-38: VNPayReturnPage Verification & Retry Flow', () => {
         paid_at: '2026-11-29T04:12:30',
         can_retry: false,
         late_payment_detected: false,
+        awaiting_ipn: false,
       },
     });
 
@@ -56,6 +59,61 @@ describe('TC-UC4-38: VNPayReturnPage Verification & Retry Flow', () => {
     expect(
       screen.getByRole('link', { name: /Xem chi tiết đơn hàng/i })
     ).toHaveAttribute('href', '/orders/o-1/confirmation');
+  });
+
+  it('TC-UC4-43: shows awaiting-IPN notice and polls until the order is confirmed', async () => {
+    vi.useFakeTimers();
+    const data: VNPayCallbackResultDTO = {
+      signature_valid: true,
+      payment_succeeded: true,
+      order_id: 'o-3',
+      order_code: 'SPC-20261129-333333',
+      payment_status: 'UNPAID',
+      order_status: 'PENDING',
+      amount: 5000000,
+      vnp_txn_ref: 'SPC2026112933333301AAAA',
+      vnp_transaction_no: '14592033',
+      vnp_bank_code: 'NCB',
+      vnp_card_type: 'ATM',
+      vnp_response_code: '00',
+      response_message: 'Giao dịch thanh toán thành công',
+      paid_at: null,
+      can_retry: false,
+      late_payment_detected: false,
+      awaiting_ipn: true,
+    };
+    const response = { success: true, status_code: 200, message: 'OK' };
+    const verifySpy = vi
+      .spyOn(paymentService, 'verifyVNPayReturn')
+      .mockResolvedValueOnce({ ...response, data })
+      .mockResolvedValueOnce({ ...response, data })
+      .mockResolvedValue({
+        ...response,
+        data: { ...data, payment_status: 'PAID', awaiting_ipn: false },
+      });
+
+    render(
+      <MemoryRouter
+        initialEntries={['/payments/vnpay/return?vnp_ResponseCode=00']}
+      >
+        <Routes>
+          <Route path="/payments/vnpay/return" element={<VNPayReturnPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.getByTestId('vnpay-awaiting-ipn')).toHaveTextContent(
+      /không thanh toán lại/i
+    );
+    expect(screen.queryByTestId('vnpay-retry-btn')).not.toBeInTheDocument();
+
+    await act(() => vi.advanceTimersByTimeAsync(6000));
+    expect(screen.queryByTestId('vnpay-awaiting-ipn')).not.toBeInTheDocument();
+    expect(screen.getByTestId('vnpay-return-success')).toBeInTheDocument();
+
+    await act(() => vi.advanceTimersByTimeAsync(60000));
+    expect(verifySpy).toHaveBeenCalledTimes(3);
   });
 
   it('renders failed state on code 24 and retries with selected VNBANK channel', async () => {
@@ -80,6 +138,7 @@ describe('TC-UC4-38: VNPayReturnPage Verification & Retry Flow', () => {
         paid_at: null,
         can_retry: true,
         late_payment_detected: false,
+        awaiting_ipn: false,
       },
     });
 
@@ -94,7 +153,7 @@ describe('TC-UC4-38: VNPayReturnPage Verification & Retry Flow', () => {
           order_code: 'SPC-20261129-999111',
           vnp_txn_ref: 'SPC2026112999911102BBBB',
           payment_channel: 'VNBANK',
-          payment_url: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_BankCode=VNBANK',
+          payment_url: 'https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html?vnp_BankCode=VNBANK',
           expires_at: '2026-11-29T04:30:00',
         },
       });
@@ -124,7 +183,7 @@ describe('TC-UC4-38: VNPayReturnPage Verification & Retry Flow', () => {
       expect(retrySpy).toHaveBeenCalledWith('o-2', 'VNBANK');
     });
     expect(redirectSpy).toHaveBeenCalledWith(
-      'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_BankCode=VNBANK'
+      'https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html?vnp_BankCode=VNBANK'
     );
   });
 });

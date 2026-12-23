@@ -11,6 +11,7 @@ import com.smartpc.modules.payment.service.VNPayPaymentService;
 import com.smartpc.modules.payment.util.VNPayCryptoUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -22,6 +23,7 @@ import java.util.Map;
 /**
  * REST Controller tích hợp cổng thanh toán VNPAY Sandbox (UC4: WBS 7.7.6).
  */
+@Slf4j
 @RestController
 @RequestMapping("/api/v1/payments/vnpay")
 @RequiredArgsConstructor
@@ -32,11 +34,16 @@ public class PaymentController {
 
     /**
      * Webhook IPN Server-to-Server chuẩn VNPAY v2.1.0 — trả JSON gốc {"RspCode","Message"}.
+     * Bắt lỗi ở đây (ngoài transaction) để dữ liệu được rollback trọn vẹn và lỗi lúc commit vẫn trả mã 99.
      */
     @GetMapping("/ipn")
     public ResponseEntity<VNPayIpnResponseDTO> handleIpn(HttpServletRequest request) {
-        Map<String, String> params = extractQueryParams(request);
-        return ResponseEntity.ok(vnpayPaymentService.processIpnCallback(params));
+        try {
+            return ResponseEntity.ok(vnpayPaymentService.processIpnCallback(extractQueryParams(request)));
+        } catch (Exception ex) {
+            log.error("Unhandled error processing VNPAY IPN", ex);
+            return ResponseEntity.ok(VNPayIpnResponseDTO.of("99", "Unknown error"));
+        }
     }
 
     /**

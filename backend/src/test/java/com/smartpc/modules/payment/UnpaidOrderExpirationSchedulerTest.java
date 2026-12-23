@@ -16,6 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -27,6 +28,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.*;
@@ -56,7 +58,7 @@ class UnpaidOrderExpirationSchedulerTest {
 
     @BeforeEach
     void setUp() {
-        when(transactionManager.getTransaction(any(TransactionDefinition.class)))
+        lenient().when(transactionManager.getTransaction(any(TransactionDefinition.class)))
                 .thenReturn(new SimpleTransactionStatus());
         VNPayProperties props = new VNPayProperties();
         props.setExpirationSchedulerEnabled(true);
@@ -98,5 +100,20 @@ class UnpaidOrderExpirationSchedulerTest {
         verify(transactionRepository).expirePendingByOrderId("o-exp-1");
         verify(productRepository).saveAll(anyList());
         verify(voucherRepository).releaseVoucherAtomically("SMARTAI500");
+    }
+
+    @Test
+    @DisplayName("TC-UC4-42: Chỉ quét đơn đã quá hạn thêm 10 phút ân hạn chờ IPN")
+    void testGracePeriodBeforeExpiringOrders() {
+        when(orderRepository.findExpiredUnpaidVNPayOrderIds(any(LocalDateTime.class), any())).thenReturn(List.of());
+
+        LocalDateTime before = LocalDateTime.now().minusMinutes(10);
+        scheduler.expireUnpaidVNPayOrders();
+        LocalDateTime after = LocalDateTime.now().minusMinutes(10);
+
+        ArgumentCaptor<LocalDateTime> cutoff = ArgumentCaptor.forClass(LocalDateTime.class);
+        verify(orderRepository).findExpiredUnpaidVNPayOrderIds(cutoff.capture(), any());
+        assertFalse(cutoff.getValue().isBefore(before));
+        assertFalse(cutoff.getValue().isAfter(after));
     }
 }

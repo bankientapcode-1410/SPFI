@@ -57,7 +57,7 @@ class VNPayPaymentServiceTest {
     @BeforeEach
     void setUp() {
         properties = new VNPayProperties();
-        properties.setPayUrl("https://sandbox.vnpayment.vn/paymentv2/vpcpay.html");
+        properties.setPayUrl("https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html");
         properties.setTmnCode("TESTTMN1");
         properties.setHashSecret("TESTSECRETKEY1234567890ABCDEF");
         properties.setReturnUrl("http://localhost:3000/payments/vnpay/return");
@@ -224,6 +224,84 @@ class VNPayPaymentServiceTest {
         BusinessException idorEx = assertThrows(BusinessException.class,
                 () -> paymentService.retryPaymentForOrder("o-2", "other-user", false, PaymentChannel.VNBANK, "127.0.0.1"));
         assertEquals(ErrorCode.ORDER_ACCESS_DENIED.getCode(), idorEx.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("TC-UC4-39: ReturnURL chỉ đọc khi tắt xác nhận qua Return; đơn chỉ PAID sau khi IPN về")
+    void testReturnUrlIsReadOnlyUntilIpnArrives() {
+        properties.setAllowReturnUrlConfirmation(false);
+        Order order = unpaidVnpayOrder("o-3", 5_000_000L);
+        PaymentTransaction tx = pendingTransaction(order, "SPC2026112911111101AAAA");
+        when(transactionRepository.findByVnpTxnRefForUpdate(tx.getVnpTxnRef())).thenReturn(Optional.of(tx));
+        when(orderRepository.findByIdForUpdate("o-3")).thenReturn(Optional.of(order));
+        Map<String, String> params = signedCallbackParams(tx.getVnpTxnRef(), 5_000_000L, "00", "00", "NCB", "ATM");
+
+        VNPayCallbackResultDTO beforeIpn = paymentService.processReturnCallback(params);
+        assertTrue(beforeIpn.isPaymentSucceeded());
+        assertTrue(beforeIpn.isAwaitingIpn());
+        assertFalse(beforeIpn.isCanRetry());
+        assertEquals(PaymentStatus.UNPAID, order.getPaymentStatus());
+        assertEquals(PaymentTransactionStatus.PENDING, tx.getStatus());
+        verify(transactionRepository, never()).save(any());
+        verify(orderRepository, never()).save(any());
+        verifyNoInteractions(eventPublisher, loyaltyService);
+
+        assertEquals("00", paymentService.processIpnCallback(params).getRspCode());
+
+        VNPayCallbackResultDTO afterIpn = paymentService.processReturnCallback(params);
+        assertEquals(PaymentStatus.PAID, afterIpn.getPaymentStatus());
+        assertTrue(afterIpn.isPaymentSucceeded());
+        assertFalse(afterIpn.isAwaitingIpn());
+    }
+
+    @Test
+    @DisplayName("TC-UC4-41: Trả tiền hai lần qua link cũ và link Retry -> IPN thứ hai trả 02 nhưng vẫn lưu giao dịch để đối soát")
+    void testDuplicatePaymentIsRecordedForReconciliation() {
+        Order order = unpaidVnpayOrder("o-4", 5_000_000L);
+        PaymentTransaction retryTx = pendingTransaction(order, "SPC2026112922222202BBBB");
+        PaymentTransaction oldTx = pendingTransaction(order, "SPC2026112922222201AAAA");
+        oldTx.setStatus(PaymentTransactionStatus.EXPIRED);
+        when(transactionRepository.findByVnpTxnRefForUpdate(retryTx.getVnpTxnRef())).thenReturn(Optional.of(retryTx));
+        when(transactionRepository.findByVnpTxnRefForUpdate(oldTx.getVnpTxnRef())).thenReturn(Optional.of(oldTx));
+        when(orderRepository.findByIdForUpdate("o-4")).thenReturn(Optional.of(order));
+
+        assertEquals("00", paymentService.processIpnCallback(
+                signedCallbackParams(retryTx.getVnpTxnRef(), 5_000_000L, "00", "00", "NCB", "ATM")).getRspCode());
+        LocalDateTime firstPaidAt = order.getPaidAt();
+
+        assertEquals("02", paymentService.processIpnCallback(
+                signedCallbackParams(oldTx.getVnpTxnRef(), 5_000_000L, "00", "00", "NCB", "ATM")).getRspCode());
+        assertEquals(PaymentTransactionStatus.SUCCESS, oldTx.getStatus());
+        assertEquals("14592031", oldTx.getVnpTransactionNo());
+        assertEquals(firstPaidAt, order.getPaidAt());
+        verify(eventPublisher, times(1)).publishEvent(any(OrderCreatedEvent.class));
+        verify(loyaltyService, times(1)).awardPointsForOrder(order);
+    }
+
+    private Order unpaidVnpayOrder(String orderId, long totalAmount) {
+        return Order.builder()
+                .orderId(orderId)
+                .orderCode("SPC-20261129-" + orderId)
+                .userId("u-1")
+                .recipientEmail("khach@smartpc.vn")
+                .recipientName("Nguyen Van A")
+                .totalAmount(totalAmount)
+                .paymentMethod(PaymentMethod.CARD)
+                .paymentGateway("VNPAY")
+                .paymentStatus(PaymentStatus.UNPAID)
+                .status(OrderStatus.PENDING)
+                .paymentExpiresAt(LocalDateTime.now().plusMinutes(10))
+                .build();
+    }
+
+    private PaymentTransaction pendingTransaction(Order order, String txnRef) {
+        return PaymentTransaction.builder()
+                .transactionId("tx-" + txnRef)
+                .order(order)
+                .vnpTxnRef(txnRef)
+                .amount(order.getTotalAmount())
+                .status(PaymentTransactionStatus.PENDING)
+                .build();
     }
 
     private Map<String, String> signedCallbackParams(

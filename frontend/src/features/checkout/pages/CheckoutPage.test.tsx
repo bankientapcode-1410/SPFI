@@ -114,7 +114,7 @@ describe('TC-UC4-13..18: CheckoutPage One-Page Checkout & VNPAY Integration', ()
           payment_gateway: 'VNPAY',
           payment_channel: 'VNBANK',
           payment_url:
-            'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_BankCode=VNBANK',
+            'https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html?vnp_BankCode=VNBANK',
           shipping_method: 'SMARTSPEED_2H',
           recipient_name: 'Nguyễn Thành Long',
           phone: '0988123456',
@@ -171,7 +171,7 @@ describe('TC-UC4-13..18: CheckoutPage One-Page Checkout & VNPAY Integration', ()
       );
     });
     expect(redirectSpy).toHaveBeenCalledWith(
-      'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_BankCode=VNBANK'
+      'https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html?vnp_BankCode=VNBANK'
     );
   });
 

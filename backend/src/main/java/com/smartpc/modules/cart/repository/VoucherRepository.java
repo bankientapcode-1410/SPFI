@@ -15,14 +15,14 @@ public interface VoucherRepository extends JpaRepository<Voucher, String> {
 
     Optional<Voucher> findByCodeIgnoreCase(String code);
 
-    @Modifying(clearAutomatically = true)
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE Voucher v SET v.usedCount = v.usedCount + 1, v.version = v.version + 1 " +
            "WHERE v.voucherId = :id AND v.isActive = true " +
            "AND v.startsAt <= :now AND v.expiresAt >= :now " +
            "AND (v.usageLimit IS NULL OR v.usedCount < v.usageLimit)")
     int consumeVoucherAtomically(@Param("id") String voucherId, @Param("now") LocalDateTime now);
 
-    @Modifying(clearAutomatically = true)
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE Voucher v SET v.usedCount = CASE WHEN v.usedCount > 0 THEN v.usedCount - 1 ELSE 0 END, " +
            "v.version = v.version + 1 WHERE UPPER(v.code) = UPPER(:code)")
     int releaseVoucherAtomically(@Param("code") String code);

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import {
   CheckCircle2,
   Printer,
@@ -31,6 +31,7 @@ const formatVND = (amount: number) =>
 
 export const OrderConfirmationPage: React.FC = () => {
   const { orderId } = useParams<{ orderId: string }>();
+  const location = useLocation();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const [order, setOrder] = useState<OrderResponseDTO | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -96,6 +97,22 @@ export const OrderConfirmationPage: React.FC = () => {
     }
   };
 
+  const handleRefreshStatus = async () => {
+    if (!order) return;
+    setIsActionLoading(true);
+    setActionError(null);
+    try {
+      const res = await orderService.getOrderById(order.order_id);
+      setOrder(res.data);
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { message?: string } } })
+        ?.response?.data?.message;
+      setActionError(msg || 'Không thể cập nhật trạng thái đơn hàng.');
+    } finally {
+      setIsActionLoading(false);
+    }
+  };
+
   const handleCancelUnpaid = async () => {
     if (!order) return;
     setIsActionLoading(true);
@@ -148,6 +165,10 @@ export const OrderConfirmationPage: React.FC = () => {
     isVNPayOrder &&
     order.status === 'PENDING' &&
     order.payment_status === 'UNPAID';
+  // VNPayReturnPage báo khách đã trả tiền nhưng IPN chưa về: không mời thanh toán lại.
+  const isAwaitingIpn =
+    isUnpaidPendingVNPay &&
+    (location.state as { awaitingIpn?: boolean } | null)?.awaitingIpn === true;
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-6 space-y-6">
@@ -266,7 +287,44 @@ export const OrderConfirmationPage: React.FC = () => {
           </div>
         )}
 
-        {isUnpaidPendingVNPay && (
+        {isAwaitingIpn && (
+          <div
+            data-testid="confirm-vnpay-awaiting-ipn-box"
+            className="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-3"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5 text-amber-900">
+                <Clock className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+                <div>
+                  <div className="text-sm font-black">
+                    Đang chờ VNPAY xác nhận thanh toán
+                  </div>
+                  <div className="text-xs text-amber-800">
+                    Giao dịch của bạn đã thành công. Vui lòng không thanh toán lại.
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={isActionLoading}
+                onClick={() => void handleRefreshStatus()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white hover:bg-slate-100 border border-amber-300 text-amber-900 text-xs font-bold transition"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${isActionLoading ? 'animate-spin' : ''}`}
+                />
+                <span>Cập nhật trạng thái</span>
+              </button>
+            </div>
+            {actionError && (
+              <p className="text-xs font-semibold text-smart-red">
+                {actionError}
+              </p>
+            )}
+          </div>
+        )}
+
+        {isUnpaidPendingVNPay && !isAwaitingIpn && (
           <div
             data-testid="confirm-vnpay-pending-box"
             className="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-3"

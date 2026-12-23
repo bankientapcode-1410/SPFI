@@ -61,7 +61,7 @@ public class UnpaidOrderExpirationScheduler {
             return 0;
         }
         List<String> expiredIds = orderRepository.findExpiredUnpaidVNPayOrderIds(
-                LocalDateTime.now(),
+                LocalDateTime.now().minusMinutes(Math.max(0, properties.getExpirationGraceMinutes())),
                 PageRequest.of(0, 50)
         );
         if (expiredIds == null || expiredIds.isEmpty()) {

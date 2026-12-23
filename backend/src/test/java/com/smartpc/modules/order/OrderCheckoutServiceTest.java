@@ -235,7 +235,7 @@ class OrderCheckoutServiceTest {
         });
         when(vnpayPaymentService.initiatePaymentForOrder(any(Order.class), eq(PaymentChannel.VNBANK), eq("127.0.0.1")))
                 .thenReturn(VNPayPaymentInitDTO.builder()
-                        .paymentUrl("https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_BankCode=VNBANK")
+                        .paymentUrl("https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html?vnp_BankCode=VNBANK")
                         .build());
 
         CheckoutOutcome outcome = checkoutService.checkout("u-1", req, null, "127.0.0.1");

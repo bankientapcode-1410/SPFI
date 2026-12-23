@@ -184,44 +184,40 @@ public class VNPayPaymentService {
 
     @Transactional
     public VNPayIpnResponseDTO processIpnCallback(Map<String, String> rawParams) {
-        try {
-            if (!isSignatureAndMerchantValid(rawParams)) {
-                return VNPayIpnResponseDTO.of("97", "Invalid signature");
-            }
-
-            String txnRef = rawParams.get("vnp_TxnRef");
-            if (txnRef == null || txnRef.isBlank()) {
-                return VNPayIpnResponseDTO.of("01", "Order not found");
-            }
-
-            PaymentTransaction tx = transactionRepository.findByVnpTxnRefForUpdate(txnRef).orElse(null);
-            if (tx == null || tx.getOrder() == null) {
-                return VNPayIpnResponseDTO.of("01", "Order not found");
-            }
-
-            Order order = orderRepository.findByIdForUpdate(tx.getOrder().getOrderId()).orElse(null);
-            if (order == null) {
-                return VNPayIpnResponseDTO.of("01", "Order not found");
-            }
-
-            Long vnpAmount = parseLongOrNull(rawParams.get("vnp_Amount"));
-            if (vnpAmount == null || tx.getAmount() == null || vnpAmount != tx.getAmount() * 100L) {
-                return VNPayIpnResponseDTO.of("04", "Invalid amount");
-            }
-
-            if (tx.getStatus() == PaymentTransactionStatus.SUCCESS || order.getPaymentStatus() == PaymentStatus.PAID) {
-                return VNPayIpnResponseDTO.of("02", "Order already confirmed");
-            }
-
-            ApplyOutcome outcome = applyVerifiedGatewayOutcome(tx, order, rawParams);
-            if (outcome.latePaymentDetected()) {
-                return VNPayIpnResponseDTO.of("02", "Order already confirmed");
-            }
-            return VNPayIpnResponseDTO.of("00", "Confirm Success");
-        } catch (Exception ex) {
-            log.error("Unhandled error processing VNPAY IPN", ex);
-            return VNPayIpnResponseDTO.of("99", "Unknown error");
+        if (!isSignatureAndMerchantValid(rawParams)) {
+            return VNPayIpnResponseDTO.of("97", "Invalid signature");
         }
+
+        String txnRef = rawParams.get("vnp_TxnRef");
+        if (txnRef == null || txnRef.isBlank()) {
+            return VNPayIpnResponseDTO.of("01", "Order not found");
+        }
+
+        PaymentTransaction tx = transactionRepository.findByVnpTxnRefForUpdate(txnRef).orElse(null);
+        if (tx == null || tx.getOrder() == null) {
+            return VNPayIpnResponseDTO.of("01", "Order not found");
+        }
+
+        Order order = orderRepository.findByIdForUpdate(tx.getOrder().getOrderId()).orElse(null);
+        if (order == null) {
+            return VNPayIpnResponseDTO.of("01", "Order not found");
+        }
+
+        Long vnpAmount = parseLongOrNull(rawParams.get("vnp_Amount"));
+        if (vnpAmount == null || tx.getAmount() == null || vnpAmount != tx.getAmount() * 100L) {
+            return VNPayIpnResponseDTO.of("04", "Invalid amount");
+        }
+
+        if (tx.getStatus() == PaymentTransactionStatus.SUCCESS) {
+            return VNPayIpnResponseDTO.of("02", "Order already confirmed");
+        }
+
+        boolean orderAlreadyPaid = order.getPaymentStatus() == PaymentStatus.PAID;
+        ApplyOutcome outcome = applyVerifiedGatewayOutcome(tx, order, rawParams);
+        if (orderAlreadyPaid || outcome.latePaymentDetected()) {
+            return VNPayIpnResponseDTO.of("02", "Order already confirmed");
+        }
+        return VNPayIpnResponseDTO.of("00", "Confirm Success");
     }
 
     @Transactional
@@ -261,6 +257,8 @@ public class VNPayPaymentService {
         boolean paymentSucceeded = order.getPaymentStatus() == PaymentStatus.PAID
                 || (!properties.isAllowReturnUrlConfirmation() && gatewaySuccess && order.getStatus() != OrderStatus.CANCELLED);
 
+        boolean awaitingIpn = paymentSucceeded && order.getPaymentStatus() != PaymentStatus.PAID;
+
         boolean canRetry = !paymentSucceeded
                 && order.getStatus() == OrderStatus.PENDING
                 && order.getPaymentStatus() == PaymentStatus.UNPAID
@@ -287,6 +285,7 @@ public class VNPayPaymentService {
                 .paidAt(order.getPaidAt())
                 .canRetry(canRetry)
                 .latePaymentDetected(latePaymentDetected)
+                .awaitingIpn(awaitingIpn)
                 .build();
     }
 
@@ -324,7 +323,10 @@ public class VNPayPaymentService {
             return new ApplyOutcome(true);
         }
 
-        if (order.getPaymentStatus() != PaymentStatus.PAID) {
+        if (order.getPaymentStatus() == PaymentStatus.PAID) {
+            log.error("Duplicate VNPAY payment needs refund: orderId={}, orderCode={}, vnpTxnRef={}",
+                    order.getOrderId(), order.getOrderCode(), tx.getVnpTxnRef());
+        } else {
             order.setPaymentStatus(PaymentStatus.PAID);
             order.setPaidAt(LocalDateTime.now());
             orderRepository.save(order);

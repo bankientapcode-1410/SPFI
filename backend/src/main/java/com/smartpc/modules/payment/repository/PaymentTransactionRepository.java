@@ -28,7 +28,7 @@ public interface PaymentTransactionRepository extends JpaRepository<PaymentTrans
             PaymentTransactionStatus status
     );
 
-    @Modifying(clearAutomatically = true)
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE PaymentTransaction pt SET pt.status = com.smartpc.modules.payment.model.PaymentTransactionStatus.EXPIRED, " +
            "pt.updatedAt = CURRENT_TIMESTAMP " +
            "WHERE pt.order.orderId = :orderId AND pt.status = com.smartpc.modules.payment.model.PaymentTransactionStatus.PENDING")

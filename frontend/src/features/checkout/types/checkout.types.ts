@@ -116,6 +116,7 @@ export interface VNPayCallbackResultDTO {
   paid_at: string | null;
   can_retry: boolean;
   late_payment_detected: boolean;
+  awaiting_ipn: boolean;
 }
 
 export interface StockShortageItem {
