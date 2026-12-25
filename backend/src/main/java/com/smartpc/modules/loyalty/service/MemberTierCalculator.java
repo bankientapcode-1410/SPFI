@@ -6,7 +6,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class MemberTierCalculator {
 
-    public static final long POINTS_PER_VND_UNIT = 10_000L;
+    public static final long POINTS_PER_VND_UNIT = 50_000L;
     public static final long GOLD_MIN_POINTS = 500L;
     public static final long PLATINUM_MIN_POINTS = 2_000L;
 

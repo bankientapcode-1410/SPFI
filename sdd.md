@@ -453,12 +453,12 @@ flowchart TD
 
 #### UC9: Quyền lợi Thành viên (Điểm thưởng, Bookmark, Lịch sử xem & Gợi ý cá nhân hóa)
 
-**Mô tả:** Xác thực (`UC0`) chỉ bắt buộc khi người dùng sử dụng **quyền lợi thành viên**: áp dụng mã giảm giá (**Voucher**), tích **Điểm thưởng SmartPC** theo giá trị đơn hàng (`1 điểm / 10.000₫`, hạng `SILVER` / `GOLD` / `PLATINUM`), lưu **Lịch sử mua hàng**, đánh dấu **Bookmark** sản phẩm muốn mua, lưu **Lịch sử sản phẩm đã xem**, và nhận danh sách **Gợi ý cá nhân hóa** dựa trên hành vi mua + lưu + xem.
+**Mô tả:** Xác thực (`UC0`) chỉ bắt buộc khi người dùng sử dụng **quyền lợi thành viên**: áp dụng mã giảm giá (**Voucher**), tích **Điểm thưởng SmartPC** theo giá trị đơn hàng (`1 điểm / 50.000₫`, hạng `SILVER` / `GOLD` / `PLATINUM`), lưu **Lịch sử mua hàng**, đánh dấu **Bookmark** sản phẩm muốn mua, lưu **Lịch sử sản phẩm đã xem**, và nhận danh sách **Gợi ý cá nhân hóa** dựa trên hành vi mua + lưu + xem.
 **Actor chính:** Thành viên đã đăng nhập (User).
 **Tiền điều kiện:** Người dùng đã đăng nhập thành công (`ROLE_USER` hoặc `ROLE_ADMIN`).
 
 **Luồng sự kiện chính (Happy Path):**
-1. Khi thành viên hoàn tất đơn hàng `COD`/`INSTALLMENT` hoặc đơn `VNPAY` chuyển `PAID`, hệ thống tự động cộng `floor(total_amount / 10.000)` điểm vào `users.loyalty_points`, ghi sổ cái `loyalty_point_transactions` (`EARN_ORDER`) và cập nhật hạng thành viên (`SILVER` 0–499, `GOLD` 500–1.999, `PLATINUM` ≥ 2.000).
+1. Khi thành viên hoàn tất đơn hàng `COD`/`INSTALLMENT` hoặc đơn `VNPAY` chuyển `PAID`, hệ thống tự động cộng `floor(total_amount / 50.000)` điểm vào `users.loyalty_points`, ghi sổ cái `loyalty_point_transactions` (`EARN_ORDER`) và cập nhật hạng thành viên (`SILVER` 0–499, `GOLD` 500–1.999, `PLATINUM` ≥ 2.000).
 2. Thành viên có thể bấm icon **Bookmark** trên thẻ/chi tiết sản phẩm để lưu vào danh sách yêu thích.
 3. Khi thành viên xem trang chi tiết sản phẩm, hệ thống ghi nhận tự động vào **Lịch sử xem** (upsert `view_count`, tối đa 100 sản phẩm gần nhất).
 4. Trên Trang chủ/Danh mục và tab **Gợi ý cho bạn** (`/account`), hệ thống tổng hợp gợi ý có trọng số (**Mua 3.0× > Bookmark 2.0× > Xem 1.0×**) kết hợp ma trận linh kiện bổ trợ & khớp thông số phần cứng (Socket/RAM/Form Factor).
@@ -702,7 +702,7 @@ erDiagram
 | | `benchmark_score` | FLOAT | DEFAULT 0 | Điểm hiệu năng tham chiếu (Cinebench, 3DMark...) dùng để tính thanh % Tier Ranking trong PC Profile |
 | **Order** | `user_id` | VARCHAR(36) | NULL, FK → users.user_id | Cho phép `NULL` đối với đơn **Guest Checkout** (`ON DELETE SET NULL`) |
 | | `guest_access_token_hash` | CHAR(64) | NULL | SHA-256 của token ngẫu nhiên cho phép khách vãng lai tra cứu/hủy đơn mà không cần tài khoản |
-| | `points_earned` | BIGINT | DEFAULT 0 | Số điểm thưởng đã cộng cho đơn hàng thành viên (`1 điểm / 10.000₫`) |
+| | `points_earned` | BIGINT | DEFAULT 0 | Số điểm thưởng đã cộng cho đơn hàng thành viên (`1 điểm / 50.000₫`) |
 | | `payment_status` | ENUM('UNPAID', 'PAID', 'REFUNDED') | DEFAULT 'UNPAID' | Trạng thái thanh toán đơn hàng (phục vụ đối soát và hoàn tiền khi hủy đơn) |
 | | `discount_amount` | BIGINT | DEFAULT 0 | Số tiền được giảm trừ từ mã khuyến mãi / voucher |
 | | `voucher_code` | VARCHAR(50) | NULL | Mã voucher áp dụng (VD: SMARTPC2025) — chỉ dành cho thành viên đăng nhập |
@@ -1233,7 +1233,7 @@ Nền tảng TMĐT Linh kiện Thông minh
 │
 └──── Quyền lợi Thành viên & Cá nhân hóa (UC9 - WBS 7.9)
       ├──── 7.9.1 Ranh giới Auth Guest-First, Voucher Auth Gate & Guest Order Token
-      ├──── 7.9.2 Hệ thống Điểm thưởng (1 điểm / 10.000₫) & Hạng Silver/Gold/Platinum
+      ├──── 7.9.2 Hệ thống Điểm thưởng (1 điểm / 50.000₫) & Hạng Silver/Gold/Platinum
       ├──── 7.9.3 Bookmark sản phẩm yêu thích & Lịch sử sản phẩm đã xem (tối đa 100 SP)
       └──── 7.9.4 Gợi ý sản phẩm cá nhân hóa dựa trên hành vi Mua, Bookmark & Xem
 ```

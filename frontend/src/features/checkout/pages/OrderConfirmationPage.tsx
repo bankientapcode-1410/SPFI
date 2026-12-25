@@ -19,6 +19,7 @@ import { OrderPrintInvoiceModal } from '../components/OrderPrintInvoiceModal';
 import { orderService } from '@/services/orderService';
 import { paymentService } from '@/services/paymentService';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { calculateLoyaltyPoints } from '@/features/personalization/utils/loyaltyPoints';
 import { isBuilderSlotCode } from '@/features/pc-builder/constants/slotConfig';
 import { getProductImageFallback } from '@/utils/productImageFallback';
 import type { OrderResponseDTO } from '../types/checkout.types';
@@ -401,11 +402,11 @@ export const OrderConfirmationPage: React.FC = () => {
 
         {isAuthenticated &&
           isUnpaidPendingVNPay &&
-          Math.floor(order.total_amount / 10000) > 0 && (
+          calculateLoyaltyPoints(order.total_amount) > 0 && (
             <div className="bg-blue-50 border border-blue-200 rounded-2xl p-3.5 text-xs text-blue-900 font-semibold flex items-center gap-2">
               <Award className="w-4 h-4 text-smart-blue flex-shrink-0" />
               <span>
-                Bạn sẽ nhận +{Math.floor(order.total_amount / 10000).toLocaleString('vi-VN')} điểm sau khi thanh toán thành công.
+                Bạn sẽ nhận +{calculateLoyaltyPoints(order.total_amount).toLocaleString('vi-VN')} điểm sau khi thanh toán thành công.
               </span>
             </div>
           )}

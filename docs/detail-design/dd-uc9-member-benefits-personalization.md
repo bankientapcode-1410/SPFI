@@ -2,7 +2,7 @@
 ## Phân hệ: Quyền lợi Thành viên, Ranh giới Xác thực Khách & Cá nhân hóa (UC9 & WBS 7.9)
 
 * **Mã tài liệu:** `DD-UC9-MEMBER-BENEFITS`
-* **Phiên bản:** `v1.0` *(Thiết kế ranh giới Auth Guest-First cho `UC0`/`UC4`, Tích điểm thành viên `SILVER`/`GOLD`/`PLATINUM`, Bookmark, Lịch sử xem & Gợi ý cá nhân hóa)*
+* **Phiên bản:** `v1.1` *(2026-12-25: đổi tỷ lệ tích điểm sang `1 điểm / 50.000₫`, xem [Sub-DD 7.9.2](uc9-member-benefits/dd-uc9-loyalty-points.md))*; `v1.0` *(Thiết kế ranh giới Auth Guest-First cho `UC0`/`UC4`, Tích điểm thành viên `SILVER`/`GOLD`/`PLATINUM`, Bookmark, Lịch sử xem & Gợi ý cá nhân hóa)*
 * **Kiến trúc áp dụng:** Master DD + Sub-DD (Hub-and-Spoke theo `AGENTS.md` §1 & §2.2)
 * **Package Backend:** `com.smartpc.modules.loyalty`, `com.smartpc.modules.personalization` (kèm cập nhật ranh giới xác thực tại `com.smartpc.config.SecurityConfig`, `com.smartpc.modules.{cart,order,payment,auth,user}`)
 * **Thư mục Frontend:** `frontend/src/features/personalization`, `frontend/src/stores/usePersonalizationStore.ts`, `frontend/src/services/personalizationService.ts` (kèm cập nhật tại `cart`, `checkout`, `auth`, `product-catalog`, `App.tsx`)
@@ -31,7 +31,7 @@ flowchart LR
 
     subgraph MemberFlow ["Quyền lợi Thành viên (Authenticated Only)"]
         DbCart["Giỏ hàng DB + Voucher Gate<br/>(POST /vouchers/preview)"]
-        Loyalty["Loyalty Points & Tiers<br/>(1 điểm / 10.000₫)"]
+        Loyalty["Loyalty Points & Tiers<br/>(1 điểm / 50.000₫)"]
         Personal["Bookmarks & Watch History<br/>(Tối đa 100 SP đã xem)"]
         Reco["Gợi ý Cá nhân hóa<br/>(Weighted + Hardware Affinity)"]
     end
@@ -173,7 +173,7 @@ CREATE INDEX idx_user_watch_user_last_viewed ON user_watch_history (user_id, las
 | `LOYALTY_REVERSAL_INVALID` | `409` | `"Không thể hoàn điểm thưởng cho đơn hàng ở trạng thái hiện tại"` | `LoyaltyService` (`7.9.2`) |
 
 ### 2.4. Hợp đồng Enum & DTO Mở rộng (`snake_case`, bọc trong `ApiResponse<T>`)
-* **`MemberTier`:** `SILVER` (`0–499` điểm) | `GOLD` (`500–1.999` điểm) | `PLATINUM` (`>= 2.000` điểm).
+* **`MemberTier`:** `SILVER` (`0–499` điểm) | `GOLD` (`500–1.999` điểm) | `PLATINUM` (`>= 2.000` điểm); tỷ lệ `1 điểm / 50.000₫`.
 * **`LoyaltyTxType`:** `EARN_ORDER` | `REVERSAL_CANCEL` | `ADJUSTMENT`.
 * **`RecommendationReasonSource`:** `PURCHASED` | `BOOKMARKED` | `WATCHED` | `COMPATIBLE_UPGRADE`.
 * **`UserProfileDTO` bổ sung:** `loyalty_points: long`, `lifetime_spent_vnd: long`, `member_tier: MemberTier`.
@@ -204,7 +204,7 @@ CREATE INDEX idx_user_watch_user_last_viewed ON user_watch_history (user_id, las
 | WBS | Chức năng | Sub-DD | Owned Files (Phạm vi code chính) | Depends on | Test Targets |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `7.9.1` | Ranh giới Auth Guest-First, Voucher Gate & Guest Order Token | [dd-uc9-guest-auth-boundary.md](uc9-member-benefits/dd-uc9-guest-auth-boundary.md) | `SecurityConfig.java`, `CurrentUserResolver.java`, `CartController.java`, `CartCompatibilityService.java`, `OrderController.java`, `OrderCheckoutService.java`, `OrderQueryService.java`, `VNPayPaymentService.java`, `useCartStore.ts`, `useAuthStore.ts`, `CartPage.tsx`, `CartOrderSummary.tsx`, `CheckoutPage.tsx`, `CheckoutSummaryCard.tsx`, `OrderConfirmationPage.tsx`, `VNPayReturnPage.tsx`, `orderService.ts` | `Wave 0`, `UC0`, `UC4` | `GuestAuthBoundaryTest`, `OrderCheckoutServiceTest`, `useCartStore.test.ts` (`TC-UC9-01..08`) |
-| `7.9.2` | Hệ thống Điểm thưởng & Hạng Thành viên (Silver/Gold/Platinum) | [dd-uc9-loyalty-points.md](uc9-member-benefits/dd-uc9-loyalty-points.md) | `modules/loyalty/**`, `UserProfileDTO.java`, `OrderMapper.java`, `OrderCheckoutService.java` (hook cộng điểm), `VNPayPaymentService.java` (hook cộng điểm khi PAID), `UnpaidOrderExpirationScheduler.java`, `OrderConfirmationPage.tsx`, `LoyaltyPointsTab.tsx` | `7.9.1` | `MemberTierCalculatorTest`, `LoyaltyServiceTest` (`TC-UC9-09..16`) |
+| `7.9.2` | Hệ thống Điểm thưởng & Hạng Thành viên (Silver/Gold/Platinum) | [dd-uc9-loyalty-points.md](uc9-member-benefits/dd-uc9-loyalty-points.md) | `modules/loyalty/**`, `UserProfileDTO.java`, `OrderMapper.java`, `OrderCheckoutService.java` (hook cộng điểm), `VNPayPaymentService.java` (hook cộng điểm khi PAID), `UnpaidOrderExpirationScheduler.java`, `OrderConfirmationPage.tsx`, `LoyaltyPointsTab.tsx`, `V18__loyalty_rate_50k.sql`, `loyaltyPoints.ts`, `CheckoutSummaryCard.tsx` (điểm dự kiến) | `7.9.1` | `MemberTierCalculatorTest`, `LoyaltyServiceTest`, `loyaltyPoints.test.ts` (`TC-UC9-09..16`, `31..32`) |
 | `7.9.3` | Bookmark Sản phẩm & Lịch sử Xem | [dd-uc9-bookmarks-watch-history.md](uc9-member-benefits/dd-uc9-bookmarks-watch-history.md) | `BookmarkService.java`, `WatchHistoryService.java`, `PersonalizationController.java` (bookmarks & watch), `personalizationService.ts`, `usePersonalizationStore.ts`, `ProductCard.tsx`, `ProductDetailPage.tsx`, `BookmarksTab.tsx`, `WatchHistoryTab.tsx` | `Wave 0`, `UC5` | `BookmarkServiceTest`, `WatchHistoryServiceTest` (`TC-UC9-17..24`) |
 | `7.9.4` | Gợi ý Sản phẩm Cá nhân hóa ("Gợi ý cho bạn") | [dd-uc9-personalized-recommendations.md](uc9-member-benefits/dd-uc9-personalized-recommendations.md) | `RecommendationService.java`, `PersonalizationController.java` (`/recommendations`), `personalizationService.ts`, `PersonalizedRecommendationsStrip.tsx`, `CategoryBrowsePage.tsx`, `ForYouRecommendationsTab.tsx` | `7.9.2`, `7.9.3` | `RecommendationServiceTest`, `PersonalizedRecommendationsStrip.test.tsx` (`TC-UC9-25..30`) |
 
@@ -213,6 +213,7 @@ CREATE INDEX idx_user_watch_user_last_viewed ON user_watch_history (user_id, las
 | File dùng chung | Người tạo (Wave) | Sub-DD mở rộng theo thứ tự | Ghi chú |
 | :--- | :--- | :--- | :--- |
 | `V15__member_benefits_and_personalization.sql`, `ErrorCode.java` | Coordinator (`Wave 0`) | — | Chốt DDL & 4 mã lỗi 1 lần duy nhất |
+| `V18__loyalty_rate_50k.sql` | `7.9.2` (v1.1) | — | Quy đổi điểm đã cộng theo tỷ lệ mới; merge trước `V19` của UC7 |
 | `User.java`, `Order.java`, `UserRepository.java` (`findByIdForUpdate`), `OrderRepository.java`, Entities/Repos `loyalty` & `personalization`, `personalization.types.ts`, `auth.types.ts`, `checkout.types.ts` | Coordinator (`Wave 0`) | — | Chuẩn bị contract chung trước khi chạy Wave 1–3 |
 | `OrderCheckoutService.java`, `VNPayPaymentService.java`, `OrderConfirmationPage.tsx` | `7.9.1` (`Wave 1`) | `7.9.2` (`Wave 2a`) | Tuần tự hóa, không chạy song song |
 | `PersonalizationController.java`, `personalizationService.ts` | Coordinator (`Wave 0`: skeleton) | `7.9.3` (`Wave 2b`) $\rightarrow$ `7.9.4` (`Wave 3`) | Append-only theo Wave |

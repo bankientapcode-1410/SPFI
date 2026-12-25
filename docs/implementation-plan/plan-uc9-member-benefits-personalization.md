@@ -49,5 +49,5 @@ flowchart LR
 
 1. **Bẫy `UNIQUE(user_id, idempotency_key)` với `NULL` trên MySQL InnoDB:** MySQL cho phép nhiều dòng `(NULL, 'same-key')`. `V15` bắt buộc đổi thành `UNIQUE(idempotency_key)` để đảm bảo chống trùng đơn cho Guest.
 2. **Xung đột Seed `V13` / `V14` (`u0000001-0000-0000-0000-000000000001`):** Không sửa file migration cũ (giữ nguyên Flyway checksum). Từ `Wave 1`, `CurrentUserResolver` ngừng fallback sang `DEMO_USER_ID` nên đơn Guest luôn tách biệt với `user_id = NULL`.
-3. **Không trừ điểm đổi thưởng ở v1.0:** Chỉ tích điểm (`1 điểm / 10.000₫`), xếp hạng `SILVER` / `GOLD` / `PLATINUM` và lưu sổ cái lịch sử. Nếu mở rộng đổi điểm ở tương lai, tạo Sub-DD mới (`dd-uc9-point-redemption.md`) và bổ sung dòng tham chiếu vào Master DD.
+3. **Không trừ điểm đổi thưởng ở v1.0:** Chỉ tích điểm (`1 điểm / 50.000₫` từ v1.1), xếp hạng `SILVER` / `GOLD` / `PLATINUM` và lưu sổ cái lịch sử. Nếu mở rộng đổi điểm ở tương lai, tạo Sub-DD mới (`dd-uc9-point-redemption.md`) và bổ sung dòng tham chiếu vào Master DD.
 4. **Bảo toàn Zero-401 cho Guest:** Mọi gọi API cần JWT ở FE (`cart` CRUD, `vouchers/preview`, `bookmarks`, `watch-history`, `recommendations`, `loyalty`) phải có guard `if (!isAuthenticated) return` trước khi gửi request.

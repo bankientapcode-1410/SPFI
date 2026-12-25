@@ -1,9 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { Award, ArrowUpRight, Loader2, ArrowDownLeft, Sparkles } from 'lucide-react';
+import {
+  Award,
+  ArrowUpRight,
+  Loader2,
+  ArrowDownLeft,
+  Sparkles,
+  SlidersHorizontal,
+} from 'lucide-react';
 import { personalizationService } from '@/services/personalizationService';
 import type {
   LoyaltySummaryDTO,
   LoyaltyTransactionDTO,
+  LoyaltyTxType,
   MemberTier,
 } from '../types/personalization.types';
 
@@ -28,6 +36,27 @@ const TIER_STYLES: Record<
     cardCls: 'bg-gradient-to-br from-indigo-50 to-blue-50 border-indigo-200',
     badgeCls: 'bg-indigo-600 text-white',
     barCls: 'bg-indigo-600',
+  },
+};
+
+const TX_STYLES: Record<
+  LoyaltyTxType,
+  { label: string; badgeCls: string; Icon: typeof ArrowUpRight }
+> = {
+  EARN_ORDER: {
+    label: 'Tích điểm',
+    badgeCls: 'bg-emerald-50 text-emerald-700',
+    Icon: ArrowUpRight,
+  },
+  REVERSAL_CANCEL: {
+    label: 'Hoàn hủy',
+    badgeCls: 'bg-red-50 text-smart-red',
+    Icon: ArrowDownLeft,
+  },
+  ADJUSTMENT: {
+    label: 'Điều chỉnh',
+    badgeCls: 'bg-slate-100 text-slate-700',
+    Icon: SlidersHorizontal,
   },
 };
 
@@ -157,7 +186,7 @@ export const LoyaltyPointsTab: React.FC = () => {
 
       {/* Earn rate explanation */}
       <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-xs text-slate-600 leading-relaxed">
-        Tích <strong>1 điểm</strong> cho mỗi <strong>10.000₫</strong> giá trị đơn hàng · Silver (0–499) · Gold (500–1.999) · Platinum (2.000+).
+        Tích <strong>1 điểm</strong> cho mỗi <strong>{formatVND(summary.earn_rate_vnd_per_point)}</strong> giá trị đơn hàng · Silver (0–499) · Gold (500–1.999) · Platinum (2.000+).
       </div>
 
       {/* Transactions Ledger */}
@@ -185,7 +214,9 @@ export const LoyaltyPointsTab: React.FC = () => {
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white">
                 {transactions.map((tx) => {
-                  const isEarn = tx.points_delta >= 0;
+                  const isGain = tx.points_delta >= 0;
+                  const txStyle = TX_STYLES[tx.tx_type];
+                  const TxIcon = txStyle.Icon;
                   return (
                     <tr key={tx.tx_id} className="hover:bg-slate-50/70">
                       <td className="px-4 py-3 whitespace-nowrap text-slate-500 font-mono">
@@ -193,18 +224,10 @@ export const LoyaltyPointsTab: React.FC = () => {
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-semibold ${
-                            isEarn
-                              ? 'bg-emerald-50 text-emerald-700'
-                              : 'bg-red-50 text-smart-red'
-                          }`}
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-semibold ${txStyle.badgeCls}`}
                         >
-                          {isEarn ? (
-                            <ArrowUpRight className="w-3 h-3" />
-                          ) : (
-                            <ArrowDownLeft className="w-3 h-3" />
-                          )}
-                          <span>{isEarn ? 'Tích điểm' : 'Hoàn hủy'}</span>
+                          <TxIcon className="w-3 h-3" />
+                          <span>{txStyle.label}</span>
                         </span>
                       </td>
                       <td className="px-4 py-3 text-slate-700">{tx.description}</td>
@@ -213,10 +236,10 @@ export const LoyaltyPointsTab: React.FC = () => {
                       </td>
                       <td
                         className={`px-4 py-3 text-right font-mono font-bold tabular-nums whitespace-nowrap ${
-                          isEarn ? 'text-emerald-600' : 'text-smart-red'
+                          isGain ? 'text-emerald-600' : 'text-smart-red'
                         }`}
                       >
-                        {isEarn ? '+' : ''}
+                        {isGain ? '+' : ''}
                         {tx.points_delta.toLocaleString('vi-VN')}
                       </td>
                       <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums text-ink-primary whitespace-nowrap">

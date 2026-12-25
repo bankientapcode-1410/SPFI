@@ -50,7 +50,7 @@ class LoyaltyServiceTest {
     }
 
     @Test
-    @DisplayName("TC-UC9-10: Cộng điểm cho đơn thành viên 12.550.000₫ -> +1255 pts, hạng GOLD")
+    @DisplayName("TC-UC9-10: Cộng điểm cho đơn thành viên 62.750.000₫ -> +1255 pts, hạng GOLD")
     void testAwardPointsPromotesToGold() {
         User user = User.builder()
                 .userId("u-1")
@@ -62,7 +62,7 @@ class LoyaltyServiceTest {
                 .orderId("o-1")
                 .orderCode("SPC-20261223-COD1")
                 .userId("u-1")
-                .totalAmount(12_550_000L)
+                .totalAmount(62_750_000L)
                 .pointsEarned(0L)
                 .build();
 
@@ -73,7 +73,7 @@ class LoyaltyServiceTest {
 
         assertEquals(1_255L, earned);
         assertEquals(1_255L, user.getLoyaltyPoints());
-        assertEquals(12_550_000L, user.getLifetimeSpentVnd());
+        assertEquals(62_750_000L, user.getLifetimeSpentVnd());
         assertEquals(MemberTier.GOLD, user.getMemberTier());
         assertEquals(1_255L, order.getPointsEarned());
         assertNotNull(order.getPointsAwardedAt());
@@ -93,7 +93,7 @@ class LoyaltyServiceTest {
         verify(userRepository, never()).findByIdForUpdate(any());
 
         User user = User.builder().userId("u-1").loyaltyPoints(1_500L).memberTier(MemberTier.GOLD).build();
-        Order order = Order.builder().orderId("o-vnpay").userId("u-1").totalAmount(15_000_000L).pointsEarned(1_500L).build();
+        Order order = Order.builder().orderId("o-vnpay").userId("u-1").totalAmount(75_000_000L).pointsEarned(1_500L).build();
         when(userRepository.findByIdForUpdate("u-1")).thenReturn(Optional.of(user));
         when(txRepository.existsByOrderIdAndTxType("o-vnpay", LoyaltyTxType.EARN_ORDER)).thenReturn(true);
 
@@ -108,7 +108,7 @@ class LoyaltyServiceTest {
         User user = User.builder()
                 .userId("u-1")
                 .loyaltyPoints(600L)
-                .lifetimeSpentVnd(6_000_000L)
+                .lifetimeSpentVnd(30_000_000L)
                 .memberTier(MemberTier.GOLD)
                 .build();
         Order cancelledOrder = Order.builder()
@@ -116,7 +116,7 @@ class LoyaltyServiceTest {
                 .orderCode("SPC-CANCEL")
                 .userId("u-1")
                 .status(OrderStatus.CANCELLED)
-                .totalAmount(6_000_000L)
+                .totalAmount(30_000_000L)
                 .pointsEarned(600L)
                 .pointsAwardedAt(LocalDateTime.now())
                 .build();

@@ -4,6 +4,7 @@ import { Lock, Tag, AlertTriangle, X, LogIn, Award } from 'lucide-react';
 import type { StoredCartItem } from '@/stores/useCartStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import type { PaymentMethod } from '../types/checkout.types';
+import { calculateLoyaltyPoints } from '@/features/personalization/utils/loyaltyPoints';
 import { getProductImageFallback } from '@/utils/productImageFallback';
 
 export interface CheckoutSummaryCardProps {
@@ -49,7 +50,7 @@ export const CheckoutSummaryCard: React.FC<CheckoutSummaryCardProps> = ({
       ? Math.min(discountAmount, subtotalAmount)
       : 0;
   const totalAmount = Math.max(0, subtotalAmount - effectiveDiscount);
-  const expectedPoints = Math.floor(totalAmount / 10000);
+  const expectedPoints = calculateLoyaltyPoints(totalAmount);
   const hasStockShortage = Object.keys(stockErrors).length > 0;
   const isVNPay = paymentMethod === 'TRANSFER' || paymentMethod === 'CARD';
 

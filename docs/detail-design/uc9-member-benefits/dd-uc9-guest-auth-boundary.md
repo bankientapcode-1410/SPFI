@@ -133,7 +133,7 @@ sequenceDiagram
 2. **`CartPage.tsx`:** Khi Guest, gửi `items: selectedItems.map(i => ({ product_id, quantity }))` tới `POST /api/v1/cart/evaluate`.
 3. **`CartOrderSummary.tsx` & `CheckoutSummaryCard.tsx`:** Khi `!isAuthenticated`, ẩn ô nhập Voucher và hiển thị thẻ nhắc nhẹ: *"Đăng nhập để áp dụng mã giảm giá & tích điểm thưởng SmartPC"* kèm `<Link to="/login?redirect=/cart">` (hoặc `/checkout`).
 4. **`CheckoutPage.tsx`:**
-   * Khi `isAuthenticated`: tự động điền sẵn `recipient_name`, `phone`, `recipient_email`, `street_address` từ `user` (nếu trống) và hiện dự kiến điểm thưởng `Math.floor(totalAmount / 10000)`.
+   * Khi `isAuthenticated`: tự động điền sẵn `recipient_name`, `phone`, `recipient_email`, `street_address` từ `user` (nếu trống) và hiện dự kiến điểm thưởng `calculateLoyaltyPoints(totalAmount)` (`1 điểm / 50.000₫`, xem [Sub-DD 7.9.2](dd-uc9-loyalty-points.md) §3.3).
    * Khi Guest: truyền `items` trong body checkout, luôn gửi `voucher_code: null`, và lưu `res.data.guest_access_token` vào `sessionStorage.setItem("smartpc_guest_order_token:" + order.order_id, token)`.
 5. **`orderService.ts`, `OrderConfirmationPage.tsx`, `VNPayReturnPage.tsx`:**
    * Tự động đính kèm header `X-Guest-Order-Token` đọc từ `sessionStorage` khi `!isAuthenticated`.
