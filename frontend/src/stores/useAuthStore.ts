@@ -3,6 +3,7 @@ import {
   AuthResponse,
   LoginPayload,
   RegisterPayload,
+  RegistrationPending,
   UpdateProfilePayload,
   UserProfile,
 } from '../features/auth/types/auth.types';
@@ -26,7 +27,9 @@ interface AuthState {
   setSession: (auth: AuthResponse, rememberMe?: boolean) => void;
   clearSession: () => void;
   login: (payload: LoginPayload) => Promise<AuthResponse>;
-  register: (payload: RegisterPayload) => Promise<AuthResponse>;
+  register: (payload: RegisterPayload) => Promise<RegistrationPending>;
+  verifyRegistration: (registrationId: string, otpCode: string) => Promise<AuthResponse>;
+  resendRegistrationOtp: (registrationId: string) => Promise<RegistrationPending>;
   logout: (logoutAll?: boolean) => Promise<void>;
   refreshProfile: () => Promise<void>;
   updateProfile: (payload: UpdateProfilePayload) => Promise<UserProfile>;
@@ -118,15 +121,27 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ isLoading: true });
     try {
       const res = await authService.register(payload);
-      if (res.success && res.data) {
-        get().setSession(res.data, true);
-        void useCartStore.getState().mergeGuestCartToServer().catch(() => {});
-        return res.data;
-      }
+      if (res.success && res.data) return res.data;
       throw new Error(res.message || 'Đăng ký thất bại');
     } finally {
       set({ isLoading: false });
     }
+  },
+
+  verifyRegistration: async (registrationId: string, otpCode: string) => {
+    const res = await authService.verifyRegistration(registrationId, otpCode);
+    if (res.success && res.data) {
+      get().setSession(res.data, true);
+      void useCartStore.getState().mergeGuestCartToServer().catch(() => {});
+      return res.data;
+    }
+    throw new Error(res.message || 'Xác thực mã OTP thất bại');
+  },
+
+  resendRegistrationOtp: async (registrationId: string) => {
+    const res = await authService.resendRegistrationOtp(registrationId);
+    if (res.success && res.data) return res.data;
+    throw new Error(res.message || 'Gửi lại mã OTP thất bại');
   },
 
   logout: async (logoutAll = false) => {

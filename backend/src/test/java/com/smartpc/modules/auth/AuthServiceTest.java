@@ -68,50 +68,6 @@ class AuthServiceTest {
     }
 
     @Test
-    @DisplayName("TC-AUTH-01: Đăng ký tài khoản mới thành công với mật khẩu BCrypt và cấp JWT")
-    void testRegisterSuccess() {
-        RegisterRequest req = RegisterRequest.builder()
-                .name("Nguyễn Văn Mới")
-                .email("newuser@smartpc.vn")
-                .password("Password@123")
-                .confirmPassword("Password@123")
-                .phone("0909123456")
-                .build();
-
-        when(userRepository.existsByEmailIgnoreCase("newuser@smartpc.vn")).thenReturn(false);
-        when(userRepository.save(any(User.class))).thenAnswer(inv -> {
-            User u = inv.getArgument(0);
-            u.setUserId("u-new-1");
-            return u;
-        });
-        when(refreshTokenRepository.save(any(RefreshToken.class))).thenAnswer(inv -> inv.getArgument(0));
-
-        AuthResponse res = authService.register(req);
-
-        assertNotNull(res.getAccessToken());
-        assertNotNull(res.getRefreshToken());
-        assertEquals("newuser@smartpc.vn", res.getUser().getEmail());
-        assertEquals(UserRole.USER, res.getUser().getRole());
-        assertEquals("/", res.getRedirectTo());
-    }
-
-    @Test
-    @DisplayName("TC-AUTH-02: Đăng ký trùng Email ném AUTH_EMAIL_ALREADY_EXISTS (409)")
-    void testRegisterDuplicateEmail() {
-        RegisterRequest req = RegisterRequest.builder()
-                .name("Test")
-                .email("dup@smartpc.vn")
-                .password("Password@123")
-                .confirmPassword("Password@123")
-                .build();
-
-        when(userRepository.existsByEmailIgnoreCase("dup@smartpc.vn")).thenReturn(true);
-
-        BusinessException ex = assertThrows(BusinessException.class, () -> authService.register(req));
-        assertEquals(ErrorCode.AUTH_EMAIL_ALREADY_EXISTS.getCode(), ex.getErrorCode());
-    }
-
-    @Test
     @DisplayName("TC-AUTH-03: Đăng nhập Admin thành công trả redirect_to = /admin/products và reset bộ đếm sai")
     void testLoginAdminSuccess() {
         User admin = User.builder()

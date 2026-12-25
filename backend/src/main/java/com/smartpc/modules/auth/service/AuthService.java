@@ -67,33 +67,6 @@ public class AuthService {
         this.authEmailService = authEmailService;
     }
 
-    @Transactional
-    public AuthResponse register(RegisterRequest request) {
-        String normalizedEmail = request.getEmail().trim().toLowerCase();
-        if (!request.getPassword().equals(request.getConfirmPassword())) {
-            throw new BusinessException(ErrorCode.AUTH_PASSWORD_CONFIRM_MISMATCH);
-        }
-        if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
-            throw new BusinessException(ErrorCode.AUTH_EMAIL_ALREADY_EXISTS);
-        }
-
-        User user = User.builder()
-                .name(request.getName().trim())
-                .email(normalizedEmail)
-                .passwordHash(passwordEncoder.encode(request.getPassword()))
-                .phone(trimToNull(request.getPhone()))
-                .address(trimToNull(request.getAddress()))
-                .role(UserRole.USER)
-                .authProvider(AuthProvider.LOCAL)
-                .isActive(true)
-                .failedLoginAttempts(0)
-                .lastLoginAt(LocalDateTime.now())
-                .build();
-
-        User saved = userRepository.save(user);
-        return issueTokens(saved, false);
-    }
-
     @Transactional(noRollbackFor = BusinessException.class)
     public AuthResponse login(LoginRequest request) {
         String normalizedEmail = request.getEmail().trim().toLowerCase();
@@ -266,7 +239,8 @@ public class AuthService {
         return UserProfileDTO.fromEntity(user);
     }
 
-    private AuthResponse issueTokens(User user, boolean rememberMe) {
+    @Transactional
+    public AuthResponse issueTokens(User user, boolean rememberMe) {
         String accessToken = jwtTokenProvider.generateAccessToken(user);
         String rawRefreshToken = jwtTokenProvider.generateOpaqueRefreshToken();
         long refreshDurationMs = rememberMe ? rememberMeExpirationMs : refreshExpirationMs;
@@ -290,11 +264,5 @@ public class AuthService {
                 .redirectTo(redirectTo)
                 .user(UserProfileDTO.fromEntity(user))
                 .build();
-    }
-
-    private String trimToNull(String val) {
-        if (val == null) return null;
-        String trimmed = val.trim();
-        return trimmed.isEmpty() ? null : trimmed;
     }
 }

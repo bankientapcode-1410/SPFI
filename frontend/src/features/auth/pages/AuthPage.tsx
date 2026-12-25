@@ -20,6 +20,8 @@ import {
 import { useAuthStore } from '../../../stores/useAuthStore';
 import { extractErrorMessage } from '../../../services/authService';
 import { ForgotPasswordModal } from '../components/ForgotPasswordModal';
+import { RegisterOtpStep } from '../components/RegisterOtpStep';
+import type { RegistrationPending } from '../types/auth.types';
 import { DeliveryAddressFields } from '@/components/DeliveryAddressFields';
 import {
   formatDeliveryAddress,
@@ -91,6 +93,7 @@ export function AuthPage() {
   const [regPassword, setRegPassword] = useState('');
   const [regConfirmPassword, setRegConfirmPassword] = useState('');
   const [showRegPwd, setShowRegPwd] = useState(false);
+  const [pendingRegistration, setPendingRegistration] = useState<RegistrationPending | null>(null);
 
   const [touched, setTouched] = useState<Partial<Record<FieldName, boolean>>>({});
   const fieldErrors: Record<FieldName, string | undefined> = {
@@ -157,6 +160,7 @@ export function AuthPage() {
     setActiveTab(location.pathname === '/register' ? 'register' : 'login');
     setErrorMsg(null);
     setRegAddressErrors({});
+    setPendingRegistration(null);
   }, [location.pathname]);
 
   useEffect(() => {
@@ -203,7 +207,7 @@ export function AuthPage() {
     const hasFieldErrors = revealFieldErrors(e.currentTarget, REGISTER_FIELDS);
     if (hasFieldErrors || Object.keys(addressValidationErrors).length > 0) return;
     try {
-      const auth = await register({
+      const pending = await register({
         name: regName.trim(),
         email: regEmail.trim(),
         password: regPassword,
@@ -211,7 +215,7 @@ export function AuthPage() {
         phone: regPhone.trim() || undefined,
         address: formatDeliveryAddress(regAddress),
       });
-      navigate(redirectParam || auth.redirect_to || '/', { replace: true });
+      setPendingRegistration(pending);
     } catch (err) {
       setErrorMsg(extractErrorMessage(err, 'Đăng ký tài khoản thất bại'));
     }
@@ -329,40 +333,42 @@ export function AuthPage() {
         {/* RIGHT COLUMN: Clean White Auth Forms */}
         <div className="lg:col-span-6 bg-white p-7 sm:p-10 flex flex-col justify-center">
           {/* Tabs */}
-          <div className="flex border-b border-slate-900/[0.08] mb-6">
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('login');
-                setErrorMsg(null);
-                setRegAddressErrors({});
-              }}
-              className={`flex-1 pb-3 text-sm font-medium flex items-center justify-center gap-2 border-b-2 transition-colors duration-150 ease-smooth ${
-                activeTab === 'login'
-                  ? 'border-smart-blue text-smart-blue'
-                  : 'border-transparent text-ink-muted hover:text-ink-primary'
-              }`}
-            >
-              <LogIn className="w-4 h-4" strokeWidth={1.5} />
-              <span>Đăng nhập</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('register');
-                setErrorMsg(null);
-                setRegAddressErrors({});
-              }}
-              className={`flex-1 pb-3 text-sm font-medium flex items-center justify-center gap-2 border-b-2 transition-colors duration-150 ease-smooth ${
-                activeTab === 'register'
-                  ? 'border-smart-blue text-smart-blue'
-                  : 'border-transparent text-ink-muted hover:text-ink-primary'
-              }`}
-            >
-              <UserPlus className="w-4 h-4" strokeWidth={1.5} />
-              <span>Đăng ký mới</span>
-            </button>
-          </div>
+          {!pendingRegistration && (
+            <div className="flex border-b border-slate-900/[0.08] mb-6">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('login');
+                  setErrorMsg(null);
+                  setRegAddressErrors({});
+                }}
+                className={`flex-1 pb-3 text-sm font-medium flex items-center justify-center gap-2 border-b-2 transition-colors duration-150 ease-smooth ${
+                  activeTab === 'login'
+                    ? 'border-smart-blue text-smart-blue'
+                    : 'border-transparent text-ink-muted hover:text-ink-primary'
+                }`}
+              >
+                <LogIn className="w-4 h-4" strokeWidth={1.5} />
+                <span>Đăng nhập</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('register');
+                  setErrorMsg(null);
+                  setRegAddressErrors({});
+                }}
+                className={`flex-1 pb-3 text-sm font-medium flex items-center justify-center gap-2 border-b-2 transition-colors duration-150 ease-smooth ${
+                  activeTab === 'register'
+                    ? 'border-smart-blue text-smart-blue'
+                    : 'border-transparent text-ink-muted hover:text-ink-primary'
+                }`}
+              >
+                <UserPlus className="w-4 h-4" strokeWidth={1.5} />
+                <span>Đăng ký mới</span>
+              </button>
+            </div>
+          )}
 
           {errorMsg && (
             <div className="mb-4 flex items-start gap-2.5 p-3 rounded-[10px] bg-red-50 border border-red-200 text-smart-red text-xs">
@@ -371,7 +377,18 @@ export function AuthPage() {
             </div>
           )}
 
-          {activeTab === 'login' ? (
+          {pendingRegistration ? (
+            <RegisterOtpStep
+              pending={pendingRegistration}
+              onBack={(message) => {
+                setPendingRegistration(null);
+                setErrorMsg(message ?? null);
+              }}
+              onVerified={(auth) =>
+                navigate(redirectParam || auth.redirect_to || '/', { replace: true })
+              }
+            />
+          ) : activeTab === 'login' ? (
             <div className="space-y-5">
               <div>
                 <h2 className="text-xl font-medium text-ink-primary">Đăng nhập tài khoản</h2>

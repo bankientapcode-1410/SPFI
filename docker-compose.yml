@@ -76,8 +76,11 @@ services:
       DB_PASSWORD: smartpc_password
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      MAIL_HOST: mailhog
-      MAIL_PORT: 1025
+      MAIL_HOST: ${MAIL_HOST:-mailhog}
+      MAIL_PORT: ${MAIL_PORT:-1025}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-no-reply@smartpc.vn}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-dummy_key_for_dev}
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       JWT_SECRET: ${JWT_SECRET:-9a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b}

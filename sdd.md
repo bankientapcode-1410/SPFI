@@ -98,6 +98,12 @@ flowchart TD
 6. Hệ thống tạo JWT Token (hoặc Session) lưu vào Cookie/Local Storage.
 7. Điều hướng người dùng về trang họ đang truy cập trước đó (Ví dụ: đang ở Giỏ hàng -> Trở lại Giỏ hàng). Đối với Admin, điều hướng vào Admin Dashboard.
 
+**Luồng sự kiện chính (Happy Path - Đăng ký bằng Email có OTP):**
+1. Người dùng điền form Đăng ký (họ tên, email, mật khẩu, số điện thoại và địa chỉ tùy chọn) và nhấn "Đăng ký".
+2. Hệ thống kiểm tra email chưa có tài khoản, giữ tạm thông tin và gửi mã OTP 6 số tới email.
+3. Form được thay bằng bước nhập OTP. Người dùng nhập mã trong vòng 5 phút.
+4. Mã đúng: hệ thống tạo tài khoản, tự đăng nhập và đưa người dùng về trang đang xem trước đó.
+
 **Luồng sự kiện chính (Happy Path - Social Login):**
 1. Người dùng nhấn nút "Đăng nhập bằng Google".
 2. Hệ thống chuyển hướng sang cửa sổ xác thực của Google.
@@ -108,6 +114,7 @@ flowchart TD
 **Luồng ngoại lệ (Exception/Alternative Paths):**
 *   *0a. Sai mật khẩu quá số lần quy định:* Nếu đăng nhập sai mật khẩu 5 lần liên tiếp, hệ thống khóa tài khoản tạm thời trong 15 phút và gửi email cảnh báo.
 *   *0b. Tài khoản bị khóa (Banned):* Ở bước 5 (kiểm tra trạng thái), nếu `is_active = false`, hệ thống chặn đăng nhập và hiện thông báo: "Tài khoản của bạn đã bị khóa do vi phạm chính sách."
+*   *0c. OTP đăng ký sai hoặc hết hạn:* Tài khoản chưa được tạo. Người dùng nhập sai tối đa 5 lần cho mỗi mã và có thể yêu cầu mã mới sau 60 giây; mã cũ mất hiệu lực.
 
 #### UC1: Tìm kiếm ngữ nghĩa & Chat với AI
 
@@ -978,7 +985,7 @@ sequenceDiagram
 5. **Output:** Sau khi tìm được phương án tối ưu (Hiệu năng tốt + Đúng ngân sách + Rule Engine báo tương thích an toàn), AI sẽ sinh văn bản giải thích lý luận của mình và trả về Frontend để người dùng tham khảo và bấm "Thêm vào giỏ".
 
 > **Tài liệu Thiết kế Chi tiết (Detailed Design - DD) theo từng phân hệ:**
-> * **Quản lý Tài khoản, Xác thực & Phân quyền (UC0, UC7 - WBS 7.1):** [docs/detail-design/dd-uc0-auth-security.md](docs/detail-design/dd-uc0-auth-security.md) | [Kế hoạch Triển khai](docs/implementation-plan/plan-uc0-auth-security.md)
+> * **Quản lý Tài khoản, Xác thực & Phân quyền (UC0, UC7 - WBS 7.1):** [docs/detail-design/dd-uc0-auth-security.md](docs/detail-design/dd-uc0-auth-security.md) | [Sub-DD OTP khi Đăng ký](docs/detail-design/uc0-auth-security/dd-uc0-register-otp.md) | [Kế hoạch Triển khai](docs/implementation-plan/plan-uc0-auth-security.md)
 > * **Quản lý Giỏ hàng & Thanh toán ACID (UC4 - WBS 7.7, v1.1 tích hợp VNPAY Sandbox QR & Thẻ):** [docs/detail-design/dd-uc4-cart-checkout.md](docs/detail-design/dd-uc4-cart-checkout.md) | [Wave Plan](docs/implementation-plan/plan-uc4-cart-checkout.md)
 > * **Quyền lợi Thành viên, Ranh giới Auth Khách & Cá nhân hóa (UC9 - WBS 7.9):** [docs/detail-design/dd-uc9-member-benefits-personalization.md](docs/detail-design/dd-uc9-member-benefits-personalization.md) | [Wave Plan](docs/implementation-plan/plan-uc9-member-benefits-personalization.md)
 > * **Công cụ Xây dựng PC - PC Builder & Kiểm tra tương thích real-time (UC2 - WBS 7.5, v1.3 gộp PC Profile thành 5 bản lưu cấu hình & mã cấu hình):** [docs/detail-design/dd-uc2-pc-builder.md](docs/detail-design/dd-uc2-pc-builder.md) | [Sub-DD Bản lưu cấu hình](docs/detail-design/uc2-pc-builder/dd-uc2-saved-builds.md) | [Wave Plan](docs/implementation-plan/plan-uc2-pc-builder.md)
@@ -1134,6 +1141,7 @@ project1/
 └── docs/             # Tài liệu kỹ thuật dự án: Thư mục thiết kế chi tiết (docs/detail-design/), kế hoạch triển khai (docs/implementation-plan/), hình ảnh mockup giao diện (docs/screens/) và đặc tả kiến trúc
     ├── detail-design/
     │   ├── dd-uc0-auth-security.md          # Thiết kế chi tiết Quản lý Tài khoản, Xác thực & Phân quyền (UC0, UC7)
+    │   ├── uc0-auth-security/             # Sub-DD mở rộng UC0 (7.1.8 dd-uc0-register-otp.md)
     │   ├── dd-uc2-pc-builder.md           # Master DD Công cụ Xây dựng PC - PC Builder (UC2 & WBS 7.5)
     │   ├── uc2-pc-builder/                # 7 Sub-DD chức năng UC2 (7.5.1 slot-picker -> 7.5.7 saved-builds)
     │   ├── dd-uc4-cart-checkout.md        # Master DD Quản lý Giỏ hàng & Thanh toán ACID (UC4 & WBS 7.7 - v1.1 VNPAY Sandbox)
@@ -1165,6 +1173,7 @@ Nền tảng TMĐT Linh kiện Thông minh
 ├──── Quản lý Tài khoản & Xác thực (UC0, UC7)
 │     ├──── Thiết kế Database User, Phân quyền Role (Admin/User)
 │     ├──── Đăng ký/Đăng nhập bằng Email & Mật khẩu
+│     ├──── Xác thực email bằng OTP khi đăng ký
 │     ├──── Đăng nhập qua mạng xã hội (Google, Facebook)
 │     ├──── Quản lý JWT Token/Session
 │     ├──── Quản lý trạng thái tài khoản (Admin khóa/mở tài khoản)

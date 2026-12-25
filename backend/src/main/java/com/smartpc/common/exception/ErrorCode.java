@@ -90,6 +90,12 @@ public enum ErrorCode {
     AUTH_PASSWORD_MISMATCH(HttpStatus.BAD_REQUEST, "Mật khẩu hiện tại không chính xác"),
     AUTH_PASSWORD_CONFIRM_MISMATCH(HttpStatus.BAD_REQUEST, "Mật khẩu xác nhận không khớp"),
     AUTH_RESET_OTP_INVALID(HttpStatus.BAD_REQUEST, "Mã xác nhận (OTP) không chính xác hoặc đã hết hạn"),
+    AUTH_REGISTER_OTP_INVALID(HttpStatus.BAD_REQUEST, "Mã OTP không chính xác"),
+    AUTH_REGISTER_OTP_EXPIRED(HttpStatus.BAD_REQUEST, "Mã OTP đã hết hạn hoặc nhập sai quá 5 lần. Vui lòng gửi lại mã mới"),
+    AUTH_REGISTRATION_NOT_FOUND(HttpStatus.NOT_FOUND, "Yêu cầu đăng ký không còn hiệu lực. Vui lòng đăng ký lại"),
+    AUTH_OTP_RESEND_TOO_SOON(HttpStatus.TOO_MANY_REQUESTS, "Vui lòng đợi trước khi yêu cầu mã mới"),
+    // Không dùng 502/503/504: frontend coi các mã đó là backend tắt và chuyển sang demo offline.
+    AUTH_OTP_SEND_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "Không gửi được email chứa mã OTP. Vui lòng thử lại sau"),
     AUTH_OAUTH2_FAILED(HttpStatus.UNAUTHORIZED, "Xác thực qua mạng xã hội thất bại"),
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy tài khoản người dùng"),
     USER_SELF_LOCK_FORBIDDEN(HttpStatus.BAD_REQUEST, "Không thể tự khóa hoặc hạ quyền tài khoản Quản trị viên đang đăng nhập"),

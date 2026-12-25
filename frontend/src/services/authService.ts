@@ -5,6 +5,7 @@ import {
   ForgotPasswordResponse,
   LoginPayload,
   RegisterPayload,
+  RegistrationPending,
   ResetPasswordPayload,
   UserProfile,
 } from '../features/auth/types/auth.types';
@@ -44,10 +45,88 @@ export function extractErrorMessage(err: any, fallback = 'Đã xảy ra lỗi. V
   return data?.message || err?.message || fallback;
 }
 
+// Đăng ký tạm của chế độ demo offline. Chỉ giữ trong bộ nhớ: tải lại trang là phải đăng ký lại, giống khi có backend.
+const MOCK_REGISTRATION_PREFIX = 'mock-reg-';
+const REGISTER_OTP_TTL_SECONDS = 5 * 60;
+const REGISTER_OTP_COOLDOWN_SECONDS = 60;
+
+interface MockRegistration {
+  payload: RegisterPayload;
+  otp: string;
+  expiresAt: number;
+  sentAt: number;
+  attempts: number;
+}
+
+const mockRegistrations = new Map<string, MockRegistration>();
+
+function getMockRegistration(registrationId: string): MockRegistration {
+  const entry = mockRegistrations.get(registrationId);
+  if (!entry) {
+    throw createApiError(
+      404,
+      'AUTH_REGISTRATION_NOT_FOUND',
+      'Yêu cầu đăng ký không còn hiệu lực. Vui lòng đăng ký lại'
+    );
+  }
+  return entry;
+}
+
+function assertMockEmailAvailable(email: string): void {
+  if (loadMockUsers().some((u) => u.email.toLowerCase() === email)) {
+    throw createApiError(409, 'AUTH_EMAIL_ALREADY_EXISTS', 'Email đã được đăng ký sử dụng trong hệ thống');
+  }
+}
+
+function assertMockCooldownPassed(entry: MockRegistration): void {
+  const remaining = Math.ceil(REGISTER_OTP_COOLDOWN_SECONDS - (Date.now() - entry.sentAt) / 1000);
+  if (remaining > 0) {
+    throw createApiError(
+      429,
+      'AUTH_OTP_RESEND_TOO_SOON',
+      `Mã vừa được gửi tới email này. Vui lòng đợi ${remaining} giây để yêu cầu mã mới`
+    );
+  }
+}
+
+function issueMockRegistrationOtp(
+  registrationId: string,
+  payload: RegisterPayload
+): ApiResponse<RegistrationPending> {
+  const otp = String(Math.floor(100000 + Math.random() * 900000));
+  const now = Date.now();
+  mockRegistrations.set(registrationId, {
+    payload,
+    otp,
+    expiresAt: now + REGISTER_OTP_TTL_SECONDS * 1000,
+    sentAt: now,
+    attempts: 0,
+  });
+  return {
+    success: true,
+    status_code: 200,
+    message: 'Mã xác thực đã được tạo (Local Demo)',
+    data: {
+      registration_id: registrationId,
+      email: payload.email,
+      expires_in_seconds: REGISTER_OTP_TTL_SECONDS,
+      resend_after_seconds: REGISTER_OTP_COOLDOWN_SECONDS,
+      offline_otp: otp,
+    },
+  };
+}
+
+// Mã đăng ký do backend thật cấp không được xử lý bằng dữ liệu giả khi mất kết nối giữa chừng.
+function toConnectionError(error: unknown): unknown {
+  return isBackendOfflineError(error)
+    ? createApiError(503, 'BACKEND_UNREACHABLE', 'Không kết nối được tới máy chủ. Vui lòng thử lại')
+    : error;
+}
+
 export const authService = {
-  async register(payload: RegisterPayload): Promise<ApiResponse<AuthResponse>> {
+  async register(payload: RegisterPayload): Promise<ApiResponse<RegistrationPending>> {
     try {
-      const response = await apiClient.post<ApiResponse<AuthResponse>>('/api/v1/auth/register', payload);
+      const response = await apiClient.post<ApiResponse<RegistrationPending>>('/api/v1/auth/register', payload);
       return response.data;
     } catch (error) {
       if (!isBackendOfflineError(error)) throw error;
@@ -56,38 +135,94 @@ export const authService = {
       if (payload.password !== payload.confirm_password) {
         throw createApiError(400, 'AUTH_PASSWORD_CONFIRM_MISMATCH', 'Mật khẩu xác nhận không khớp');
       }
-      const users = loadMockUsers();
-      if (users.some((u) => u.email.toLowerCase() === email)) {
-        throw createApiError(409, 'AUTH_EMAIL_ALREADY_EXISTS', 'Email đã được đăng ký sử dụng trong hệ thống');
+      assertMockEmailAvailable(email);
+      for (const existing of mockRegistrations.values()) {
+        if (existing.payload.email === email) assertMockCooldownPassed(existing);
       }
 
-      const nowIso = new Date().toISOString().slice(0, 19);
-      const newUser: MockUserRecord = {
-        user_id: `u-local-${Date.now()}`,
-        name: payload.name.trim(),
-        email,
-        password: payload.password,
-        phone: payload.phone?.trim() || null,
-        address: payload.address?.trim() || null,
-        role: 'USER',
-        auth_provider: 'LOCAL',
-        is_active: true,
-        has_password: true,
-        failed_login_attempts: 0,
-        locked_until: null,
-        created_at: nowIso,
-        last_login_at: nowIso,
-      };
-      users.unshift(newUser);
-      saveMockUsers(users);
-
-      return {
-        success: true,
-        status_code: 201,
-        message: 'Đăng ký tài khoản thành công (Local Demo)',
-        data: buildMockAuthResponse(newUser),
-      };
+      const registrationId = `${MOCK_REGISTRATION_PREFIX}${Date.now()}`;
+      return issueMockRegistrationOtp(registrationId, { ...payload, email });
     }
+  },
+
+  async verifyRegistration(registrationId: string, otpCode: string): Promise<ApiResponse<AuthResponse>> {
+    if (!registrationId.startsWith(MOCK_REGISTRATION_PREFIX)) {
+      try {
+        const response = await apiClient.post<ApiResponse<AuthResponse>>('/api/v1/auth/register/verify', {
+          registration_id: registrationId,
+          otp_code: otpCode,
+        });
+        return response.data;
+      } catch (error) {
+        throw toConnectionError(error);
+      }
+    }
+
+    const entry = getMockRegistration(registrationId);
+    if (entry.attempts >= MAX_FAILED_ATTEMPTS || entry.expiresAt <= Date.now()) {
+      throw createApiError(
+        400,
+        'AUTH_REGISTER_OTP_EXPIRED',
+        'Mã OTP đã hết hạn hoặc nhập sai quá 5 lần. Vui lòng gửi lại mã mới'
+      );
+    }
+    if (entry.otp !== otpCode) {
+      entry.attempts += 1;
+      const remaining = MAX_FAILED_ATTEMPTS - entry.attempts;
+      throw remaining > 0
+        ? createApiError(400, 'AUTH_REGISTER_OTP_INVALID', `Mã OTP không chính xác. Bạn còn ${remaining} lần thử`)
+        : createApiError(
+            400,
+            'AUTH_REGISTER_OTP_EXPIRED',
+            `Bạn đã nhập sai ${MAX_FAILED_ATTEMPTS} lần. Vui lòng gửi lại mã mới`
+          );
+    }
+
+    const { payload } = entry;
+    assertMockEmailAvailable(payload.email);
+    const nowIso = new Date().toISOString().slice(0, 19);
+    const newUser: MockUserRecord = {
+      user_id: `u-local-${Date.now()}`,
+      name: payload.name.trim(),
+      email: payload.email,
+      password: payload.password,
+      phone: payload.phone?.trim() || null,
+      address: payload.address?.trim() || null,
+      role: 'USER',
+      auth_provider: 'LOCAL',
+      is_active: true,
+      has_password: true,
+      failed_login_attempts: 0,
+      locked_until: null,
+      created_at: nowIso,
+      last_login_at: nowIso,
+    };
+    saveMockUsers([newUser, ...loadMockUsers()]);
+    mockRegistrations.delete(registrationId);
+
+    return {
+      success: true,
+      status_code: 201,
+      message: 'Đăng ký tài khoản thành công (Local Demo)',
+      data: buildMockAuthResponse(newUser),
+    };
+  },
+
+  async resendRegistrationOtp(registrationId: string): Promise<ApiResponse<RegistrationPending>> {
+    if (!registrationId.startsWith(MOCK_REGISTRATION_PREFIX)) {
+      try {
+        const response = await apiClient.post<ApiResponse<RegistrationPending>>('/api/v1/auth/register/resend', {
+          registration_id: registrationId,
+        });
+        return response.data;
+      } catch (error) {
+        throw toConnectionError(error);
+      }
+    }
+
+    const entry = getMockRegistration(registrationId);
+    assertMockCooldownPassed(entry);
+    return issueMockRegistrationOtp(registrationId, entry.payload);
   },
 
   async login(payload: LoginPayload): Promise<ApiResponse<AuthResponse>> {

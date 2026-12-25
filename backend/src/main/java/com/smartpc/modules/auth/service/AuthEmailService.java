@@ -1,13 +1,20 @@
 package com.smartpc.modules.auth.service;
 
+import com.smartpc.common.exception.BusinessException;
+import com.smartpc.common.exception.ErrorCode;
+import jakarta.annotation.Nullable;
+import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.web.util.HtmlUtils;
+
+import java.nio.charset.StandardCharsets;
 
 @Service
 public class AuthEmailService {
@@ -15,12 +22,60 @@ public class AuthEmailService {
     private static final Logger log = LoggerFactory.getLogger(AuthEmailService.class);
 
     private final JavaMailSender mailSender;
+    private final String fromAddress;
+    private final boolean mailEnabled;
 
-    @Value("${spring.mail.from:no-reply@smartpc.vn}")
-    private String fromAddress;
-
-    public AuthEmailService(@Autowired(required = false) JavaMailSender mailSender) {
+    public AuthEmailService(
+            @Nullable JavaMailSender mailSender,
+            @Value("${smartpc.mail.from:no-reply@smartpc.vn}") String fromAddress,
+            @Value("${smartpc.mail.enabled:true}") boolean mailEnabled
+    ) {
         this.mailSender = mailSender;
+        this.fromAddress = fromAddress;
+        this.mailEnabled = mailEnabled;
+    }
+
+    /**
+     * Gửi đồng bộ, khác các email còn lại: không có mã thì người dùng không thể đăng ký tiếp,
+     * nên lỗi gửi phải được báo lại ngay.
+     */
+    public void sendRegistrationOtpEmail(String toEmail, String userName, String otpCode, int expiryMinutes) {
+        if (!mailEnabled || mailSender == null) {
+            log.warn("[AuthEmailService] Chức năng gửi mail đang tắt hoặc chưa cấu hình, không gửi được OTP đăng ký");
+            throw new BusinessException(ErrorCode.AUTH_OTP_SEND_FAILED);
+        }
+        try {
+            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, false, StandardCharsets.UTF_8.name());
+            helper.setFrom(fromAddress);
+            helper.setTo(toEmail);
+            helper.setSubject("[SmartPC] Mã xác thực đăng ký tài khoản");
+            helper.setText(buildRegistrationOtpHtml(userName, otpCode, expiryMinutes), true);
+            mailSender.send(message);
+        } catch (Exception ex) {
+            log.warn("[AuthEmailService] Không gửi được OTP đăng ký tới {}: {}", toEmail, ex.getMessage());
+            throw new BusinessException(ErrorCode.AUTH_OTP_SEND_FAILED);
+        }
+    }
+
+    private String buildRegistrationOtpHtml(String userName, String otpCode, int expiryMinutes) {
+        return """
+                <!DOCTYPE html>
+                <html lang="vi">
+                <body style="margin:0;padding:24px;background:#f8fafc;font-family:Arial,sans-serif;color:#0f172a;">
+                  <div style="max-width:480px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;">
+                    <div style="background:#1a2332;color:#ffffff;padding:20px 24px;font-size:20px;font-weight:bold;">SmartPC</div>
+                    <div style="padding:24px;font-size:14px;line-height:1.6;">
+                      <p style="margin:0 0 12px;">Xin chào <strong>%s</strong>,</p>
+                      <p style="margin:0 0 16px;">Mã xác thực đăng ký tài khoản của bạn:</p>
+                      <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;padding:16px;text-align:center;font-family:'Courier New',monospace;font-size:32px;font-weight:bold;letter-spacing:8px;color:#1a44d8;">%s</div>
+                      <p style="margin:16px 0 0;">Mã có hiệu lực trong <strong>%d phút</strong>. Không chia sẻ mã này cho bất kỳ ai.</p>
+                      <p style="margin:12px 0 0;color:#64748b;font-size:12px;">Nếu bạn không đăng ký tài khoản SmartPC, hãy bỏ qua email này.</p>
+                    </div>
+                  </div>
+                </body>
+                </html>
+                """.formatted(HtmlUtils.htmlEscape(userName), otpCode, expiryMinutes);
     }
 
     @Async

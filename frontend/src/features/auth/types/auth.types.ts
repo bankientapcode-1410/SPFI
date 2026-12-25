@@ -32,6 +32,15 @@ export interface AuthResponse {
   user: UserProfile;
 }
 
+export interface RegistrationPending {
+  registration_id: string;
+  email: string;
+  expires_in_seconds: number;
+  resend_after_seconds: number;
+  /** Chỉ có ở chế độ demo offline, khi không có backend để gửi email. */
+  offline_otp?: string;
+}
+
 export interface ForgotPasswordResponse {
   message: string;
   expires_in_minutes: number;

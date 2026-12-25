@@ -5,6 +5,29 @@ import { AuthPage } from './AuthPage';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { PROVINCES, getDistrictsByProvince } from '@/utils/vietnamAddress';
 
+const PENDING = {
+  registration_id: 'reg-1',
+  email: 'baotran@smartpc.vn',
+  expires_in_seconds: 300,
+  resend_after_seconds: 60,
+};
+
+const AUTH = {
+  access_token: 'tok',
+  refresh_token: 'ref',
+  token_type: 'Bearer',
+  expires_in: 3600,
+  redirect_to: '/',
+  user: {
+    user_id: 'u-new-1',
+    name: 'Trần Gia Bảo',
+    email: 'baotran@smartpc.vn',
+    role: 'USER' as const,
+    auth_provider: 'LOCAL' as const,
+    is_active: true,
+  },
+};
+
 function renderRegisterPage() {
   return render(
     <MemoryRouter initialEntries={['/register']}>
@@ -78,21 +101,7 @@ describe('TC-AUTH-12: AuthPage Register structured delivery address', () => {
   });
 
   it('cascades districts when choosing province and formats address identically to Checkout', async () => {
-    const registerMock = vi.fn().mockResolvedValue({
-      access_token: 'tok',
-      refresh_token: 'ref',
-      token_type: 'Bearer',
-      expires_in: 3600,
-      redirect_to: '/',
-      user: {
-        user_id: 'u-new-1',
-        name: 'Trần Gia Bảo',
-        email: 'baotran@smartpc.vn',
-        role: 'USER',
-        auth_provider: 'LOCAL',
-        is_active: true,
-      },
-    });
+    const registerMock = vi.fn().mockResolvedValue(PENDING);
     useAuthStore.setState({ register: registerMock });
 
     renderRegisterPage();
@@ -135,21 +144,7 @@ describe('TC-AUTH-12: AuthPage Register structured delivery address', () => {
   });
 
   it('submits address as undefined when all address fields are left empty', async () => {
-    const registerMock = vi.fn().mockResolvedValue({
-      access_token: 'tok',
-      refresh_token: 'ref',
-      token_type: 'Bearer',
-      expires_in: 3600,
-      redirect_to: '/',
-      user: {
-        user_id: 'u-new-2',
-        name: 'Trần Gia Bảo',
-        email: 'baotran@smartpc.vn',
-        role: 'USER',
-        auth_provider: 'LOCAL',
-        is_active: true,
-      },
-    });
+    const registerMock = vi.fn().mockResolvedValue(PENDING);
     useAuthStore.setState({ register: registerMock });
 
     renderRegisterPage();
@@ -303,5 +298,71 @@ describe('TC-AUTH-13: AuthPage validates each field on blur', () => {
         expect.objectContaining({ email: 'admin@demo.smartpc.vn', password: 'admin123' })
       )
     );
+  });
+});
+
+describe('TC-AUTH-25: AuthPage xác thực OTP trước khi tạo tài khoản', () => {
+  const { register, verifyRegistration, resendRegistrationOtp } = useAuthStore.getState();
+
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    useAuthStore.setState({ user: null, accessToken: null, isAuthenticated: false, isLoading: false });
+  });
+
+  afterEach(() => {
+    useAuthStore.setState({ register, verifyRegistration, resendRegistrationOtp });
+  });
+
+  async function goToOtpStep() {
+    useAuthStore.setState({ register: vi.fn().mockResolvedValue(PENDING) });
+    renderRegisterPage();
+    fillRequiredAccountFields();
+    fireEvent.click(screen.getByRole('button', { name: /ĐĂNG KÝ TÀI KHOẢN MỚI/i }));
+    await screen.findByRole('heading', { name: 'Xác thực email' });
+  }
+
+  it('thay form bằng bước OTP, chưa đăng nhập, và quay lại thì dữ liệu còn nguyên', async () => {
+    await goToOtpStep();
+
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+    expect(screen.getByText('ba***@smartpc.vn')).toBeInTheDocument();
+    expect(screen.queryByText('Đăng ký mới')).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('Nguyễn Văn A')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Quay lại sửa thông tin/i }));
+    expect(screen.getByPlaceholderText('Nguyễn Văn A')).toHaveValue('Trần Gia Bảo');
+    expect(screen.getByPlaceholderText('email@smartpc.vn')).toHaveValue('baotran@smartpc.vn');
+  });
+
+  it('nhập đúng mã thì chuyển về trang chủ', async () => {
+    const verifyMock = vi.fn().mockResolvedValue(AUTH);
+    useAuthStore.setState({ verifyRegistration: verifyMock });
+    await goToOtpStep();
+
+    fireEvent.paste(screen.getByLabelText('Chữ số thứ 1'), {
+      clipboardData: { getData: () => '482917' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }));
+
+    expect(await screen.findByTestId('home-route')).toBeInTheDocument();
+    expect(verifyMock).toHaveBeenCalledWith('reg-1', '482917');
+  });
+
+  it('yêu cầu đăng ký hết hiệu lực thì về form kèm thông báo', async () => {
+    useAuthStore.setState({
+      verifyRegistration: vi.fn().mockRejectedValue({
+        response: { data: { error_code: 'AUTH_REGISTRATION_NOT_FOUND', message: 'Vui lòng đăng ký lại' } },
+      }),
+    });
+    await goToOtpStep();
+
+    fireEvent.paste(screen.getByLabelText('Chữ số thứ 1'), {
+      clipboardData: { getData: () => '482917' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }));
+
+    expect(await screen.findByText('Vui lòng đăng ký lại')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Nguyễn Văn A')).toHaveValue('Trần Gia Bảo');
   });
 });

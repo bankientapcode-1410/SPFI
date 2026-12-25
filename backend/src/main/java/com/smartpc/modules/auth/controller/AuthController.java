@@ -6,8 +6,10 @@ import com.smartpc.common.response.ApiResponse;
 import com.smartpc.modules.auth.dto.request.*;
 import com.smartpc.modules.auth.dto.response.AuthResponse;
 import com.smartpc.modules.auth.dto.response.ForgotPasswordResponse;
+import com.smartpc.modules.auth.dto.response.RegistrationPendingResponse;
 import com.smartpc.modules.auth.dto.response.UserProfileDTO;
 import com.smartpc.modules.auth.service.AuthService;
+import com.smartpc.modules.auth.service.RegistrationService;
 import com.smartpc.security.UserPrincipal;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -22,12 +24,31 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
 
     private final AuthService authService;
+    private final RegistrationService registrationService;
 
     @PostMapping("/register")
-    public ResponseEntity<ApiResponse<AuthResponse>> register(@Valid @RequestBody RegisterRequest request) {
-        AuthResponse response = authService.register(request);
+    public ResponseEntity<ApiResponse<RegistrationPendingResponse>> register(
+            @Valid @RequestBody RegisterRequest request
+    ) {
+        RegistrationPendingResponse response = registrationService.startRegistration(request);
+        return ResponseEntity.ok(ApiResponse.success(response, "Mã xác thực đã được gửi tới email của bạn"));
+    }
+
+    @PostMapping("/register/verify")
+    public ResponseEntity<ApiResponse<AuthResponse>> verifyRegistration(
+            @Valid @RequestBody VerifyRegistrationRequest request
+    ) {
+        AuthResponse response = registrationService.verify(request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.created(response, "Đăng ký tài khoản thành công"));
+    }
+
+    @PostMapping("/register/resend")
+    public ResponseEntity<ApiResponse<RegistrationPendingResponse>> resendRegistrationOtp(
+            @Valid @RequestBody ResendRegistrationOtpRequest request
+    ) {
+        RegistrationPendingResponse response = registrationService.resendOtp(request);
+        return ResponseEntity.ok(ApiResponse.success(response, "Mã xác thực mới đã được gửi tới email của bạn"));
     }
 
     @PostMapping("/login")

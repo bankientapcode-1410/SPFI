@@ -24,6 +24,10 @@ smartpc:
     lock-duration-minutes: 15
     otp-expiration-minutes: 15
     expose-dev-otp: ${EXPOSE_DEV_OTP:false}
+    register-otp:
+      expiration-minutes: 5
+      resend-cooldown-seconds: 60
+      retention-hours: 24
   rule-engine:
     caffeine:
       expire-after-write-minutes: 60

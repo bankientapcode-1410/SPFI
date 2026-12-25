@@ -2,17 +2,20 @@
 ## Phân hệ: Quản lý Tài khoản, Xác thực & Phân quyền (UC0, UC7 & WBS 7.1)
 
 * **Mã tài liệu:** `DD-UC0-AUTH-SECURITY`
-* **Phiên bản:** `v1.0`
+* **Phiên bản:** `v1.1` (bổ sung xác thực email bằng OTP khi đăng ký)
 * **Phân hệ (Package):** `com.smartpc.security`, `com.smartpc.modules.auth`, `com.smartpc.modules.user` (Backend) & `src/features/auth`, `src/features/admin/users`, `src/stores/useAuthStore.ts` (Frontend)
 * **Liên kết Use-Case:**
   * `UC0`: Đăng ký, Đăng nhập (Email/Password & Social OAuth2 Google/Facebook), JWT Token/Refresh Token, Quên mật khẩu & Khóa tạm thời 15 phút khi đăng nhập sai 5 lần liên tiếp.
   * `UC7` (Phần Quản lý Người dùng): Admin tra cứu danh sách người dùng, xem chi tiết, khóa/mở khóa trạng thái tài khoản (`is_active`), mở khóa tạm thời, phân quyền Role (`USER` / `ADMIN`).
   * Kích hoạt bảo vệ `ROLE_ADMIN` cho toàn bộ `/api/v1/admin/**` (bao gồm UC5 `/api/v1/admin/products/**`, `/api/v1/admin/categories/**`, UC6 `/api/v1/admin/rules/**`, và UC7 `/api/v1/admin/users/**`) theo đúng ghi chú tại [DD-UC6-RULE-ENGINE Mục 4.6](./dd-uc6-core-rule-engine.md#46-gia-cố-an-toàn--ổn-định-hardening-v12).
-* **Liên kết WBS:** `7.1 Quản lý Tài khoản & Xác thực (UC0, UC7)` (`7.1.1` $\rightarrow$ `7.1.7`).
+* **Liên kết WBS:** `7.1 Quản lý Tài khoản & Xác thực (UC0, UC7)` (`7.1.1` $\rightarrow$ `7.1.8`).
 * **Phụ thuộc dữ liệu:** `V1__init_schema.sql` (bảng `users`, `orders`, `order_details`). Các cột và bảng mở rộng cho xác thực, khóa tạm thời, OAuth2, Refresh Token và OTP đặt lại mật khẩu được bổ sung qua `V12__auth_and_user_management.sql` (Mục 7).
 
 > [!NOTE]
 > **Cập nhật Ranh giới Xác thực Guest-First (`UC9 v1.0`):** Xác thực chỉ bắt buộc đối với các quyền lợi thành viên (áp dụng Voucher, tích điểm thưởng, lưu lịch sử mua hàng, Bookmark, lịch sử xem, gợi ý cá nhân hóa) và Admin `/api/v1/admin/**`. Khách vãng lai vẫn có thể duyệt, Build PC và đặt hàng tự do — xem chi tiết tại [DD-UC9-MEMBER-BENEFITS](./dd-uc9-member-benefits-personalization.md) và [Sub-DD 7.9.1](./uc9-member-benefits/dd-uc9-guest-auth-boundary.md).
+
+> [!IMPORTANT]
+> **Xác thực OTP khi Đăng ký (WBS `7.1.8`, v1.1):** `POST /api/v1/auth/register` không còn tạo tài khoản và cấp token ngay. Tài khoản chỉ được tạo sau khi nhập đúng OTP gửi qua email. Mọi mô tả về `register` trong tài liệu này được thay bằng [Sub-DD 7.1.8](./uc0-auth-security/dd-uc0-register-otp.md).
 
 ---
 
@@ -353,7 +356,7 @@ sequenceDiagram
 
 | STT | Method & Endpoint | Phân quyền | Mô tả chức năng | HTTP Status |
 | :---: | :--- | :---: | :--- | :--- |
-| **1** | `POST /api/v1/auth/register` | `Public` | Đăng ký tài khoản mới (Role mặc định `USER`) | `201`, `400`, `409` |
+| **1** | `POST /api/v1/auth/register` | `Public` | Nhận thông tin đăng ký & gửi OTP; kèm `/register/verify` và `/register/resend` ([Sub-DD 7.1.8](./uc0-auth-security/dd-uc0-register-otp.md#4-rest-api)) | `200`, `400`, `409`, `429`, `500` |
 | **2** | `POST /api/v1/auth/login` | `Public` | Đăng nhập Email & Mật khẩu (kèm `remember_me`, khóa 5 lần sai) | `200`, `400`, `401`, `403`, `423` |
 | **3** | `POST /api/v1/auth/social` | `Public` | Đăng nhập / Tự động tạo tài khoản qua Google hoặc Facebook | `200`, `400`, `401`, `403` |
 | **4** | `POST /api/v1/auth/refresh` | `Public` | Làm mới Access Token bằng Refresh Token (Token Rotation) | `200`, `401`, `403` |
