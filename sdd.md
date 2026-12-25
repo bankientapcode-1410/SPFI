@@ -987,6 +987,7 @@ sequenceDiagram
 > **Tài liệu Thiết kế Chi tiết (Detailed Design - DD) theo từng phân hệ:**
 > * **Quản lý Tài khoản, Xác thực & Phân quyền (UC0, UC7 - WBS 7.1):** [docs/detail-design/dd-uc0-auth-security.md](docs/detail-design/dd-uc0-auth-security.md) | [Sub-DD OTP khi Đăng ký](docs/detail-design/uc0-auth-security/dd-uc0-register-otp.md) | [Kế hoạch Triển khai](docs/implementation-plan/plan-uc0-auth-security.md)
 > * **Quản lý Giỏ hàng & Thanh toán ACID (UC4 - WBS 7.7, v1.1 tích hợp VNPAY Sandbox QR & Thẻ):** [docs/detail-design/dd-uc4-cart-checkout.md](docs/detail-design/dd-uc4-cart-checkout.md) | [Wave Plan](docs/implementation-plan/plan-uc4-cart-checkout.md)
+> * **Quản lý Đơn hàng & Người dùng Admin (UC7 - WBS 7.8):** [docs/detail-design/dd-uc7-order-user-admin.md](docs/detail-design/dd-uc7-order-user-admin.md) | [Wave Plan](docs/implementation-plan/plan-uc7-order-user-admin.md)
 > * **Quyền lợi Thành viên, Ranh giới Auth Khách & Cá nhân hóa (UC9 - WBS 7.9):** [docs/detail-design/dd-uc9-member-benefits-personalization.md](docs/detail-design/dd-uc9-member-benefits-personalization.md) | [Wave Plan](docs/implementation-plan/plan-uc9-member-benefits-personalization.md)
 > * **Công cụ Xây dựng PC - PC Builder & Đề xuất nâng cấp AI (UC2 & UC3 - WBS 7.5, v1.4 bổ sung phân tích điểm nghẽn & lộ trình nâng cấp):** [docs/detail-design/dd-uc2-pc-builder.md](docs/detail-design/dd-uc2-pc-builder.md) | [Sub-DD Bản lưu cấu hình](docs/detail-design/uc2-pc-builder/dd-uc2-saved-builds.md) | [Sub-DD Đề xuất nâng cấp UC3](docs/detail-design/uc2-pc-builder/dd-uc3-upgrade-advisor.md) | [Wave Plan](docs/implementation-plan/plan-uc2-pc-builder.md)
 > * **Core Rule Engine - Quản lý Tập luật & Đánh giá Tương thích (UC6 - v1.2 Hardening):** [docs/detail-design/dd-uc6-core-rule-engine.md](docs/detail-design/dd-uc6-core-rule-engine.md) | [Kế hoạch Triển khai](docs/implementation-plan/plan-uc6-core-rule-engine.md)
@@ -1146,6 +1147,8 @@ project1/
     │   ├── uc2-pc-builder/                # 8 Sub-DD chức năng UC2 & UC3 (7.5.1 slot-picker -> 7.5.7 saved-builds, 7.5.8 dd-uc3-upgrade-advisor)
     │   ├── dd-uc4-cart-checkout.md        # Master DD Quản lý Giỏ hàng & Thanh toán ACID (UC4 & WBS 7.7 - v1.1 VNPAY Sandbox)
     │   ├── uc4-cart-checkout/             # 6 Sub-DD chức năng UC4 (7.7.1 cart-management -> 7.7.6 vnpay-sandbox-payment)
+    │   ├── dd-uc7-order-user-admin.md     # Master DD Quản lý Đơn hàng & Người dùng Admin (UC7 & WBS 7.8)
+    │   ├── uc7-order-user-admin/          # 4 Sub-DD chức năng UC7 (7.8.1 order-query-audit -> 7.8.4 admin-orders-ui)
     │   ├── dd-uc9-member-benefits-personalization.md # Master DD Quyền lợi Thành viên, Guest Auth Boundary & Cá nhân hóa (UC9 & WBS 7.9)
     │   ├── uc9-member-benefits/           # 4 Sub-DD chức năng UC9 (7.9.1 guest-auth-boundary -> 7.9.4 personalized-recommendations)
     │   ├── dd-uc5-product-catalog.md      # Thiết kế chi tiết Quản lý Sản phẩm & Danh mục (UC1a, UC5 - v1.7 Mở rộng SSD_SATA)
@@ -1157,6 +1160,7 @@ project1/
         ├── plan-uc0-auth-security.md      # Kế hoạch triển khai Quản lý Tài khoản & Xác thực (UC0, UC7 & WBS 7.1)
         ├── plan-uc2-pc-builder.md         # Wave & Coordination Plan PC Builder (UC2 & WBS 7.5)
         ├── plan-uc4-cart-checkout.md      # Wave & Coordination Plan Giỏ hàng & Thanh toán ACID (UC4 & WBS 7.7)
+        ├── plan-uc7-order-user-admin.md   # Wave & Coordination Plan Quản lý Đơn hàng & Người dùng Admin (UC7 & WBS 7.8)
         ├── plan-uc9-member-benefits-personalization.md # Wave & Coordination Plan Quyền lợi Thành viên & Cá nhân hóa (UC9 & WBS 7.9)
         └── plan-uc6-core-rule-engine.md   # Kế hoạch triển khai Core Rule Engine (UC6 & WBS 7.4)
 ```
