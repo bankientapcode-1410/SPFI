@@ -58,6 +58,7 @@ public enum ErrorCode {
     SAVED_BUILD_INVALID_SLOT(HttpStatus.BAD_REQUEST, "Ô lưu cấu hình phải từ 1 đến 5"),
     SAVED_BUILD_NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy bản lưu cấu hình"),
     SAVED_BUILD_SLOT_OCCUPIED(HttpStatus.CONFLICT, "Ô lưu này đã có cấu hình. Vui lòng xác nhận ghi đè hoặc chọn ô khác"),
+    BUILDER_UPGRADE_BUDGET_INVALID(HttpStatus.BAD_REQUEST, "Ngân sách nâng cấp phải nằm trong khoảng từ 500.000đ đến 500.000.000đ"),
 
     // Cart, Order Checkout & VNPAY Payment Subsystem (UC4)
     CART_ITEM_NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy sản phẩm yêu cầu trong giỏ hàng"),

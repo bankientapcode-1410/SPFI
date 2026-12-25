@@ -289,6 +289,119 @@ export interface SaveBuildRequest {
   items: BuildItemInput[];
 }
 
+// =========================================================================
+// WBS 7.5.8 (UC3): Bottleneck Analysis & AI Upgrade Advisor Types
+// =========================================================================
+
+export type UpgradeGoal =
+  | 'GAMING'
+  | 'CREATOR_WORKSTATION'
+  | 'OFFICE_MULTITASK'
+  | 'STREAMING';
+
+export type BottleneckType =
+  | 'MISSING_GPU'
+  | 'PSU_HEADROOM_LOW'
+  | 'GPU_BOUND'
+  | 'CPU_BOUND'
+  | 'RAM_LIMITED'
+  | 'STORAGE_LIMITED'
+  | 'BALANCED';
+
+export type BottleneckSeverity = 'NONE' | 'LOW' | 'MEDIUM' | 'HIGH';
+
+export type UpgradeOutcomeStatus =
+  | 'UPGRADE_AVAILABLE'
+  | 'ALREADY_BALANCED'
+  | 'BUDGET_TOO_LOW'
+  | 'PLATFORM_END_OF_LIFE';
+
+export type UpgradeActionType = 'REPLACE' | 'ADD';
+
+export interface UpgradeSuggestionRequest {
+  current_items: BuildItemInput[];
+  budget_vnd: number;
+  goal: UpgradeGoal;
+  goal_note?: string;
+  max_options?: number;
+}
+
+export interface ComponentAssessmentDTO {
+  slot_code: string;
+  product_id: string;
+  product_name: string;
+  benchmark_score: number;
+  tier_label: string;
+  is_bottleneck: boolean;
+  note: string;
+}
+
+export interface BottleneckAnalysisDTO {
+  bottleneck_type: BottleneckType;
+  bottleneck_severity: BottleneckSeverity;
+  bottleneck_slot: string | null;
+  bottleneck_percent: number;
+  balance_index: number | null;
+  balance_label: string;
+  estimated_tdp_w: number;
+  recommended_psu_w: number;
+  selected_psu_wattage_w: number | null;
+  psu_load_percent: number | null;
+  upgrade_potential_score: number;
+  platform_aging: boolean;
+  headline: string;
+  component_assessments: ComponentAssessmentDTO[];
+}
+
+export interface UpgradeMetricsSnapshotDTO {
+  balance_index: number | null;
+  estimated_tdp_w: number;
+  recommended_psu_w: number;
+}
+
+export interface UpgradeActionItemDTO {
+  action_type: UpgradeActionType;
+  slot_code: string;
+  current_product_id: string | null;
+  current_product_name: string | null;
+  recommended_product: ProductSummaryDTO;
+  quantity: number;
+  reason_tag: string;
+}
+
+export interface UpgradeOptionDTO {
+  option_id: string;
+  priority_rank: number;
+  title: string;
+  badge: string;
+  is_combo: boolean;
+  total_upgrade_cost_vnd: number;
+  remaining_budget_vnd: number;
+  rule_engine_verified: boolean;
+  remaining_warnings_count: number;
+  score_gain: number;
+  before_metrics: UpgradeMetricsSnapshotDTO;
+  after_metrics: UpgradeMetricsSnapshotDTO;
+  actions: UpgradeActionItemDTO[];
+  compatibility_notes: string[];
+  ai_explanation: string;
+}
+
+export interface UpgradeSuggestionResponse {
+  outcome_status: UpgradeOutcomeStatus;
+  budget_vnd: number;
+  goal: UpgradeGoal;
+  analysis: BottleneckAnalysisDTO;
+  options: UpgradeOptionDTO[];
+  minimum_recommended_budget_vnd: number | null;
+  additional_budget_needed_vnd: number | null;
+  ai_summary: string;
+  ai_guidance: string | null;
+  ai_fallback: boolean;
+  evaluation_time_ms: number;
+}
+
+
 
 
 

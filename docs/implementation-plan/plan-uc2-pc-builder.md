@@ -3,8 +3,8 @@
 
 * **Mã kế hoạch:** `PLAN-UC2-PC-BUILDER`
 * **Master DD:** [dd-uc2-pc-builder.md](../detail-design/dd-uc2-pc-builder.md) — Feature Index §3 & Shared-File Ownership §3.1 (nguồn chuẩn về `Owned Files` / `Test Target`, plan này không lặp lại)
-* **Use-Case & WBS:** `UC2` — `7.5.1` $\rightarrow$ `7.5.7` (phụ thuộc `UC6` Rule Engine & `UC5` Catalog đã `DONE`)
-* **Trạng thái tổng:** `7.5.1..7.5.7` `DONE`
+* **Use-Case & WBS:** `UC2` & `UC3` — `7.5.1` $\rightarrow$ `7.5.8` (phụ thuộc `UC6` Rule Engine & `UC5` Catalog đã `DONE`)
+* **Trạng thái tổng:** `7.5.1..7.5.8` `DONE`
 
 ---
 
@@ -26,7 +26,8 @@ flowchart LR
     W3a --> W4
     W3b --> W4
     W6["Wave 6<br/>7.5.7 Saved Builds & Code"]
-    W4 --> W5 --> WF --> W6
+    W7["Wave 7<br/>7.5.8 UC3 Upgrade Advisor"]
+    W4 --> W5 --> WF --> W6 --> W7
 ```
 
 ---
@@ -44,6 +45,7 @@ flowchart LR
 | `Wave 5` | `7.5.6` Add-to-Cart, `+ Builder` & Share URL ([dd-uc2-add-to-cart.md](../detail-design/uc2-pc-builder/dd-uc2-add-to-cart.md)) | `Scoped Subagent` | `PCBuilderController.java` (`/add-to-cart`, `/resolve`), `PCBuilderCartService.java`, `PCBuilderPage.tsx`, `builder.types.ts`, `ProductCard.tsx`, `ProductDetailPage.tsx` | `Wave 4` | `PCBuilderCartServiceTest` (`TC-UC2-25..26`, `28`; `TC-UC2-27` hoãn tới `UC0`/`UC4`) + FE `TC-UC2-29` | `DONE` |
 | `Final Wave` | Integration: `App.tsx` route `/builder` + badge `useCartStore` (7.5.6 §3.3, Header `AGENTS.md` §4), gắn `QuickFixPanel` vào `SlotViolationBanner.renderQuickFix`, smoke flow chọn linh kiện $\rightarrow$ evaluate $\rightarrow$ quick-fix $\rightarrow$ add-to-cart | `Coordinator` | `App.tsx`, `PCBuilderPage.tsx` | `Wave 5` | `TC-UC2-30` + `mvn test` + `npm --prefix frontend run build` pass | `DONE` |
 | `Wave 6` | `7.5.7` 5 bản lưu, mã cấu hình & gỡ `PC Profile` ([dd-uc2-saved-builds.md](../detail-design/uc2-pc-builder/dd-uc2-saved-builds.md)) | `Coordinator` | `V16__saved_pc_builds.sql`, `ErrorCode.java`, `builder.types.ts`, `usePCBuilderStore.ts`, `PCBuilderPage.tsx`, `BuilderBottomBar.tsx`, `BuilderSlotRow.tsx`, `App.tsx`, `CartCompatibilityBanner.tsx`, `ProductRepository.java`, `StockIssueDTO.java`, 4 service `PCBuilder{Evaluation,Cart,Candidate,QuickFix}Service.java` | `Final Wave`, `UC0`, `UC4` | `TC-UC2-35..57` + `mvn test` + `npm --prefix frontend test` + `npm --prefix frontend run build` pass | `DONE` |
+| `Wave 7` | `7.5.8` (`UC3`) Phân tích điểm nghẽn & Đề xuất nâng cấp AI + Rule Engine ([dd-uc3-upgrade-advisor.md](../detail-design/uc2-pc-builder/dd-uc3-upgrade-advisor.md)) | `Coordinator` | `ErrorCode.java`, `PCBuilderController.java`, `builder.types.ts`, `pcBuilderService.ts`, `PCBuilderPage.tsx`, `RuleDiagnosticsSidebar.tsx` | `Wave 6`, `UC6`, `UC1` (`LlmClient`) | `TC-UC3-01..15` + `mvn test` + `npm --prefix frontend test` + `npm --prefix frontend run build` pass | `DONE` |
 
 * Trạng thái: `TODO` / `IN_PROGRESS` / `DONE` / `BLOCKED` (ghi rõ lý do).
 * `Wave 3` là Wave song song duy nhất: `7.5.3` (chỉ FE) và `7.5.5` không ghi chung file nào.

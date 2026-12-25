@@ -14,7 +14,7 @@ flowchart LR
         UC1(Tìm kiếm ngữ nghĩa & Chat với AI)
         UC1a(Duyệt sản phẩm theo danh mục)
         UC2(Xây dựng PC & Kiểm tra tương thích)
-        UC3(Nhận đề xuất nâng cấp trong PC Builder - làm sau)
+        UC3(Nhận đề xuất nâng cấp trong PC Builder)
         UC4(Quản lý Giỏ hàng & Đặt hàng)
         UC5(Quản lý Thông tin Sản phẩm)
         UC6(Quản lý Tập Luật Tương thích)
@@ -46,7 +46,7 @@ flowchart LR
 *   **Phạm vi:** 
     *   Hệ thống quản lý bán hàng cơ bản (Quản lý người dùng, Sản phẩm, Giỏ hàng, Thanh toán, Đơn hàng).
     *   **Công cụ kiểm tra tính tương thích (Compatibility Checker):** Tự động phát hiện xung đột phần cứng.
-    *   **Bản lưu cấu hình trong PC Builder & Đề xuất nâng cấp:** Khách và thành viên lưu tối đa 5 cấu hình, chia sẻ bằng mã cấu hình. Giai đoạn sau: phân tích điểm nghẽn (bottleneck) và gợi ý lộ trình nâng cấp.
+    *   **Bản lưu cấu hình trong PC Builder & Đề xuất nâng cấp (UC3):** Khách và thành viên lưu tối đa 5 cấu hình, chia sẻ bằng mã cấu hình, đồng thời phân tích điểm nghẽn (bottleneck) và nhận lộ trình nâng cấp xác thực bởi Rule Engine & AI ngay trong PC Builder.
     *   **Tích hợp AI suy luận (LLM - ví dụ: Gemini) vào Tìm kiếm:** Vượt ra ngoài việc tìm kiếm từ khóa hay chatbot thông thường, AI được sử dụng như một "chuyên gia phần cứng" có khả năng suy luận. AI giúp phân tích ngữ nghĩa truy vấn phức tạp của người dùng để tìm kiếm, tự động trích xuất thông số và đánh giá mức độ phù hợp của các linh kiện dựa trên nhu cầu cụ thể (ví dụ: render 3D vs. chơi game).
 *   **Bối cảnh:** Nhu cầu tự tùy biến và nâng cấp thiết bị công nghệ ngày càng cao. Người dùng cần một hệ thống không chỉ để "mua" mà còn để "được tư vấn" như một chuyên gia phần cứng thực thụ.
 *   **Tài liệu tham khảo:** Chuẩn tài liệu đặc tả yêu cầu phần mềm IEEE 830, tài liệu API tích hợp LLM (Gemini API / OpenAI API), tài liệu Elasticsearch.
@@ -230,9 +230,9 @@ flowchart TD
 *   *2a. Xung đột nghiêm trọng (ERROR):* Ở bước 4, nếu User chọn Mainboard socket AM5. Rule Engine trả về vi phạm mức ERROR. Hệ thống hiển thị cảnh báo đỏ ngay lập tức: "Mainboard không hỗ trợ CPU này (LGA1700 vs AM5)". Giao diện KHÔNG cho phép "Thêm toàn bộ vào giỏ hàng" cho đến khi lỗi được khắc phục. Hệ thống gợi ý danh sách Mainboard tương thích.
 *   *2b. Cảnh báo không tối ưu (WARNING/INFO):* User chọn Nguồn (PSU) 450W cho cấu hình có RTX 4070. Rule Engine trả về WARNING. Hệ thống hiển thị cảnh báo vàng: "Công suất nguồn có thể không đủ tải (Khuyến nghị >= 650W)". User VẪN CÓ THỂ tiếp tục mua hàng nếu phớt lờ cảnh báo, hệ thống yêu cầu xác nhận rủi ro.
 
-#### UC3: Nhận đề xuất nâng cấp (đã gộp PC Profile vào PC Builder)
+#### UC3: Nhận đề xuất nâng cấp (tích hợp trong PC Builder)
 
-> **Thay đổi 2026-12-24:** Không còn trang PC Profile riêng. Phần lưu cấu hình chuyển thành **5 bản lưu trong PC Builder** cho cả khách và thành viên, xem [dd-uc2-saved-builds.md](docs/detail-design/uc2-pc-builder/dd-uc2-saved-builds.md). Phần phân tích điểm nghẽn và gợi ý nâng cấp bằng AI mô tả dưới đây **để lại làm sau**, là chức năng tương lai của PC Builder; "PC Profile" trong đặc tả này được hiểu là một bản lưu cấu hình.
+> **Cập nhật 2026-12-25:** Phần lưu cấu hình đã tích hợp thành **5 bản lưu trong PC Builder** ([dd-uc2-saved-builds.md](docs/detail-design/uc2-pc-builder/dd-uc2-saved-builds.md)). Phần phân tích điểm nghẽn (bottleneck) và đề xuất lộ trình nâng cấp bằng Rule Engine + AI hoạt động trực tiếp trong PC Builder (`/builder`) qua endpoint `POST /api/v1/pc-builder/upgrade-suggestions` cho cả khách và thành viên, chi tiết tại [dd-uc3-upgrade-advisor.md](docs/detail-design/uc2-pc-builder/dd-uc3-upgrade-advisor.md).
 
 **Mô tả:** Người dùng lưu lại cấu hình PC hiện tại của mình. Hệ thống sử dụng AI và Rule Engine để phân tích điểm nghẽn (bottleneck) của cấu hình và đưa ra lộ trình nâng cấp phù hợp với ngân sách.
 **Actor chính:** Người dùng (User).
@@ -988,7 +988,7 @@ sequenceDiagram
 > * **Quản lý Tài khoản, Xác thực & Phân quyền (UC0, UC7 - WBS 7.1):** [docs/detail-design/dd-uc0-auth-security.md](docs/detail-design/dd-uc0-auth-security.md) | [Sub-DD OTP khi Đăng ký](docs/detail-design/uc0-auth-security/dd-uc0-register-otp.md) | [Kế hoạch Triển khai](docs/implementation-plan/plan-uc0-auth-security.md)
 > * **Quản lý Giỏ hàng & Thanh toán ACID (UC4 - WBS 7.7, v1.1 tích hợp VNPAY Sandbox QR & Thẻ):** [docs/detail-design/dd-uc4-cart-checkout.md](docs/detail-design/dd-uc4-cart-checkout.md) | [Wave Plan](docs/implementation-plan/plan-uc4-cart-checkout.md)
 > * **Quyền lợi Thành viên, Ranh giới Auth Khách & Cá nhân hóa (UC9 - WBS 7.9):** [docs/detail-design/dd-uc9-member-benefits-personalization.md](docs/detail-design/dd-uc9-member-benefits-personalization.md) | [Wave Plan](docs/implementation-plan/plan-uc9-member-benefits-personalization.md)
-> * **Công cụ Xây dựng PC - PC Builder & Kiểm tra tương thích real-time (UC2 - WBS 7.5, v1.3 gộp PC Profile thành 5 bản lưu cấu hình & mã cấu hình):** [docs/detail-design/dd-uc2-pc-builder.md](docs/detail-design/dd-uc2-pc-builder.md) | [Sub-DD Bản lưu cấu hình](docs/detail-design/uc2-pc-builder/dd-uc2-saved-builds.md) | [Wave Plan](docs/implementation-plan/plan-uc2-pc-builder.md)
+> * **Công cụ Xây dựng PC - PC Builder & Đề xuất nâng cấp AI (UC2 & UC3 - WBS 7.5, v1.4 bổ sung phân tích điểm nghẽn & lộ trình nâng cấp):** [docs/detail-design/dd-uc2-pc-builder.md](docs/detail-design/dd-uc2-pc-builder.md) | [Sub-DD Bản lưu cấu hình](docs/detail-design/uc2-pc-builder/dd-uc2-saved-builds.md) | [Sub-DD Đề xuất nâng cấp UC3](docs/detail-design/uc2-pc-builder/dd-uc3-upgrade-advisor.md) | [Wave Plan](docs/implementation-plan/plan-uc2-pc-builder.md)
 > * **Core Rule Engine - Quản lý Tập luật & Đánh giá Tương thích (UC6 - v1.2 Hardening):** [docs/detail-design/dd-uc6-core-rule-engine.md](docs/detail-design/dd-uc6-core-rule-engine.md) | [Kế hoạch Triển khai](docs/implementation-plan/plan-uc6-core-rule-engine.md)
 > * **Quản lý Sản phẩm & Danh mục (UC1a, UC5 - v1.7 Bổ sung Ổ cứng `SSD_SATA` 2.5" theo PA1):** [docs/detail-design/dd-uc5-product-catalog.md](docs/detail-design/dd-uc5-product-catalog.md) | [Sub-DD SSD_SATA](docs/detail-design/uc5-product-catalog/dd-uc5-ssd-sata.md) | [Kế hoạch Triển khai](docs/implementation-plan/plan-uc5-product-catalog.md)
 > * **Chat Tư vấn Phần cứng với AI (UC1 - v1.1 trả lời trọn vẹn & nhanh hơn, kiểm tra cấu hình ở server, chat popup dùng chung hiển thị với tìm kiếm AI, DeepSeek dự phòng):** [docs/detail-design/dd-uc1-ai-chat.md](docs/detail-design/dd-uc1-ai-chat.md) | [Kế hoạch Triển khai](docs/implementation-plan/plan-uc1-ai-chat.md)
@@ -1027,7 +1027,7 @@ flowchart TD
 
     Detail --> Cart
     Builder --> CompatResult
-    Builder -.->|Làm sau| UpgradeSuggest
+    Builder --> UpgradeSuggest
     UpgradeSuggest --> Detail
 
     Cart --> Checkout
@@ -1056,7 +1056,7 @@ flowchart TD
 | 2 | Trang chủ → Danh mục → Chi tiết SP | Duyệt sản phẩm theo danh mục |
 | 3 | Trang chủ → PC Builder → Chọn linh kiện → Kết quả Tương thích | Xây dựng cấu hình và kiểm tra tương thích real-time |
 | 4 | PC Builder → Chi tiết SP → Giỏ hàng | Từ builder, xem chi tiết rồi thêm cả bộ vào giỏ |
-| 5 | PC Builder → Bản lưu cấu hình / Nhập mã → Bản nháp → Giỏ hàng | Mở lại cấu hình đã lưu hoặc cấu hình được chia sẻ bằng mã. Đề xuất nâng cấp bằng AI làm sau |
+| 5 | PC Builder → Bản lưu cấu hình / Nhập mã → Tư vấn nâng cấp (UC3) → Áp dụng / Giỏ hàng | Mở lại cấu hình đã lưu, phân tích điểm nghẽn & nhận đề xuất nâng cấp xác thực bởi Rule Engine + AI |
 | 6 | Trang chủ → Tài khoản | Xem lịch sử đơn hàng, chỉnh sửa thông tin cá nhân |
 | 7 | Đăng nhập (Admin) → Dashboard → Quản lý SP / Đơn hàng / Luật / Người dùng | Luồng quản trị hệ thống |
 
@@ -1142,8 +1142,8 @@ project1/
     ├── detail-design/
     │   ├── dd-uc0-auth-security.md          # Thiết kế chi tiết Quản lý Tài khoản, Xác thực & Phân quyền (UC0, UC7)
     │   ├── uc0-auth-security/             # Sub-DD mở rộng UC0 (7.1.8 dd-uc0-register-otp.md)
-    │   ├── dd-uc2-pc-builder.md           # Master DD Công cụ Xây dựng PC - PC Builder (UC2 & WBS 7.5)
-    │   ├── uc2-pc-builder/                # 7 Sub-DD chức năng UC2 (7.5.1 slot-picker -> 7.5.7 saved-builds)
+    │   ├── dd-uc2-pc-builder.md           # Master DD Công cụ Xây dựng PC - PC Builder & Đề xuất nâng cấp (UC2, UC3 & WBS 7.5)
+    │   ├── uc2-pc-builder/                # 8 Sub-DD chức năng UC2 & UC3 (7.5.1 slot-picker -> 7.5.7 saved-builds, 7.5.8 dd-uc3-upgrade-advisor)
     │   ├── dd-uc4-cart-checkout.md        # Master DD Quản lý Giỏ hàng & Thanh toán ACID (UC4 & WBS 7.7 - v1.1 VNPAY Sandbox)
     │   ├── uc4-cart-checkout/             # 6 Sub-DD chức năng UC4 (7.7.1 cart-management -> 7.7.6 vnpay-sandbox-payment)
     │   ├── dd-uc9-member-benefits-personalization.md # Master DD Quyền lợi Thành viên, Guest Auth Boundary & Cá nhân hóa (UC9 & WBS 7.9)
@@ -1211,7 +1211,7 @@ Nền tảng TMĐT Linh kiện Thông minh
 │     ├──── Chức năng đẩy toàn bộ cấu hình PC vào giỏ hàng
 │     └──── 5 bản lưu cấu hình (Guest & User), sao chép & nhập mã cấu hình
 │
-├──── Đề xuất nâng cấp trong PC Builder (UC3 - làm sau)
+├──── Đề xuất nâng cấp trong PC Builder (UC3 - WBS 7.5.8)
 │     ├──── Prompt Engineering để AI phân tích điểm nghẽn (Bottleneck)
 │     ├──── Thuật toán AI tìm linh kiện thay thế phù hợp ngân sách
 │     ├──── Chạy Rule Engine kiểm tra nguồn, mainboard cho món được đề xuất

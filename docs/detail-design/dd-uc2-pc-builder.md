@@ -2,12 +2,12 @@
 ## Phân hệ: PC Builder & Kiểm tra Tương thích Real-time (UC2 & WBS 7.5)
 
 * **Mã tài liệu:** `DD-UC2-PC-BUILDER`
-* **Phiên bản:** `v1.3` *(Gộp `PC Profile` của UC3 vào PC Builder: 5 bản lưu cấu hình cho Guest & User, mã cấu hình thay nút Chia sẻ — `7.5.7`)*; `v1.2` *(Đưa `SSD_SATA` 2.5" vào danh sách linh kiện trong thùng máy ngay dưới `SSD_M2` với nhãn `Tùy chọn` & `is_core = false`; khôi phục nhóm Ngoại vi gồm `MONITOR`, `KEYBOARD`, `MOUSE`)*
+* **Phiên bản:** `v1.4` *(Hoàn thiện UC3 trong PC Builder: Phân tích điểm nghẽn Bottleneck & Đề xuất nâng cấp xác thực Rule Engine + AI — `7.5.8`)*; `v1.3` *(Gộp `PC Profile` của UC3 vào PC Builder: 5 bản lưu cấu hình cho Guest & User, mã cấu hình thay nút Chia sẻ — `7.5.7`)*; `v1.2` *(Đưa `SSD_SATA` 2.5" vào danh sách linh kiện trong thùng máy ngay dưới `SSD_M2` với nhãn `Tùy chọn` & `is_core = false`; khôi phục nhóm Ngoại vi gồm `MONITOR`, `KEYBOARD`, `MOUSE`)*
 * **Kiến trúc áp dụng:** Master DD + Sub-DD (Hub-and-Spoke theo `AGENTS.md` §1 & §2.2)
 * **Package Backend:** `com.smartpc.modules.pcbuilder` (tích hợp nội bộ với `ruleengine` và `product`)
 * **Thư mục Frontend:** `frontend/src/features/pc-builder`, `frontend/src/stores/usePCBuilderStore.ts`, `frontend/src/services/pcBuilderService.ts`
-* **Use-Case liên quan:** `UC2` (Xây dựng PC & Kiểm tra tương thích); kết nối đầu vào từ `UC1a` (Product Catalog) và đầu ra sang `UC4` (Giỏ hàng), `UC1` (AI Chat).
-* **Liên kết WBS (`sdd.md` §7):** `7.5 Công cụ Xây dựng PC - PC Builder (UC2)` (`7.5.1` $\rightarrow$ `7.5.7`).
+* **Use-Case liên quan:** `UC2` (Xây dựng PC & Kiểm tra tương thích) và `UC3` (Phân tích điểm nghẽn & Đề xuất nâng cấp trong PC Builder); kết nối đầu vào từ `UC1a` (Product Catalog) và đầu ra sang `UC4` (Giỏ hàng), `UC1` (AI Chat).
+* **Liên kết WBS (`sdd.md` §7):** `7.5 Công cụ Xây dựng PC - PC Builder (UC2)` (`7.5.1` $\rightarrow$ `7.5.8`, gồm phần mở rộng `UC3`).
 
 ---
 
@@ -117,6 +117,7 @@ Mọi Sub-DD (`7.5.1` $\rightarrow$ `7.5.7`) phải tuân thủ nghiêm ngặt c
 | `SAVED_BUILD_INVALID_SLOT` | `400` | `"Ô lưu cấu hình phải từ 1 đến 5"` | `SavedBuildService` (`7.5.7`) |
 | `SAVED_BUILD_NOT_FOUND` | `404` | `"Không tìm thấy bản lưu cấu hình"` | `SavedBuildService` (`7.5.7`) |
 | `SAVED_BUILD_SLOT_OCCUPIED` | `409` | `"Ô lưu này đã có cấu hình. Vui lòng xác nhận ghi đè hoặc chọn ô khác"` | `SavedBuildService` (`7.5.7`) |
+| `BUILDER_UPGRADE_BUDGET_INVALID` | `400` | `"Ngân sách nâng cấp phải nằm trong khoảng từ 500.000đ đến 500.000.000đ"` | `PCBuilderUpgradeService` (`7.5.8` / `UC3`) |
 
 ### 2.4. Hợp đồng Giao diện & Bảo mật (UI Header & Auth Boundary)
 * **Tuân thủ `AGENTS.md` §4 (Bright Global Header 3 tầng):** Khi gắn route `/builder` vào `frontend/src/App.tsx`, liên kết trên Tầng 2 **BẮT BUỘC** giữ nguyên icon `Wrench` (`text-smart-blue`) và nhãn chính xác là **`PC Builder`** — **TUYỆT ĐỐI KHÔNG** ghi `PC Builder (AI)` và **KHÔNG** gắn badge `PRO`.
@@ -143,6 +144,7 @@ Mọi endpoint thuộc `/api/v1/pc-builder/**` sử dụng chuẩn snake_case v�
 | `POST` | `/api/v1/pc-builder/slots/{categoryCode}/candidates` | Public | `7.5.1`, `7.5.5` | Lọc ứng viên theo slot kèm tìm kiếm & trạng thái tương thích trước |
 | `POST` | `/api/v1/pc-builder/evaluate` | Public | `7.5.2`, `7.5.4` | Đánh giá tương thích real-time, tính TDP, Balance Index & Gatekeeper |
 | `POST` | `/api/v1/pc-builder/quick-fix` | Public | `7.5.5` | Mô phỏng Rule Engine gợi ý linh kiện thay thế xóa xung đột |
+| `POST` | `/api/v1/pc-builder/upgrade-suggestions` | Public | `7.5.8` (`UC3`) | Phân tích điểm nghẽn (Bottleneck) & đề xuất lộ trình nâng cấp xác thực Rule Engine + AI |
 | `POST` | `/api/v1/pc-builder/add-to-cart` | Public / User | `7.5.4`, `7.5.6` | Kiểm tra Gatekeeper lần cuối, tồn kho & đẩy cấu hình vào giỏ |
 | `POST` | `/api/v1/pc-builder/resolve` | Public | `7.5.6`, `7.5.7` | Khôi phục chi tiết linh kiện & đánh giá từ bản lưu, mã cấu hình hoặc link `?items=...` |
 | `GET` | `/api/v1/users/me/pc-builds` | User | `7.5.7` | Danh sách tối đa 5 bản lưu của tài khoản |
@@ -165,6 +167,7 @@ Mọi endpoint thuộc `/api/v1/pc-builder/**` sử dụng chuẩn snake_case v�
 | `7.5.5` | Gợi ý linh kiện thay thế tương thích (`Quick Fix Suggestions`) | [dd-uc2-quick-fix.md](uc2-pc-builder/dd-uc2-quick-fix.md) | `PCBuilderQuickFixService.java`, `QuickFixPanel.tsx`, candidate compat pre-check trong `PCBuilderCandidateService.java` | `UC6`, `7.5.2` | `PCBuilderQuickFixServiceTest` (`TC-UC2-20..24`) |
 | `7.5.6` | Đẩy toàn bộ cấu hình vào giỏ hàng, `+ Builder` & Share URL | [dd-uc2-add-to-cart.md](uc2-pc-builder/dd-uc2-add-to-cart.md) | `PCBuilderCartService.java`, `useCartStore.ts`, `BuilderPrintSheetModal.tsx`, `ProductCard.tsx`, `ProductDetailPage.tsx` (`App.tsx` → Coordinator `Final Wave`) | `7.5.1`, `7.5.4`, `UC5` | `PCBuilderCartServiceTest` (`TC-UC2-25..30`) |
 | `7.5.7` | 5 bản lưu cấu hình (Guest & User), sao chép & nhập mã, gỡ `PC Profile` | [dd-uc2-saved-builds.md](uc2-pc-builder/dd-uc2-saved-builds.md) | `V16__saved_pc_builds.sql`, `SavedBuildController.java`, `SavedBuildService.java`, `buildCode.ts`, `useSavedBuildsStore.ts`, `SavedBuildsPanel.tsx`, `SaveBuildModal.tsx`, `ImportBuildCodeModal.tsx`, `ReplaceDraftModal.tsx` | `7.5.1`, `7.5.6`, `UC0` | `SavedBuildServiceTest`, `buildCode.test.ts`, `useSavedBuildsStore.test.ts` (`TC-UC2-35..57`) |
+| `7.5.8` | Phân tích điểm nghẽn & Đề xuất nâng cấp bằng AI + Rule Engine (`UC3`) | [dd-uc3-upgrade-advisor.md](uc2-pc-builder/dd-uc3-upgrade-advisor.md) | `BuildBottleneckAnalyzer.java`, `PCBuilderUpgradeService.java`, `UpgradeAdviceAiNarrator.java`, `UpgradeAdvisorModal.tsx`, `BottleneckSummaryPanel.tsx`, `UpgradeOptionCard.tsx`, `upgradeOfflineAnalyzer.ts` | `7.5.2`, `7.5.7`, `UC6`, `UC1` (`LlmClient`) | `BuildBottleneckAnalyzerTest`, `PCBuilderUpgradeServiceTest`, `UpgradeAdviceAiNarratorTest`, `UpgradeAdvisorModal.test.tsx` (`TC-UC3-01..15`) |
 
 
 ### 3.1. Phân quyền Ghi File Dùng chung giữa các Sub-DD (Shared-File Ownership)
@@ -173,14 +176,16 @@ Các file dưới đây xuất hiện ở $\ge 2$ Sub-DD hoặc là file toàn c
 
 | File dùng chung | Người tạo (Wave) | Sub-DD được mở rộng (theo thứ tự Wave) | Ghi chú |
 | :--- | :--- | :--- | :--- |
-| `ErrorCode.java` (mã `BUILDER_*`, `SAVED_BUILD_*` ở §2.3) | Coordinator (`Wave 0`) | `7.5.7` (3 mã `SAVED_BUILD_*`) | Sub-DD chỉ tham chiếu |
-| `PCBuilderController.java` | Coordinator (`Wave 0`: skeleton `@RequestMapping("/api/v1/pc-builder")`) | `7.5.2` `/evaluate` $\rightarrow$ `7.5.1` `/slots/{categoryCode}/candidates` $\rightarrow$ `7.5.5` `/quick-fix` $\rightarrow$ `7.5.6` `/add-to-cart`, `/resolve` | Mỗi Sub-DD chỉ thêm method endpoint của mình |
+| `ErrorCode.java` (mã `BUILDER_*`, `SAVED_BUILD_*` ở §2.3) | Coordinator (`Wave 0`) | `7.5.7` (3 mã `SAVED_BUILD_*`) $\rightarrow$ `7.5.8` (`BUILDER_UPGRADE_BUDGET_INVALID`) | Sub-DD chỉ tham chiếu |
+| `PCBuilderController.java` | Coordinator (`Wave 0`: skeleton `@RequestMapping("/api/v1/pc-builder")`) | `7.5.2` `/evaluate` $\rightarrow$ `7.5.1` `/slots/{categoryCode}/candidates` $\rightarrow$ `7.5.5` `/quick-fix` $\rightarrow$ `7.5.6` `/add-to-cart`, `/resolve` $\rightarrow$ `7.5.8` `/upgrade-suggestions` | Mỗi Sub-DD chỉ thêm method endpoint của mình |
 | `model/BuilderGateStatus.java` (5 hằng số §2.5) | Coordinator (`Wave 0`) | — | `7.5.2` cần enum cho `gate_status`; `7.5.4` sở hữu logic `determineGateStatus(...)` |
-| `frontend/.../types/builder.types.ts` | Coordinator (`Wave 0`: mirror TS của §2.5) | `7.5.2` $\rightarrow$ `7.5.1` $\rightarrow$ `7.5.5` $\rightarrow$ `7.5.4` $\rightarrow$ `7.5.6` $\rightarrow$ `7.5.7` | Append-only phần type riêng của từng Sub-DD |
+| `frontend/.../types/builder.types.ts` | Coordinator (`Wave 0`: mirror TS của §2.5) | `7.5.2` $\rightarrow$ `7.5.1` $\rightarrow$ `7.5.5` $\rightarrow$ `7.5.4` $\rightarrow$ `7.5.6` $\rightarrow$ `7.5.7` $\rightarrow$ `7.5.8` | Append-only phần type riêng của từng Sub-DD |
 | `PCBuilderEvaluationService.java` | `7.5.2` | `7.5.4` (`determineGateStatus`) $\rightarrow$ `7.5.7` (giữ món ngừng bán, `issue_type`) | |
 | `PCBuilderCandidateService.java` | `7.5.1` | `7.5.5` (pre-check `evaluate_compatibility`) $\rightarrow$ `7.5.7` (nạp món đang có trong cấu hình) | |
 | `PCBuilderCartService.java` | `7.5.4` (gate server-side) | `7.5.6` (persist / guest cart, `/resolve`) $\rightarrow$ `7.5.7` (`/resolve` giữ món ngừng bán) | |
-| `PCBuilderPage.tsx` | `7.5.1` | `7.5.3` (mount Telemetry/Sidebar/Banner) $\rightarrow$ `7.5.4` (mount `BuilderBottomBar`) $\rightarrow$ `7.5.6` (`?items=` resolve on mount) $\rightarrow$ `7.5.7` (panel bản lưu, bỏ `handleShareBuild`) | Gắn `QuickFixPanel` qua prop `renderQuickFix` ở `Final Wave` |
+| `PCBuilderPage.tsx` | `7.5.1` | `7.5.3` (mount Telemetry/Sidebar/Banner) $\rightarrow$ `7.5.4` (mount `BuilderBottomBar`) $\rightarrow$ `7.5.6` (`?items=` resolve on mount) $\rightarrow$ `7.5.7` (panel bản lưu, bỏ `handleShareBuild`) $\rightarrow$ `7.5.8` (nút & modal `UpgradeAdvisorModal`) | Gắn `QuickFixPanel` qua prop `renderQuickFix` ở `Final Wave` |
+| `RuleDiagnosticsSidebar.tsx` | `7.5.3` | `7.5.8` (nút mở `Tư vấn nâng cấp`) | |
+| `pcBuilderService.ts` | `7.5.2` | `7.5.1` $\rightarrow$ `7.5.5` $\rightarrow$ `7.5.6` $\rightarrow$ `7.5.8` (`getUpgradeSuggestions`) | |
 | `usePCBuilderStore.ts` | `7.5.1` | `7.5.4` (`Auto-Reset Ack`) $\rightarrow$ `7.5.7` (`activeBuild`) | |
 | `BuilderBottomBar.tsx` | `7.5.4` | `7.5.7` (nút `Sao chép mã` thay `Chia sẻ`) | |
 | `App.tsx` | Coordinator (`Final Wave`) | `7.5.7` (bỏ mục `PC Profile`) | Thực thi đặc tả `7.5.6` §3.3, tuân thủ `AGENTS.md` §4 |

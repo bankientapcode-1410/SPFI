@@ -30,8 +30,11 @@ import type {
   SlotDiagnosticDTO,
   SlotStatusLevel,
   StockIssueDTO,
+  UpgradeSuggestionRequest,
+  UpgradeSuggestionResponse,
   ValidatedCartItemDTO,
 } from '@/features/pc-builder/types/builder.types';
+import { analyzeAndSuggestUpgradesOffline } from '@/features/pc-builder/utils/upgradeOfflineAnalyzer';
 
 const CORE_SLOTS: BuilderSlotCode[] = [
   'CPU',
@@ -888,6 +891,49 @@ export const pcBuilderService = {
         success: true,
         status_code: 200,
         message: 'Khôi phục cấu hình PC chia sẻ thành công (Offline Mock)',
+        data: offlineData,
+        timestamp: new Date().toISOString(),
+      };
+    }
+  },
+
+  /**
+   * POST /api/v1/pc-builder/upgrade-suggestions
+   * Phân tích điểm nghẽn (bottleneck) và đề xuất lộ trình nâng cấp xác thực bởi Rule Engine + AI (UC3 / WBS 7.5.8).
+   */
+  async getUpgradeSuggestions(
+    request: UpgradeSuggestionRequest,
+    signal?: AbortSignal
+  ): Promise<ApiResponse<UpgradeSuggestionResponse>> {
+    try {
+      const response = await apiClient.post<ApiResponse<UpgradeSuggestionResponse>>(
+        '/api/v1/pc-builder/upgrade-suggestions',
+        request,
+        { signal }
+      );
+      return response.data;
+    } catch (error) {
+      if (
+        axios.isCancel(error) ||
+        (error as { code?: string; name?: string })?.code === 'ERR_CANCELED' ||
+        (error as { name?: string })?.name === 'AbortError'
+      ) {
+        throw error;
+      }
+
+      if (axios.isAxiosError(error) && error.response && error.response.status >= 400 && error.response.status < 500) {
+        throw error;
+      }
+
+      console.warn(
+        '[pcBuilderService.getUpgradeSuggestions] Backend unavailable, using offline upgrade analyzer:',
+        error
+      );
+      const offlineData = analyzeAndSuggestUpgradesOffline(request, evaluateBuildOffline);
+      return {
+        success: true,
+        status_code: 200,
+        message: 'Phân tích điểm nghẽn và đề xuất nâng cấp thành công (Offline Mock)',
         data: offlineData,
         timestamp: new Date().toISOString(),
       };

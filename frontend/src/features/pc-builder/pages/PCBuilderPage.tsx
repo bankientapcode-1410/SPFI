@@ -7,6 +7,7 @@ import {
   Save,
   ShieldCheck,
   Trash2,
+  TrendingUp,
   Wrench,
   XCircle,
 } from 'lucide-react';
@@ -15,6 +16,7 @@ import type {
   BuilderGateStatus,
   BuilderSlotCode,
   SavedBuild,
+  UpgradeOptionDTO,
   ValidatedCartItemDTO,
 } from '@/features/pc-builder/types/builder.types';
 import {
@@ -56,6 +58,7 @@ import {
 import { SaveBuildModal } from '@/features/pc-builder/components/SaveBuildModal';
 import { SavedBuildsPanel } from '@/features/pc-builder/components/SavedBuildsPanel';
 import { SlotViolationBanner } from '@/features/pc-builder/components/SlotViolationBanner';
+import { UpgradeAdvisorModal } from '@/features/pc-builder/components/UpgradeAdvisorModal';
 
 export const PCBuilderPage: React.FC = () => {
   const {
@@ -68,6 +71,7 @@ export const PCBuilderPage: React.FC = () => {
     slotNotice,
     activeBuild,
     selectProduct,
+    replaceSlotProduct,
     removeSlotProduct,
     updateSlotQuantity,
     setActiveBuild,
@@ -108,6 +112,7 @@ export const PCBuilderPage: React.FC = () => {
   const [isSubmittingCart, setIsSubmittingCart] = useState(false);
   const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
   const [gateFeedback, setGateFeedback] = useState<{
     tone: 'success' | 'warning' | 'error';
     message: string;
@@ -498,6 +503,74 @@ export const PCBuilderPage: React.FC = () => {
     }
   };
 
+  const handleApplyUpgradeOption = useCallback(
+    (option: UpgradeOptionDTO) => {
+      for (const action of option.actions) {
+        const slotCode = action.slot_code as AllBuilderSlotCode;
+        if (action.action_type === 'REPLACE' && action.current_product_id) {
+          replaceSlotProduct(
+            slotCode,
+            action.current_product_id,
+            action.recommended_product
+          );
+        } else {
+          for (let i = 0; i < Math.max(1, action.quantity); i++) {
+            selectProduct(slotCode, action.recommended_product);
+          }
+        }
+      }
+      setIsUpgradeModalOpen(false);
+      setSourceNotice({
+        tone: 'success',
+        message: `Đã áp dụng phương án “${option.title}” vào cấu hình PC Builder.`,
+      });
+    },
+    [replaceSlotProduct, selectProduct, setSourceNotice]
+  );
+
+  const handleAddUpgradeOptionToCart = useCallback(
+    (option: UpgradeOptionDTO) => {
+      const cartItems: ValidatedCartItemDTO[] = option.actions.map((action) => {
+        const product = action.recommended_product;
+        const qty = Math.max(1, action.quantity);
+        return {
+          product_id: product.product_id,
+          name: product.name,
+          slot_code: action.slot_code,
+          category_code: product.category_code || action.slot_code,
+          image_url: product.image_url || '',
+          unit_price: product.price,
+          quantity: qty,
+          line_total: product.price * qty,
+          available_stock: product.in_stock ? Math.max(10, qty) : 0,
+        };
+      });
+      if (cartItems.length === 0) return;
+
+      useCartStore.getState().addBuildBundle(cartItems);
+      void useCartStore.getState().syncBuildBundle(cartItems);
+      const addedTotalQuantity = cartItems.reduce((sum, it) => sum + it.quantity, 0);
+      useCartStore.getState().openAddToCartPopup({
+        source: 'BUILDER',
+        addedTotalQuantity,
+        addedItems: cartItems.map((it) => ({
+          product_id: it.product_id,
+          name: it.name,
+          category_code: it.category_code,
+          image_url: it.image_url,
+          price: it.unit_price,
+          quantity: it.quantity,
+        })),
+      });
+      setIsUpgradeModalOpen(false);
+      setSourceNotice({
+        tone: 'success',
+        message: `Đã thêm ${addedTotalQuantity} linh kiện nâng cấp từ “${option.title}” vào giỏ hàng.`,
+      });
+    },
+    [setSourceNotice]
+  );
+
   return (
     <div className="bg-smart-bg min-h-[calc(100vh-11rem)] py-6 pb-24">
       <div className="max-w-7xl mx-auto px-4 space-y-5">
@@ -539,7 +612,17 @@ export const PCBuilderPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 flex-shrink-0">
+          <div className="flex items-center gap-2.5 flex-shrink-0 flex-wrap justify-end">
+            <button
+              type="button"
+              data-testid="builder-upgrade-advisor-btn"
+              disabled={selectedItems.length === 0 || isOpeningSource}
+              onClick={() => setIsUpgradeModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-smart-blue border border-blue-200 text-xs font-extrabold transition disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <TrendingUp className="w-3.5 h-3.5" />
+              <span>Tư vấn nâng cấp</span>
+            </button>
             <button
               type="button"
               data-testid="builder-import-code-btn"
@@ -720,6 +803,7 @@ export const PCBuilderPage: React.FC = () => {
               selectedItemsDetails={selectedItemsDetails}
               isEvaluating={isEvaluating}
               onFocusSlot={handleFocusSlot}
+              onOpenUpgradeAdvisor={() => setIsUpgradeModalOpen(true)}
             />
           </aside>
         </div>
@@ -847,6 +931,19 @@ export const PCBuilderPage: React.FC = () => {
           onClose={() => setIsSaveModalOpen(false)}
         />
       )}
+
+      {/* Upgrade Advisor Modal (UC3) */}
+      <UpgradeAdvisorModal
+        isOpen={isUpgradeModalOpen}
+        currentItems={selectedItems}
+        onApplyOption={handleApplyUpgradeOption}
+        onAddOptionToCart={handleAddUpgradeOptionToCart}
+        onStartFreshBuild={() => {
+          setIsUpgradeModalOpen(false);
+          setIsClearModalOpen(true);
+        }}
+        onClose={() => setIsUpgradeModalOpen(false)}
+      />
     </div>
   );
 };

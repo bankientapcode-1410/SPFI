@@ -131,7 +131,8 @@ class PCBuilderCartServiceTest {
                 evaluationService,
                 candidateService,
                 quickFixService,
-                cartService
+                cartService,
+                null
         );
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())

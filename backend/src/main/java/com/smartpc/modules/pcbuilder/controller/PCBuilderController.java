@@ -8,15 +8,18 @@ import com.smartpc.modules.pcbuilder.dto.request.PCBuilderEvaluateRequest;
 import com.smartpc.modules.pcbuilder.dto.request.QuickFixRequest;
 import com.smartpc.modules.pcbuilder.dto.request.ResolveBuildRequest;
 import com.smartpc.modules.pcbuilder.dto.request.SlotCandidateSearchRequest;
+import com.smartpc.modules.pcbuilder.dto.request.UpgradeSuggestionRequest;
 import com.smartpc.modules.pcbuilder.dto.response.AddBuildToCartResponseDTO;
 import com.smartpc.modules.pcbuilder.dto.response.CandidateProductDTO;
 import com.smartpc.modules.pcbuilder.dto.response.PCBuilderEvaluateResponse;
 import com.smartpc.modules.pcbuilder.dto.response.QuickFixResponse;
 import com.smartpc.modules.pcbuilder.dto.response.ResolveBuildResponseDTO;
+import com.smartpc.modules.pcbuilder.dto.response.UpgradeSuggestionResponse;
 import com.smartpc.modules.pcbuilder.service.PCBuilderCandidateService;
 import com.smartpc.modules.pcbuilder.service.PCBuilderCartService;
 import com.smartpc.modules.pcbuilder.service.PCBuilderEvaluationService;
 import com.smartpc.modules.pcbuilder.service.PCBuilderQuickFixService;
+import com.smartpc.modules.pcbuilder.service.PCBuilderUpgradeService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -43,6 +46,7 @@ public class PCBuilderController {
     private final PCBuilderCandidateService candidateService;
     private final PCBuilderQuickFixService quickFixService;
     private final PCBuilderCartService cartService;
+    private final PCBuilderUpgradeService upgradeService;
 
     /**
      * WBS 7.5.1: Lọc danh sách linh kiện ứng viên theo slot kèm tìm kiếm, thông số và phân trang.
@@ -103,6 +107,17 @@ public class PCBuilderController {
     ) {
         ResolveBuildResponseDTO response = cartService.resolveShareBuild(request);
         return ResponseEntity.ok(ApiResponse.success(response, "Khôi phục cấu hình PC chia sẻ thành công"));
+    }
+
+    /**
+     * WBS 7.5.8 (UC3): Phân tích điểm nghẽn (bottleneck) và đề xuất lộ trình nâng cấp xác thực bởi Rule Engine + AI.
+     */
+    @PostMapping("/upgrade-suggestions")
+    public ResponseEntity<ApiResponse<UpgradeSuggestionResponse>> suggestUpgrades(
+            @Valid @RequestBody UpgradeSuggestionRequest request
+    ) {
+        UpgradeSuggestionResponse response = upgradeService.suggestUpgrades(request);
+        return ResponseEntity.ok(ApiResponse.success(response, "Phân tích điểm nghẽn và đề xuất nâng cấp thành công"));
     }
 
     private String resolveAuthenticatedUserId(Authentication authentication) {
