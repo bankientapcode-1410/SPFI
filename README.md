@@ -43,7 +43,7 @@ flowchart TD
 
     CoreBackend --> MySQL[("MySQL 8.0\n(Dữ liệu quan hệ)")]
     CoreBackend --> Redis[("Redis 7 Cache\n(Session, Hot Products)")]
-    CoreBackend --> Mailhog["Mailhog (SMTP Email Testing)"]
+    CoreBackend --> Mailhog["Mailtrap / Mailhog (SMTP Email Testing)"]
 ```
 
 ---
@@ -172,6 +172,43 @@ npm install
 npm run dev
 # Truy cập giao diện tại: http://localhost:3000
 ```
+
+### Cấu hình Email (Mailtrap hoặc Mailhog)
+Hệ thống gửi email OTP đăng ký, OTP quên mật khẩu, thông báo tài khoản và xác nhận đơn hàng. Cả hai hộp thư thử dưới đây đều giữ lại mọi email, không gửi tới người nhận thật, nên có thể đăng ký bằng địa chỉ bất kỳ.
+
+* **Mailhog (mặc định):** không cần cấu hình. Chạy container `mailhog` rồi xem email tại http://localhost:8025.
+* **Mailtrap (online):**
+  1. Đăng ký miễn phí tại https://mailtrap.io, mở **Sandboxes** (giao diện cũ: **Email Testing → Inboxes**), chọn sandbox rồi mở **SMTP Settings**.
+  2. Copy `.env.example` thành `.env` nếu chưa có, rồi điền:
+     ```env
+     MAIL_HOST=sandbox.smtp.mailtrap.io
+     MAIL_PORT=2525
+     MAIL_USERNAME=<username của sandbox>
+     MAIL_PASSWORD=<password của sandbox>
+     ```
+  3. Khởi động lại backend bằng `.\dev.cmd full` hoặc `docker compose up -d backend`.
+
+> **Lưu ý:** chỉ `dev.cmd` và Docker Compose tự đọc `.env`. Khi chạy bằng `mvn spring-boot:run` hoặc nút Run của IDE, phải tự khai báo các biến `MAIL_*`, nếu không email sẽ đi về Mailhog ở `localhost:1025`.
+
+**Lỗi thường gặp** (xem lý do trong log backend, dòng `[AuthEmailService] Không gửi được email`):
+
+| Lỗi | Nguyên nhân | Cách xử lý |
+| :--- | :--- | :--- |
+| `535` / `Authentication failed` | Sai username hoặc password | Copy lại từ **SMTP Settings**, khởi động lại backend |
+| `Mail server connection failed` | Chưa chạy Mailhog, `.env` chưa được nạp, hoặc mạng chặn cổng | Chạy `docker compose up -d mailhog`, kiểm tra lưu ý ở trên, hoặc thử `MAIL_PORT=587` |
+| `550 Too many emails per second` | Mailtrap miễn phí giới hạn tốc độ gửi | Chờ khoảng 10 giây rồi gửi lại |
+| Gửi được nhưng không thấy email | Đang mở nhầm sandbox, hoặc email đã về Mailhog | Mở đúng sandbox có username trong `.env`, kiểm tra http://localhost:8025 |
+
+**Gửi email thật qua Gmail:** bật xác minh 2 bước, tạo **App password** trong tài khoản Google, rồi đổi `.env`, không cần sửa code:
+```env
+MAIL_HOST=smtp.gmail.com
+MAIL_PORT=587
+MAIL_USERNAME=<địa chỉ Gmail>
+MAIL_PASSWORD=<app password 16 ký tự, bỏ dấu cách>
+MAIL_FROM=<cùng địa chỉ Gmail>
+```
+
+**Bảo mật:** không commit `.env`. Nếu lỡ đẩy password lên GitHub, vào Mailtrap reset credentials ngay. `EXPOSE_DEV_OTP=true` làm API quên mật khẩu trả luôn mã OTP để thử nhanh, chỉ dùng trên máy cá nhân.
 
 ---
 

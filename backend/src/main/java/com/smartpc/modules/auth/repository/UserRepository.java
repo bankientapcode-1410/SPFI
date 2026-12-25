@@ -18,6 +18,9 @@ public interface UserRepository extends JpaRepository<User, String>, JpaSpecific
 
     Optional<User> findByEmailIgnoreCase(String email);
 
+    @Query("SELECT u.userId FROM User u WHERE u.email = :email")
+    Optional<String> findIdByEmail(@Param("email") String email);
+
     boolean existsByEmailIgnoreCase(String email);
 
     Optional<User> findByAuthProviderAndProviderId(AuthProvider authProvider, String providerId);

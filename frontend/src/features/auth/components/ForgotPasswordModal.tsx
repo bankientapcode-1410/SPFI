@@ -38,8 +38,10 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
       setInfoMsg(res.data?.message || res.message);
       setDevOtpPreview(res.data?.dev_otp_preview || null);
       setStep('OTP');
-    } catch (err) {
+    } catch (err: any) {
       setErrorMsg(extractErrorMessage(err, 'Không thể gửi mã OTP khôi phục mật khẩu'));
+      // Mã vừa gửi vẫn dùng được, nên cho nhập luôn thay vì bắt chờ ở bước này.
+      if (err?.response?.data?.error_code === 'AUTH_OTP_RESEND_TOO_SOON') setStep('OTP');
     } finally {
       setIsSubmitting(false);
     }

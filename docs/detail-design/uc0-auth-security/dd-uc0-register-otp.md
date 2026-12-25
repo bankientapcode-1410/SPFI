@@ -28,12 +28,12 @@ Trước đây `POST /api/v1/auth/register` tạo tài khoản và cấp token n
 | Ô nhập | 6 ô riêng, tự nhảy ô, dán được cả mã |
 | Gửi mail khi test | **Mailtrap** (sandbox online), áp dụng cho **mọi email** của hệ thống; không cấu hình thì về Mailhog |
 | Đăng ký lại email đã có tài khoản | Vẫn bị chặn `409`. Khi test dùng địa chỉ Gmail giả bất kỳ, sandbox nhận hết |
-| Hiện OTP trên màn hình khi dev | **Không**. Popup Quên mật khẩu giữ nguyên |
+| Hiện OTP trên màn hình khi dev | **Không**. Popup Quên mật khẩu cũng tắt mặc định từ [Sub-DD 7.1.6](./dd-uc0-forgot-password-otp.md) |
 | Mẫu email | HTML có thương hiệu SmartPC |
 | Demo offline (backend tắt) | Vẫn đủ các bước OTP, mã hiện trên màn hình kèm nhãn `Demo offline` |
 
 ### 1.2. Ngoài phạm vi
-* Tài khoản đã tồn tại không phải xác thực lại. Luồng Đăng nhập và Quên mật khẩu không đổi.
+* Tài khoản đã tồn tại không phải xác thực lại. Luồng Đăng nhập không đổi; Quên mật khẩu xem [Sub-DD 7.1.6](./dd-uc0-forgot-password-otp.md).
 * Không gửi email ra Gmail thật. Muốn gửi thật sau này chỉ cần đổi biến `MAIL_*`, không sửa code.
 * Chưa giới hạn tổng số mã mỗi giờ cho một email; hiện chỉ có khoảng chờ 60 giây giữa hai lần gửi.
 
@@ -173,7 +173,7 @@ Khóa bản ghi, kiểm tra khoảng chờ 60 giây, sinh mã mới, đặt `att
 > `AUTH_OTP_SEND_FAILED` phải là `500` với body JSON, **không dùng `502`/`503`/`504`**. `isBackendOfflineError()` ở frontend coi 502–504 là backend tắt và chuyển sang demo offline, khi đó người dùng sẽ thấy mã trên màn hình và tạo ra tài khoản giả trong trình duyệt.
 
 ### 3.6. Email
-* `sendRegistrationOtpEmail` **không** `@Async`, ném `AUTH_OTP_SEND_FAILED` khi SMTP lỗi, khi thiếu `JavaMailSender` hoặc khi `smartpc.mail.enabled = false`. Các email khác giữ cách gửi hiện tại.
+* `sendRegistrationOtpEmail` **không** `@Async`, ném `AUTH_OTP_SEND_FAILED` khi SMTP lỗi, khi thiếu `JavaMailSender` hoặc khi `smartpc.mail.enabled = false`. OTP Quên mật khẩu gửi cùng cách ([Sub-DD 7.1.6](./dd-uc0-forgot-password-otp.md)); các email khác giữ cách gửi hiện tại.
 * `MimeMessage` UTF-8, tiêu đề `[SmartPC] Mã xác thực đăng ký tài khoản`. Nội dung: tên người nhận (escape HTML), mã 6 số cỡ lớn, thời hạn 5 phút, lời nhắc không chia sẻ mã và bỏ qua nếu không phải mình đăng ký.
 * **Sửa lỗi có sẵn:** `AuthEmailService` đọc `spring.mail.from` (không tồn tại) nên `MAIL_FROM` không có tác dụng; đổi sang `smartpc.mail.from` như `OrderEmailService`.
 

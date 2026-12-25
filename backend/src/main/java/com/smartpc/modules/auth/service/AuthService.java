@@ -14,11 +14,14 @@ import com.smartpc.security.JwtTokenProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.Optional;
 
 @Service
 public class AuthService {
@@ -41,6 +44,9 @@ public class AuthService {
 
     @Value("${smartpc.auth.otp-expiration-minutes:15}")
     private int otpExpirationMinutes = 15;
+
+    @Value("${smartpc.auth.otp-resend-cooldown-seconds:60}")
+    private int otpResendCooldownSeconds = 60;
 
     @Value("${smartpc.jwt.refresh-expiration-ms:86400000}")
     private long refreshExpirationMs = 86_400_000L;
@@ -69,8 +75,7 @@ public class AuthService {
 
     @Transactional(noRollbackFor = BusinessException.class)
     public AuthResponse login(LoginRequest request) {
-        String normalizedEmail = request.getEmail().trim().toLowerCase();
-        User user = userRepository.findByEmailIgnoreCase(normalizedEmail)
+        User user = findByEmailForUpdate(request.getEmail())
                 .orElseThrow(() -> new BusinessException(ErrorCode.AUTH_INVALID_CREDENTIALS));
 
         if (!Boolean.TRUE.equals(user.getIsActive())) {
@@ -159,15 +164,20 @@ public class AuthService {
         }
     }
 
-    @Transactional
+    // READ_COMMITTED: sau khi chờ khóa tài khoản phải đọc được mã mới nhất vừa commit.
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ForgotPasswordResponse forgotPassword(ForgotPasswordRequest request) {
-        String normalizedEmail = request.getEmail().trim().toLowerCase();
-        User user = userRepository.findByEmailIgnoreCase(normalizedEmail)
+        User user = findByEmailForUpdate(request.getEmail())
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND, "Không tìm thấy tài khoản với email này"));
 
         if (!Boolean.TRUE.equals(user.getIsActive())) {
             throw new BusinessException(ErrorCode.AUTH_ACCOUNT_BANNED);
         }
+
+        // MySQL làm tròn TIMESTAMP tới giây, nên cắt phần lẻ trước khi lưu và so sánh.
+        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+        passwordResetTokenRepository.findTopByUser_UserIdOrderByCreatedAtDesc(user.getUserId())
+                .ifPresent(latest -> assertOtpCooldownPassed(latest.getCreatedAt(), now, otpResendCooldownSeconds));
 
         passwordResetTokenRepository.invalidateActiveTokensByUserId(user.getUserId());
 
@@ -175,12 +185,14 @@ public class AuthService {
         PasswordResetToken resetToken = PasswordResetToken.builder()
                 .user(user)
                 .otpCodeHash(jwtTokenProvider.hashToken(otp))
-                .expiresAt(LocalDateTime.now().plusMinutes(otpExpirationMinutes))
+                .expiresAt(now.plusMinutes(otpExpirationMinutes))
                 .used(false)
                 .attemptCount(0)
+                .createdAt(now)
                 .build();
-        passwordResetTokenRepository.save(resetToken);
+        passwordResetTokenRepository.saveAndFlush(resetToken);
 
+        // Gửi trong transaction: gửi lỗi thì rollback, mã cũ vẫn dùng được và không vướng khoảng chờ.
         authEmailService.sendForgotPasswordOtpEmail(user.getEmail(), user.getName(), otp, otpExpirationMinutes);
 
         return ForgotPasswordResponse.builder()
@@ -190,14 +202,29 @@ public class AuthService {
                 .build();
     }
 
-    @Transactional(noRollbackFor = BusinessException.class)
+    // Khóa dòng tài khoản để các yêu cầu song song được xử lý lần lượt, không vượt được giới hạn số lần nhập sai.
+    // Chỉ tra mã tài khoản trước khi khóa: nếu nạp User trước, Hibernate vẫn trả bản cũ sau khi chờ khóa.
+    private Optional<User> findByEmailForUpdate(String email) {
+        return userRepository.findIdByEmail(email.trim().toLowerCase()).flatMap(userRepository::findByIdForUpdate);
+    }
+
+    static void assertOtpCooldownPassed(LocalDateTime lastSentAt, LocalDateTime now, int cooldownSeconds) {
+        long remaining = cooldownSeconds - Duration.between(lastSentAt, now).getSeconds();
+        if (remaining > 0) {
+            throw new BusinessException(
+                    ErrorCode.AUTH_OTP_RESEND_TOO_SOON,
+                    "Mã vừa được gửi tới email này. Vui lòng đợi " + remaining + " giây để yêu cầu mã mới"
+            );
+        }
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = BusinessException.class)
     public void resetPassword(ResetPasswordRequest request) {
         if (!request.getNewPassword().equals(request.getConfirmPassword())) {
             throw new BusinessException(ErrorCode.AUTH_PASSWORD_CONFIRM_MISMATCH);
         }
 
-        String normalizedEmail = request.getEmail().trim().toLowerCase();
-        User user = userRepository.findByEmailIgnoreCase(normalizedEmail)
+        User user = findByEmailForUpdate(request.getEmail())
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND, "Không tìm thấy tài khoản với email này"));
 
         PasswordResetToken token = passwordResetTokenRepository

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams, Link, useNavigate } from 'react-router-dom';
 import {
   User,
@@ -28,6 +28,7 @@ import { BookmarksTab } from '@/features/personalization/components/BookmarksTab
 import { WatchHistoryTab } from '@/features/personalization/components/WatchHistoryTab';
 import { ForYouRecommendationsTab } from '@/features/personalization/components/ForYouRecommendationsTab';
 import { DeliveryAddressFields } from '@/components/DeliveryAddressFields';
+import { validateOptionalPhone } from '@/utils/authValidation';
 import {
   formatDeliveryAddress,
   parseDeliveryAddress,
@@ -81,6 +82,8 @@ export function AccountProfilePage() {
   // Profile form
   const [name, setName] = useState(user?.name || '');
   const [phone, setPhone] = useState(user?.phone || '');
+  const [phoneError, setPhoneError] = useState<string | undefined>();
+  const phoneInputRef = useRef<HTMLInputElement | null>(null);
   const [addressParts, setAddressParts] = useState<DeliveryAddressParts>(() =>
     parseDeliveryAddress(user?.address)
   );
@@ -126,6 +129,7 @@ export function AccountProfilePage() {
     if (user) {
       setName(user.name || '');
       setPhone(user.phone || '');
+      setPhoneError(undefined);
       setAddressParts(parseDeliveryAddress(user.address));
       setAddressErrors({});
     }
@@ -151,19 +155,19 @@ export function AccountProfilePage() {
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     setFeedback(null);
-    setAddressErrors({});
+    const invalidPhone = validateOptionalPhone(phone);
     const validationErrors = validateDeliveryAddress(addressParts, {
       required: false,
     });
-    if (Object.keys(validationErrors).length > 0) {
-      setAddressErrors(validationErrors);
-      return;
-    }
+    setPhoneError(invalidPhone);
+    setAddressErrors(validationErrors);
+    if (invalidPhone) phoneInputRef.current?.focus();
+    if (invalidPhone || Object.keys(validationErrors).length > 0) return;
     setSavingProfile(true);
     try {
       await updateProfile({
         name: name.trim(),
-        phone: phone.trim() || undefined,
+        phone: phone.replace(/\s+/g, '') || undefined,
         address: formatDeliveryAddress(addressParts),
       });
       setFeedback({ type: 'success', text: 'Đã lưu cập nhật thông tin hồ sơ cá nhân' });
@@ -322,17 +326,30 @@ export function AccountProfilePage() {
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-700">Số điện thoại</label>
+                <label htmlFor="profile-phone" className="text-xs font-bold text-slate-700">Số điện thoại</label>
                 <div className="relative">
                   <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
+                    id="profile-phone"
+                    ref={phoneInputRef}
                     type="tel"
                     value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
+                    onChange={(e) => {
+                      setPhone(e.target.value);
+                      if (phoneError) setPhoneError(validateOptionalPhone(e.target.value));
+                    }}
+                    onBlur={() => setPhoneError(validateOptionalPhone(phone))}
+                    aria-invalid={Boolean(phoneError)}
+                    aria-describedby={phoneError ? 'profile-phone-error' : undefined}
                     placeholder="0901234567"
-                    className="w-full pl-10 pr-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none"
+                    className="w-full pl-10 pr-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none aria-[invalid=true]:border-smart-red aria-[invalid=true]:bg-red-50/40"
                   />
                 </div>
+                {phoneError && (
+                  <p id="profile-phone-error" role="alert" className="text-xs font-semibold text-smart-red">
+                    {phoneError}
+                  </p>
+                )}
               </div>
 
               <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/50 p-3.5">

@@ -27,6 +27,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
@@ -81,7 +82,7 @@ class AuthServiceTest {
                 .failedLoginAttempts(2)
                 .build();
 
-        when(userRepository.findByEmailIgnoreCase("admin@smartpc.vn")).thenReturn(Optional.of(admin));
+        stubLockedLookup(admin);
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
         when(refreshTokenRepository.save(any(RefreshToken.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -107,7 +108,7 @@ class AuthServiceTest {
                 .isActive(false)
                 .build();
 
-        when(userRepository.findByEmailIgnoreCase("banned@smartpc.vn")).thenReturn(Optional.of(banned));
+        stubLockedLookup(banned);
 
         BusinessException ex = assertThrows(BusinessException.class, () -> authService.login(
                 LoginRequest.builder().email("banned@smartpc.vn").password("User@123").build()
@@ -128,7 +129,7 @@ class AuthServiceTest {
                 .failedLoginAttempts(0)
                 .build();
 
-        when(userRepository.findByEmailIgnoreCase("user@smartpc.vn")).thenReturn(Optional.of(user));
+        stubLockedLookup(user);
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
         for (int i = 1; i <= 4; i++) {
@@ -204,7 +205,7 @@ class AuthServiceTest {
                 .lockedUntil(LocalDateTime.now().plusMinutes(10))
                 .build();
 
-        when(userRepository.findByEmailIgnoreCase("user@smartpc.vn")).thenReturn(Optional.of(user));
+        stubLockedLookup(user);
         when(passwordResetTokenRepository.save(any(PasswordResetToken.class))).thenAnswer(inv -> inv.getArgument(0));
 
         ForgotPasswordResponse forgotRes = authService.forgotPassword(new ForgotPasswordRequest("user@smartpc.vn"));
@@ -236,5 +237,70 @@ class AuthServiceTest {
         assertEquals(0, user.getFailedLoginAttempts());
         assertNull(user.getLockedUntil());
         verify(refreshTokenRepository).revokeAllActiveTokensByUserId("u-1");
+    }
+
+    @Test
+    @DisplayName("TC-AUTH-27: Xin lại mã trong 60 giây bị từ chối kể cả khi mã trước đã bị hủy, sau 60 giây thì được")
+    void testForgotPasswordCooldown() {
+        User user = stubActiveUser();
+        PasswordResetToken latest = PasswordResetToken.builder()
+                .user(user)
+                .used(true)
+                .attemptCount(5)
+                .createdAt(LocalDateTime.now().minusSeconds(20))
+                .build();
+        when(passwordResetTokenRepository.findTopByUser_UserIdOrderByCreatedAtDesc("u-1"))
+                .thenReturn(Optional.of(latest));
+        ForgotPasswordRequest request = new ForgotPasswordRequest("user@smartpc.vn");
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> authService.forgotPassword(request));
+        assertEquals(ErrorCode.AUTH_OTP_RESEND_TOO_SOON.getCode(), ex.getErrorCode());
+        assertTrue(ex.getMessage().matches(".*đợi \\d+ giây.*"), ex.getMessage());
+        verify(passwordResetTokenRepository, never()).invalidateActiveTokensByUserId(any());
+        verify(passwordResetTokenRepository, never()).saveAndFlush(any());
+        verifyNoInteractions(authEmailService);
+
+        latest.setCreatedAt(LocalDateTime.now().minusSeconds(61));
+        authService.forgotPassword(request);
+        verify(passwordResetTokenRepository).invalidateActiveTokensByUserId("u-1");
+        verify(authEmailService).sendForgotPasswordOtpEmail(eq("user@smartpc.vn"), eq("User"), any(), eq(15));
+    }
+
+    @Test
+    @DisplayName("TC-AUTH-28: Gửi email OTP lỗi thì forgotPassword báo lỗi để transaction rollback")
+    void testForgotPasswordSendFailure() {
+        stubActiveUser();
+        doThrow(new BusinessException(ErrorCode.AUTH_OTP_SEND_FAILED))
+                .when(authEmailService).sendForgotPasswordOtpEmail(any(), any(), any(), anyInt());
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> authService.forgotPassword(new ForgotPasswordRequest("user@smartpc.vn")));
+        assertEquals(ErrorCode.AUTH_OTP_SEND_FAILED.getCode(), ex.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("TC-AUTH-30: Mặc định không trả mã OTP trong response")
+    void testForgotPasswordHidesOtpByDefault() {
+        stubActiveUser();
+        ReflectionTestUtils.setField(authService, "exposeDevOtp", false);
+
+        assertNull(authService.forgotPassword(new ForgotPasswordRequest("user@smartpc.vn")).getDevOtpPreview());
+    }
+
+    private void stubLockedLookup(User user) {
+        when(userRepository.findIdByEmail(user.getEmail())).thenReturn(Optional.of(user.getUserId()));
+        when(userRepository.findByIdForUpdate(user.getUserId())).thenReturn(Optional.of(user));
+    }
+
+    private User stubActiveUser() {
+        User user = User.builder()
+                .userId("u-1")
+                .name("User")
+                .email("user@smartpc.vn")
+                .role(UserRole.USER)
+                .isActive(true)
+                .build();
+        stubLockedLookup(user);
+        return user;
     }
 }

@@ -23,6 +23,7 @@ smartpc:
     max-failed-attempts: 5
     lock-duration-minutes: 15
     otp-expiration-minutes: 15
+    otp-resend-cooldown-seconds: 60
     expose-dev-otp: ${EXPOSE_DEV_OTP:false}
     register-otp:
       expiration-minutes: 5

@@ -2,7 +2,7 @@
 ## Phân hệ: Quản lý Tài khoản, Xác thực & Phân quyền (UC0, UC7 & WBS 7.1)
 
 * **Mã tài liệu:** `DD-UC0-AUTH-SECURITY`
-* **Phiên bản:** `v1.1` (bổ sung xác thực email bằng OTP khi đăng ký)
+* **Phiên bản:** `v1.3` (đếm đúng số lần đăng nhập sai khi có yêu cầu song song; kiểm tra số điện thoại ở `/account`)
 * **Phân hệ (Package):** `com.smartpc.security`, `com.smartpc.modules.auth`, `com.smartpc.modules.user` (Backend) & `src/features/auth`, `src/features/admin/users`, `src/stores/useAuthStore.ts` (Frontend)
 * **Liên kết Use-Case:**
   * `UC0`: Đăng ký, Đăng nhập (Email/Password & Social OAuth2 Google/Facebook), JWT Token/Refresh Token, Quên mật khẩu & Khóa tạm thời 15 phút khi đăng nhập sai 5 lần liên tiếp.
@@ -16,6 +16,8 @@
 
 > [!IMPORTANT]
 > **Xác thực OTP khi Đăng ký (WBS `7.1.8`, v1.1):** `POST /api/v1/auth/register` không còn tạo tài khoản và cấp token ngay. Tài khoản chỉ được tạo sau khi nhập đúng OTP gửi qua email. Mọi mô tả về `register` trong tài liệu này được thay bằng [Sub-DD 7.1.8](./uc0-auth-security/dd-uc0-register-otp.md).
+>
+> **Gửi OTP Quên mật khẩu (WBS `7.1.6`, v1.2):** khoảng chờ, cách báo lỗi gửi email và việc hiện mã khi dev được đặc tả tại [Sub-DD 7.1.6](./uc0-auth-security/dd-uc0-forgot-password-otp.md).
 
 ---
 
@@ -38,7 +40,7 @@ Phân hệ **Quản lý Tài khoản & Xác thực** là lớp bảo mật trung
 4. **Đăng nhập Mạng xã hội Google & Facebook (UC0 Social Login & WBS 7.1.3):**
    * Hỗ trợ xác thực token từ Google (`tokeninfo` / `userinfo` API) và Facebook (`graph.facebook.com/me`), kèm chế độ dev-mock cấu hình qua `smartpc.auth.social.mock-enabled` (mặc định bật ở profile `dev` cho token tiền tố `mock-google:` / `mock-facebook:`) để kiểm thử đầy đủ luồng tạo tài khoản tự động khi email chưa tồn tại và cấp JWT khi email đã tồn tại.
 5. **Quên mật khẩu bằng OTP qua Email (WBS 7.1.6):**
-   * Sinh mã OTP 6 chữ số ngẫu nhiên (`SecureRandom`), lưu SHA-256 vào `password_reset_tokens` với thời hạn **15 phút** và giới hạn tối đa **5 lần nhập sai OTP**. Gửi email bất đồng bộ qua `JavaMailSender` (Mailhog `localhost:1025` trong môi trường dev).
+   * Sinh mã OTP 6 chữ số ngẫu nhiên (`SecureRandom`), lưu SHA-256 vào `password_reset_tokens` với thời hạn **15 phút** và giới hạn tối đa **5 lần nhập sai OTP**. Gửi email đồng bộ qua `JavaMailSender` (Mailtrap, hoặc Mailhog `localhost:1025` khi chưa cấu hình), cách nhau tối thiểu 60 giây ([Sub-DD 7.1.6](./uc0-auth-security/dd-uc0-forgot-password-otp.md)).
 6. **Quản trị Người dùng Admin & Hồ sơ Cá nhân User (UC7 & WBS 7.1.5, 7.1.7):**
    * **Admin (`/admin/users`):** Tìm kiếm, lọc người dùng theo từ khóa/vai trò/trạng thái/phương thức đăng nhập; khóa/mở khóa tài khoản (`is_active`), gỡ khóa tạm thời 15 phút, cập nhật Role (có chặn tự khóa hoặc hạ quyền Admin cuối cùng).
    * **User (`/account`):** Xem/cập nhật thông tin cá nhân (`name`, `phone`, `address`), đổi mật khẩu, xem lịch sử đơn hàng cá nhân từ bảng `orders` & `order_details`.
@@ -62,7 +64,7 @@ backend/src/main/java/com/smartpc/
     │   │   └── AuthController.java              # /api/v1/auth/** (register, login, social, refresh, logout, forgot/reset, me)
     │   ├── service/
     │   │   ├── AuthService.java                 # Nghiệp vụ đăng ký, đăng nhập, brute-force lock, social, refresh, OTP reset
-    │   │   └── AuthEmailService.java            # @Async gửi email cảnh báo khóa, mã OTP quên mật khẩu, thông báo khóa tài khoản
+    │   │   └── AuthEmailService.java            # Gửi mã OTP (đồng bộ); email cảnh báo khóa, thông báo khóa tài khoản (@Async)
     │   ├── entity/
     │   │   ├── User.java                        # JPA Entity ánh xạ bảng users
     │   │   ├── UserRole.java                    # Enum: USER, ADMIN
@@ -338,6 +340,7 @@ sequenceDiagram
      * Nếu `locked_until` cũ đã hết hạn trước lần thử mới này, đặt lại `failed_login_attempts = 1` và `locked_until = null`.
      * Ngược lại tăng `failed_login_attempts += 1`.
      * Nếu `failed_login_attempts >= 5`: đặt `locked_until = now.plusMinutes(15)`, lưu DB và gửi email cảnh báo qua `AuthEmailService.sendAccountTempLockedEmail(...)`, ném `AUTH_ACCOUNT_TEMP_LOCKED`.
+   * **Yêu cầu song song:** `login` khóa dòng tài khoản (`SELECT ... FOR UPDATE`) qua `AuthService.findByEmailForUpdate` trước khi đọc bộ đếm, nên các lần thử cùng tài khoản được xử lý lần lượt. Hàm này chỉ tra `user_id` theo email rồi mới nạp `User` bằng truy vấn khóa; nạp `User` trước khi khóa sẽ đọc phải bộ đếm cũ do Hibernate giữ bản đã nạp.
    * Khi đăng nhập thành công hoặc đặt lại mật khẩu thành công qua OTP: reset `failed_login_attempts = 0` và `locked_until = null`.
 2. **Xác thực JWT trên mỗi Request (`JwtAuthenticationFilter`):**
    * Lấy header `Authorization: Bearer <token>`.
@@ -361,7 +364,7 @@ sequenceDiagram
 | **3** | `POST /api/v1/auth/social` | `Public` | Đăng nhập / Tự động tạo tài khoản qua Google hoặc Facebook | `200`, `400`, `401`, `403` |
 | **4** | `POST /api/v1/auth/refresh` | `Public` | Làm mới Access Token bằng Refresh Token (Token Rotation) | `200`, `401`, `403` |
 | **5** | `POST /api/v1/auth/logout` | `Authenticated` | Thu hồi Refresh Token hiện tại (hoặc toàn bộ phiên) | `200` |
-| **6** | `POST /api/v1/auth/forgot-password` | `Public` | Yêu cầu gửi mã OTP 6 số khôi phục mật khẩu qua Email | `200`, `400`, `403`, `404` |
+| **6** | `POST /api/v1/auth/forgot-password` | `Public` | Yêu cầu gửi mã OTP 6 số khôi phục mật khẩu qua Email ([Sub-DD 7.1.6](./uc0-auth-security/dd-uc0-forgot-password-otp.md#4-rest-api)) | `200`, `400`, `403`, `404`, `429`, `500` |
 | **7** | `POST /api/v1/auth/reset-password` | `Public` | Xác thực OTP & đặt lại mật khẩu mới | `200`, `400`, `404` |
 | **8** | `GET /api/v1/auth/me` | `Authenticated` | Lấy thông tin người dùng hiện tại từ JWT | `200`, `401` |
 | **9** | `GET /api/v1/users/me` | `Authenticated` | Lấy hồ sơ chi tiết cá nhân | `200`, `401` |
@@ -419,6 +422,7 @@ sequenceDiagram
 * **Đồng bộ Địa chỉ giao hàng trên `/register` & `/account`:** Form đăng ký (`AuthPage.tsx`) và form hồ sơ cá nhân (`AccountProfilePage.tsx`) sử dụng chung cụm trường địa chỉ chuẩn của Checkout (`DeliveryAddressFields.tsx` + `vietnamAddress.ts`): **Tỉnh / Thành phố** (`province`) $\rightarrow$ **Quận / Huyện** (`district`, lọc theo Tỉnh/TP) $\rightarrow$ **Địa chỉ nhận hàng chi tiết** (`street_address`). Giá trị gửi Backend ghép chuẩn hóa `${street_address}, ${district}, ${province}` (giữ nguyên hợp đồng `users.address`, `RegisterRequest.address`, `UpdateProfileRequest.address`). Địa chỉ là **tùy chọn theo cụm** trên `/register` và `/account`: để trống cả 3 trường vẫn hợp lệ (`address = undefined`), nhưng nếu nhập bất kỳ trường nào thì bắt buộc hoàn thành và kiểm tra cả 3 theo đúng quy tắc của Checkout (chọn Tỉnh/TP, Quận/Huyện, địa chỉ chi tiết `5–255` ký tự).
 * **Tên đăng nhập tắt cho demo:** Ô email trên `/login` chấp nhận `admin` và gửi API thành `admin@demo.smartpc.vn` (tạo bởi `.\dev.cmd seed-users`). Hợp đồng `LoginRequest.email` không đổi.
 * **Validation tức thời trên `/login` & `/register`:** Khi rời khỏi ô nhập (`onBlur`), nếu giá trị không hợp lệ thì ô hiện viền đỏ kèm lý do ngay bên dưới, không chờ bấm nút gửi; lỗi tự mất khi giá trị đã hợp lệ. Bấm gửi sẽ hiện mọi lỗi còn lại, focus ô sai đầu tiên và không gọi API. Quy tắc và thông báo trong `authValidation.ts` khớp với `LoginRequest` / `RegisterRequest`; số điện thoại (tùy chọn) dùng chung regex với Checkout. Form đăng nhập chỉ kiểm tra mật khẩu không trống, không kiểm tra độ mạnh. Cụm địa chỉ được kiểm tra khi rời khỏi cả cụm.
+* **Số điện thoại trên `/account`:** dùng chung `validateOptionalPhone` với `/register`: để trống được, nếu nhập phải là số di động Việt Nam (`03`, `05`, `07`, `08`, `09` hoặc `+84`, đủ 10 số). Lỗi hiện dưới ô khi rời ô hoặc khi bấm lưu, và không gọi API. Backend kiểm tra cùng quy tắc ở `UpdateProfileRequest.phone`, trả `400 VALIDATION_ERROR`.
 * **Bright Global Header 3 tầng (`App.tsx`):** Giữ nguyên toàn bộ 3 tầng sáng chuẩn `AGENTS.md §4`; nút `Đăng nhập` điều hướng tới `/login`; khi đã đăng nhập hiển thị tên người dùng + menu `Hồ sơ & Đơn hàng` (`/account`), `Portal Quản trị` (nếu `ADMIN`) và `Đăng xuất`; Tầng 3 Admin Submenu bổ sung mục `Quản lý Tài khoản (UC7)` (`/admin/users`).
 
 ---
@@ -485,3 +489,6 @@ CREATE INDEX idx_password_reset_user ON password_reset_tokens (user_id, used, ex
 | **`TC-AUTH-11`** | Security | Xác thực JWT & Phân quyền Role | `JwtTokenProvider` + `JwtAuthenticationFilter` | Token hợp lệ phân giải đúng `userId` & `ROLE_ADMIN`/`ROLE_USER`; user bị `is_active=false` không được cấp SecurityContext |
 | **`TC-AUTH-12`** | Component | Địa chỉ giao hàng đồng bộ Checkout khi Đăng ký & Prefill | `AuthPage` chọn `TP. Hồ Chí Minh` -> `Quận 7` + `"123 Nguyễn Văn Linh"` rồi mở `/checkout`; thử để trống cả 3 trường hoặc nhập dở dang | Ghép đúng `"123 Nguyễn Văn Linh, Quận 7, TP. Hồ Chí Minh"` gửi `register()`; để trống gửi `address: undefined`; nhập dở dang bị chặn và báo lỗi inline; khi đã đăng nhập mở `/checkout` tự tách ngược đúng `province`, `district`, `street_address` |
 | **`TC-AUTH-13`** | Component | Báo lỗi ngay khi rời ô nhập ở Đăng nhập / Đăng ký | Focus rồi blur ô trống hoặc sai định dạng; sửa lại; bấm gửi khi còn lỗi | Hiện `aria-invalid` + lý do dưới ô khi blur; lỗi mất khi sửa đúng; không gọi `login()` / `register()` khi còn lỗi |
+| **`TC-AUTH-33`** | Thủ công (MySQL thật) | Đăng nhập sai song song | 40 yêu cầu sai mật khẩu cùng lúc cho một tài khoản | Đúng 4 yêu cầu `401`, còn lại `423`; `failed_login_attempts = 5`; chỉ gửi 1 email cảnh báo; mật khẩu đúng sau đó vẫn bị `423` |
+| **`TC-AUTH-34`** | Component | Số điện thoại trên `/account` | Nhập `0123456789` rồi rời ô / bấm lưu; sửa thành `0901 234 567`; để trống | Sai: báo lỗi dưới ô, không gọi `updateProfile`. Đúng: gửi `0901234567`. Để trống: gửi `undefined` |
+| **`TC-AUTH-35`** | Unit | `UpdateProfileRequest.phone` | `0123456789`, `0901234567`, `+84901234567`, chuỗi rỗng, `null` | Chỉ `0123456789` bị từ chối |

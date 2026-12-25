@@ -7,6 +7,7 @@ import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
@@ -45,7 +46,7 @@ class AuthEmailServiceTest {
     }
 
     @Test
-    @DisplayName("TC-AUTH-22: SMTP lỗi, thiếu JavaMailSender hoặc tắt mail đều báo AUTH_OTP_SEND_FAILED")
+    @DisplayName("TC-AUTH-22, TC-AUTH-29: SMTP lỗi, thiếu JavaMailSender hoặc tắt mail đều báo AUTH_OTP_SEND_FAILED")
     void reportsSendFailure() {
         when(mailSender.createMimeMessage()).thenReturn(new MimeMessage(Session.getInstance(new Properties())));
         doThrow(new MailSendException("down")).when(mailSender).send(any(MimeMessage.class));
@@ -56,9 +57,27 @@ class AuthEmailServiceTest {
     }
 
     @Test
+    @DisplayName("TC-AUTH-29: Email OTP quên mật khẩu là văn bản thuần có mã, thời hạn và người gửi theo cấu hình")
+    void sendsForgotPasswordOtp() throws Exception {
+        MimeMessage message = new MimeMessage(Session.getInstance(new Properties()));
+        when(mailSender.createMimeMessage()).thenReturn(message);
+
+        service(mailSender, true).sendForgotPasswordOtpEmail("mock@gmail.com", "Nguyễn An", "042917", 15);
+
+        verify(mailSender).send(message);
+        message.saveChanges();
+        String text = (String) message.getContent();
+        assertTrue(message.getContentType().toLowerCase().startsWith("text/plain"));
+        assertTrue(text.contains("Nguyễn An"));
+        assertTrue(text.contains("042917"));
+        assertTrue(text.contains("15 phút"));
+        assertEquals(FROM, message.getFrom()[0].toString());
+    }
+
+    @Test
     @DisplayName("TC-AUTH-23: Các email tài khoản khác cũng dùng người gửi từ smartpc.mail.from")
     void otherEmailsUseConfiguredSender() {
-        service(mailSender, true).sendForgotPasswordOtpEmail("mock@gmail.com", "An", "123456", 15);
+        service(mailSender, true).sendAccountTempLockedEmail("mock@gmail.com", "An", 15);
 
         ArgumentCaptor<SimpleMailMessage> sent = ArgumentCaptor.forClass(SimpleMailMessage.class);
         verify(mailSender).send(sent.capture());
@@ -70,8 +89,12 @@ class AuthEmailServiceTest {
     }
 
     private static void assertSendFails(AuthEmailService service) {
-        BusinessException ex = assertThrows(BusinessException.class,
-                () -> service.sendRegistrationOtpEmail("mock@gmail.com", "An", "123456", 5));
+        assertSendFails(() -> service.sendRegistrationOtpEmail("mock@gmail.com", "An", "123456", 5));
+        assertSendFails(() -> service.sendForgotPasswordOtpEmail("mock@gmail.com", "An", "123456", 15));
+    }
+
+    private static void assertSendFails(Executable send) {
+        BusinessException ex = assertThrows(BusinessException.class, send);
         assertEquals(ErrorCode.AUTH_OTP_SEND_FAILED.getCode(), ex.getErrorCode());
     }
 }

@@ -35,13 +35,18 @@ public class AuthEmailService {
         this.mailEnabled = mailEnabled;
     }
 
+    public void sendRegistrationOtpEmail(String toEmail, String userName, String otpCode, int expiryMinutes) {
+        sendOtp(toEmail, "[SmartPC] Mã xác thực đăng ký tài khoản",
+                buildRegistrationOtpHtml(userName, otpCode, expiryMinutes), true);
+    }
+
     /**
-     * Gửi đồng bộ, khác các email còn lại: không có mã thì người dùng không thể đăng ký tiếp,
+     * Gửi đồng bộ, khác các email còn lại: không có mã thì người dùng không thể đi tiếp,
      * nên lỗi gửi phải được báo lại ngay.
      */
-    public void sendRegistrationOtpEmail(String toEmail, String userName, String otpCode, int expiryMinutes) {
+    private void sendOtp(String toEmail, String subject, String body, boolean html) {
         if (!mailEnabled || mailSender == null) {
-            log.warn("[AuthEmailService] Chức năng gửi mail đang tắt hoặc chưa cấu hình, không gửi được OTP đăng ký");
+            log.warn("[AuthEmailService] Chức năng gửi mail đang tắt hoặc chưa cấu hình, không gửi được email '{}'", subject);
             throw new BusinessException(ErrorCode.AUTH_OTP_SEND_FAILED);
         }
         try {
@@ -49,11 +54,11 @@ public class AuthEmailService {
             MimeMessageHelper helper = new MimeMessageHelper(message, false, StandardCharsets.UTF_8.name());
             helper.setFrom(fromAddress);
             helper.setTo(toEmail);
-            helper.setSubject("[SmartPC] Mã xác thực đăng ký tài khoản");
-            helper.setText(buildRegistrationOtpHtml(userName, otpCode, expiryMinutes), true);
+            helper.setSubject(subject);
+            helper.setText(body, html);
             mailSender.send(message);
         } catch (Exception ex) {
-            log.warn("[AuthEmailService] Không gửi được OTP đăng ký tới {}: {}", toEmail, ex.getMessage());
+            log.warn("[AuthEmailService] Không gửi được email '{}' tới {}: {}", subject, toEmail, ex.getMessage());
             throw new BusinessException(ErrorCode.AUTH_OTP_SEND_FAILED);
         }
     }
@@ -95,7 +100,6 @@ public class AuthEmailService {
         sendSafe(toEmail, subject, body);
     }
 
-    @Async
     public void sendForgotPasswordOtpEmail(String toEmail, String userName, String otpCode, int expiryMinutes) {
         String subject = "[SmartPC] Mã xác nhận (OTP) khôi phục mật khẩu";
         String body = """
@@ -108,7 +112,7 @@ public class AuthEmailService {
                 Trân trọng,
                 Đội ngũ SmartPC
                 """.formatted(userName, otpCode, expiryMinutes);
-        sendSafe(toEmail, subject, body);
+        sendOtp(toEmail, subject, body, false);
     }
 
     @Async

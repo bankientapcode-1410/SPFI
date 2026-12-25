@@ -14,6 +14,9 @@ public interface PasswordResetTokenRepository extends JpaRepository<PasswordRese
 
     Optional<PasswordResetToken> findTopByUser_UserIdAndUsedFalseOrderByCreatedAtDesc(String userId);
 
+    // Tính cả mã đã dùng hoặc đã hủy: khoảng chờ gửi lại phải áp dụng cả sau khi nhập sai hết lượt.
+    Optional<PasswordResetToken> findTopByUser_UserIdOrderByCreatedAtDesc(String userId);
+
     @Modifying
     @Query("UPDATE PasswordResetToken prt SET prt.used = true WHERE prt.user.userId = :userId AND prt.used = false")
     void invalidateActiveTokensByUserId(@Param("userId") String userId);

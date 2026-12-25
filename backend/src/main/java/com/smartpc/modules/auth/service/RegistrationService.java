@@ -25,7 +25,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.interceptor.TransactionAspectSupport;
 
 import java.security.SecureRandom;
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 
@@ -186,13 +185,7 @@ public class RegistrationService {
     }
 
     private void assertCooldownPassed(PendingRegistration pending, LocalDateTime now) {
-        long remaining = resendCooldownSeconds - Duration.between(pending.getLastSentAt(), now).getSeconds();
-        if (remaining > 0) {
-            throw new BusinessException(
-                    ErrorCode.AUTH_OTP_RESEND_TOO_SOON,
-                    "Mã vừa được gửi tới email này. Vui lòng đợi " + remaining + " giây để yêu cầu mã mới"
-            );
-        }
+        AuthService.assertOtpCooldownPassed(pending.getLastSentAt(), now, resendCooldownSeconds);
     }
 
     // Cột TIMESTAMP chỉ giữ tới giây và MySQL làm tròn lên, nên cắt phần lẻ trước khi lưu và so sánh.

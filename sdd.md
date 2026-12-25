@@ -985,7 +985,7 @@ sequenceDiagram
 5. **Output:** Sau khi tìm được phương án tối ưu (Hiệu năng tốt + Đúng ngân sách + Rule Engine báo tương thích an toàn), AI sẽ sinh văn bản giải thích lý luận của mình và trả về Frontend để người dùng tham khảo và bấm "Thêm vào giỏ".
 
 > **Tài liệu Thiết kế Chi tiết (Detailed Design - DD) theo từng phân hệ:**
-> * **Quản lý Tài khoản, Xác thực & Phân quyền (UC0, UC7 - WBS 7.1):** [docs/detail-design/dd-uc0-auth-security.md](docs/detail-design/dd-uc0-auth-security.md) | [Sub-DD OTP khi Đăng ký](docs/detail-design/uc0-auth-security/dd-uc0-register-otp.md) | [Kế hoạch Triển khai](docs/implementation-plan/plan-uc0-auth-security.md)
+> * **Quản lý Tài khoản, Xác thực & Phân quyền (UC0, UC7 - WBS 7.1):** [docs/detail-design/dd-uc0-auth-security.md](docs/detail-design/dd-uc0-auth-security.md) | [Sub-DD OTP khi Đăng ký](docs/detail-design/uc0-auth-security/dd-uc0-register-otp.md) | [Sub-DD OTP Quên mật khẩu](docs/detail-design/uc0-auth-security/dd-uc0-forgot-password-otp.md) | [Kế hoạch Triển khai](docs/implementation-plan/plan-uc0-auth-security.md)
 > * **Quản lý Giỏ hàng & Thanh toán ACID (UC4 - WBS 7.7, v1.1 tích hợp VNPAY Sandbox QR & Thẻ):** [docs/detail-design/dd-uc4-cart-checkout.md](docs/detail-design/dd-uc4-cart-checkout.md) | [Wave Plan](docs/implementation-plan/plan-uc4-cart-checkout.md)
 > * **Quản lý Đơn hàng & Người dùng Admin (UC7 - WBS 7.8):** [docs/detail-design/dd-uc7-order-user-admin.md](docs/detail-design/dd-uc7-order-user-admin.md) | [Wave Plan](docs/implementation-plan/plan-uc7-order-user-admin.md)
 > * **Quyền lợi Thành viên, Ranh giới Auth Khách & Cá nhân hóa (UC9 - WBS 7.9):** [docs/detail-design/dd-uc9-member-benefits-personalization.md](docs/detail-design/dd-uc9-member-benefits-personalization.md) | [Wave Plan](docs/implementation-plan/plan-uc9-member-benefits-personalization.md)
@@ -1142,7 +1142,7 @@ project1/
 └── docs/             # Tài liệu kỹ thuật dự án: Thư mục thiết kế chi tiết (docs/detail-design/), kế hoạch triển khai (docs/implementation-plan/), hình ảnh mockup giao diện (docs/screens/) và đặc tả kiến trúc
     ├── detail-design/
     │   ├── dd-uc0-auth-security.md          # Thiết kế chi tiết Quản lý Tài khoản, Xác thực & Phân quyền (UC0, UC7)
-    │   ├── uc0-auth-security/             # Sub-DD mở rộng UC0 (7.1.8 dd-uc0-register-otp.md)
+    │   ├── uc0-auth-security/             # Sub-DD mở rộng UC0 (7.1.6 dd-uc0-forgot-password-otp.md, 7.1.8 dd-uc0-register-otp.md)
     │   ├── dd-uc2-pc-builder.md           # Master DD Công cụ Xây dựng PC - PC Builder & Đề xuất nâng cấp (UC2, UC3 & WBS 7.5)
     │   ├── uc2-pc-builder/                # 8 Sub-DD chức năng UC2 & UC3 (7.5.1 slot-picker -> 7.5.7 saved-builds, 7.5.8 dd-uc3-upgrade-advisor)
     │   ├── dd-uc4-cart-checkout.md        # Master DD Quản lý Giỏ hàng & Thanh toán ACID (UC4 & WBS 7.7 - v1.1 VNPAY Sandbox)
