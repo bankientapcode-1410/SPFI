@@ -1,11 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import axios from 'axios';
 import {
   AlertTriangle,
   CheckCircle2,
   ClipboardPaste,
   Save,
-  ShieldCheck,
   Trash2,
   TrendingUp,
   Wrench,
@@ -13,7 +11,7 @@ import {
 } from 'lucide-react';
 import type {
   AllBuilderSlotCode,
-  BuilderGateStatus,
+  BuilderGateViewStatus,
   BuilderSlotCode,
   SavedBuild,
   UpgradeOptionDTO,
@@ -25,6 +23,7 @@ import {
   PERIPHERAL_SLOT_CODES,
   TOTAL_CORE_SLOTS,
 } from '@/features/pc-builder/constants/slotConfig';
+import { extractErrorMessage } from '@/services/authService';
 import { pcBuilderService } from '@/services/pcBuilderService';
 import { useCartStore } from '@/stores/useCartStore';
 import {
@@ -66,6 +65,8 @@ export const PCBuilderPage: React.FC = () => {
     peripherals,
     evaluation,
     isEvaluating,
+    evaluationError,
+    evaluatedSignature,
     highlightedSlotCode,
     acknowledgedWarnings,
     slotNotice,
@@ -234,12 +235,18 @@ export const PCBuilderPage: React.FC = () => {
     [selectedItems]
   );
 
-  const effectiveGateStatus: BuilderGateStatus = useMemo(() => {
+  const gateViewStatus: BuilderGateViewStatus = useMemo(() => {
     if (selectedItems.length === 0) {
       return 'BLOCKED_EMPTY';
     }
-    return evaluation?.gate_status ?? 'BLOCKED_EMPTY';
-  }, [selectedItems.length, evaluation?.gate_status]);
+    if (evaluation) {
+      return evaluation.gate_status;
+    }
+    if (evaluationError) {
+      return 'CHECK_FAILED';
+    }
+    return 'CHECK_PENDING';
+  }, [selectedItems.length, evaluation, evaluationError]);
 
   const warnings = evaluation?.compatibility?.warnings ?? [];
   const errorCount = evaluation?.compatibility?.errors?.length ?? 0;
@@ -248,24 +255,27 @@ export const PCBuilderPage: React.FC = () => {
 
   useEffect(() => {
     setGateFeedback(null);
-    if (effectiveGateStatus !== 'WARNING_CONFIRM_REQUIRED') {
+  }, [selectedItems]);
+
+  useEffect(() => {
+    if (gateViewStatus !== 'WARNING_CONFIRM_REQUIRED') {
       setIsRiskModalOpen(false);
     }
-  }, [selectedItems, effectiveGateStatus]);
+  }, [gateViewStatus]);
 
   const handleAddToCartGate = useCallback(
     async (acknowledgedFromModal = false) => {
       if (
         selectedItems.length === 0 ||
-        effectiveGateStatus === 'BLOCKED_EMPTY' ||
-        effectiveGateStatus === 'BLOCKED_OUT_OF_STOCK' ||
-        effectiveGateStatus === 'BLOCKED_COMPATIBILITY_ERROR'
+        (gateViewStatus !== 'READY_SAFE' &&
+          gateViewStatus !== 'WARNING_CONFIRM_REQUIRED' &&
+          gateViewStatus !== 'CHECK_FAILED')
       ) {
         return;
       }
 
       const isAck = acknowledgedFromModal || acknowledgedWarnings;
-      if (effectiveGateStatus === 'WARNING_CONFIRM_REQUIRED' && !isAck) {
+      if (gateViewStatus === 'WARNING_CONFIRM_REQUIRED' && !isAck) {
         setIsRiskModalOpen(true);
         return;
       }
@@ -303,9 +313,11 @@ export const PCBuilderPage: React.FC = () => {
         setGateFeedback({
           tone: 'success',
           message:
-            effectiveGateStatus === 'WARNING_CONFIRM_REQUIRED'
+            gateViewStatus === 'WARNING_CONFIRM_REQUIRED'
               ? `Đã xác nhận rủi ro kỹ thuật (WARNING) và thêm ${totalQtyAdded} sản phẩm vào giỏ hàng.`
-              : `Đã thêm trọn bộ cấu hình (${totalQtyAdded} sản phẩm) đạt chuẩn an toàn vào giỏ hàng.`,
+              : gateViewStatus === 'CHECK_FAILED'
+                ? `Đã thêm trọn bộ cấu hình (${totalQtyAdded} sản phẩm) vào giỏ hàng.`
+                : `Đã thêm trọn bộ cấu hình (${totalQtyAdded} sản phẩm) đạt chuẩn an toàn vào giỏ hàng.`,
         });
         setIsRiskModalOpen(false);
       } catch (error) {
@@ -313,92 +325,109 @@ export const PCBuilderPage: React.FC = () => {
           isOfflineFallback?: boolean;
           isOfflineUnavailable?: boolean;
         };
-        const canUseVerifiedLocalState =
-          Boolean(
-            offlineErr?.isOfflineFallback && offlineErr?.isOfflineUnavailable
-          ) && Boolean(evaluation && !evaluation.is_offline_mock);
+        if (offlineErr?.isOfflineFallback && offlineErr?.isOfflineUnavailable) {
+          const canUseVerifiedLocalState = Boolean(
+            evaluation &&
+              !evaluation.is_offline_mock &&
+              evaluatedSignature === getBuildSignature(selectedItems)
+          );
 
-        if (canUseVerifiedLocalState && evaluation) {
-          const localItems: ValidatedCartItemDTO[] = [];
-          for (const code of CORE_SLOT_CODES) {
-            for (const item of coreSlots[code] || []) {
-              const unitPrice = item.product.price;
-              localItems.push({
-                product_id: item.product.product_id,
-                name: item.product.name,
-                slot_code: code,
-                category_code: item.product.category_code || code,
-                image_url: item.product.image_url || '',
-                unit_price: unitPrice,
-                quantity: item.quantity,
-                line_total: unitPrice * item.quantity,
-                available_stock: item.product.in_stock
-                  ? Math.max(10, item.quantity)
-                  : 0,
+          if (canUseVerifiedLocalState && evaluation) {
+            const localItems: ValidatedCartItemDTO[] = [];
+            for (const code of CORE_SLOT_CODES) {
+              for (const item of coreSlots[code] || []) {
+                const unitPrice = item.product.price;
+                localItems.push({
+                  product_id: item.product.product_id,
+                  name: item.product.name,
+                  slot_code: code,
+                  category_code: item.product.category_code || code,
+                  image_url: item.product.image_url || '',
+                  unit_price: unitPrice,
+                  quantity: item.quantity,
+                  line_total: unitPrice * item.quantity,
+                  available_stock: item.product.in_stock
+                    ? Math.max(10, item.quantity)
+                    : 0,
+                });
+              }
+            }
+            for (const code of PERIPHERAL_SLOT_CODES) {
+              for (const item of peripherals[code] || []) {
+                const unitPrice = item.product.price;
+                localItems.push({
+                  product_id: item.product.product_id,
+                  name: item.product.name,
+                  slot_code: code,
+                  category_code: item.product.category_code || code,
+                  image_url: item.product.image_url || '',
+                  unit_price: unitPrice,
+                  quantity: item.quantity,
+                  line_total: unitPrice * item.quantity,
+                  available_stock: item.product.in_stock
+                    ? Math.max(10, item.quantity)
+                    : 0,
+                });
+              }
+            }
+
+            const allInStock =
+              localItems.length > 0 &&
+              localItems.every((it) => it.available_stock >= it.quantity);
+            const gatePermits =
+              evaluation.gate_status === 'READY_SAFE' ||
+              (evaluation.gate_status === 'WARNING_CONFIRM_REQUIRED' && isAck);
+
+            if (allInStock && gatePermits) {
+              useCartStore.getState().addBuildBundle(localItems);
+              const totalQtyAdded = localItems.reduce(
+                (sum, item) => sum + item.quantity,
+                0
+              );
+              useCartStore.getState().openAddToCartPopup({
+                source: 'BUILDER',
+                addedTotalQuantity: totalQtyAdded,
+                addedItems: localItems.map((item) => ({
+                  product_id: item.product_id,
+                  name: item.name,
+                  category_code: item.category_code || item.slot_code,
+                  image_url: item.image_url || '',
+                  price: item.unit_price,
+                  quantity: item.quantity,
+                })),
               });
+              setGateFeedback({
+                tone: 'success',
+                message:
+                  evaluation.gate_status === 'WARNING_CONFIRM_REQUIRED'
+                    ? `Đã xác nhận rủi ro kỹ thuật (WARNING) và thêm ${totalQtyAdded} sản phẩm vào giỏ hàng.`
+                    : `Đã thêm trọn bộ cấu hình (${totalQtyAdded} sản phẩm) đạt chuẩn an toàn vào giỏ hàng.`,
+              });
+              setIsRiskModalOpen(false);
+              return;
             }
           }
-          for (const code of PERIPHERAL_SLOT_CODES) {
-            for (const item of peripherals[code] || []) {
-              const unitPrice = item.product.price;
-              localItems.push({
-                product_id: item.product.product_id,
-                name: item.product.name,
-                slot_code: code,
-                category_code: item.product.category_code || code,
-                image_url: item.product.image_url || '',
-                unit_price: unitPrice,
-                quantity: item.quantity,
-                line_total: unitPrice * item.quantity,
-                available_stock: item.product.in_stock
-                  ? Math.max(10, item.quantity)
-                  : 0,
-              });
-            }
-          }
 
-          const allInStock =
-            localItems.length > 0 &&
-            localItems.every((it) => it.available_stock >= it.quantity);
-          const gatePermits =
-            evaluation.gate_status === 'READY_SAFE' ||
-            (evaluation.gate_status === 'WARNING_CONFIRM_REQUIRED' && isAck);
-
-          if (allInStock && gatePermits) {
-            useCartStore.getState().addBuildBundle(localItems);
-            const totalQtyAdded = localItems.reduce(
-              (sum, item) => sum + item.quantity,
-              0
-            );
-            useCartStore.getState().openAddToCartPopup({
-              source: 'BUILDER',
-              addedTotalQuantity: totalQtyAdded,
-              addedItems: localItems.map((item) => ({
-                product_id: item.product_id,
-                name: item.name,
-                category_code: item.category_code || item.slot_code,
-                image_url: item.image_url || '',
-                price: item.unit_price,
-                quantity: item.quantity,
-              })),
-            });
-            setGateFeedback({
-              tone: 'success',
-              message:
-                evaluation.gate_status === 'WARNING_CONFIRM_REQUIRED'
-                  ? `Đã xác nhận rủi ro kỹ thuật (WARNING) và thêm ${totalQtyAdded} sản phẩm vào giỏ hàng.`
-                  : `Đã thêm trọn bộ cấu hình (${totalQtyAdded} sản phẩm) đạt chuẩn an toàn vào giỏ hàng.`,
-            });
-            setIsRiskModalOpen(false);
-            return;
-          }
+          setAcknowledgedWarnings(false);
+          setIsRiskModalOpen(false);
+          setGateFeedback({
+            tone: 'error',
+            message: 'Không kết nối được máy chủ nên chưa thêm được vào giỏ hàng.',
+          });
+          return;
         }
 
-        if (axios.isAxiosError(error) && error.response?.status === 409) {
-          const payload = error.response.data as
-            | { error_code?: string; message?: string }
-            | undefined;
-          setAcknowledgedWarnings(false);
+        const httpErr = error as {
+          response?: {
+            status?: number;
+            data?: { error_code?: string; message?: string };
+          };
+        };
+        setAcknowledgedWarnings(false);
+        setIsRiskModalOpen(false);
+
+        if (httpErr?.response?.status === 409) {
+          const payload = httpErr.response.data;
           if (
             payload?.error_code === 'BUILDER_COMPATIBILITY_CONFLICT' ||
             payload?.error_code === 'PROD_OUT_OF_STOCK' ||
@@ -407,7 +436,6 @@ export const PCBuilderPage: React.FC = () => {
           ) {
             void triggerEvaluate({ immediate: true });
           }
-          setIsRiskModalOpen(false);
           setGateFeedback({
             tone: 'error',
             message:
@@ -417,8 +445,7 @@ export const PCBuilderPage: React.FC = () => {
         } else {
           setGateFeedback({
             tone: 'error',
-            message:
-              'Không thể xử lý yêu cầu thêm cấu hình vào giỏ hàng. Vui lòng thử lại.',
+            message: `Chưa thêm được vào giỏ hàng: ${extractErrorMessage(error, 'Vui lòng thử lại.')}`,
           });
         }
       } finally {
@@ -427,9 +454,10 @@ export const PCBuilderPage: React.FC = () => {
     },
     [
       selectedItems,
-      effectiveGateStatus,
+      gateViewStatus,
       acknowledgedWarnings,
       evaluation,
+      evaluatedSignature,
       coreSlots,
       peripherals,
       setAcknowledgedWarnings,
@@ -576,23 +604,14 @@ export const PCBuilderPage: React.FC = () => {
       <div className="max-w-7xl mx-auto px-4 space-y-5">
         {/* Page Header */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-          <div className="flex items-start gap-3.5">
+          <div className="flex items-center gap-3.5">
             <div className="w-11 h-11 rounded-2xl bg-blue-50 border border-blue-200 text-smart-blue flex items-center justify-center flex-shrink-0">
               <Wrench className="w-5 h-5" />
             </div>
             <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-xl sm:text-2xl font-black text-smart-navy tracking-tight">
-                  Xây dựng cấu hình PC
-                </h1>
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold">
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  Rule Engine Real-time
-                </span>
-              </div>
-              <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                Chọn từng linh kiện theo khe cắm chuẩn — hệ thống tự động kiểm tra tương thích & ước lượng công suất nguồn.
-              </p>
+              <h1 className="text-xl sm:text-2xl font-black text-smart-navy tracking-tight">
+                Xây dựng cấu hình PC
+              </h1>
               {activeBuild && (
                 <p
                   data-testid="builder-active-build"
@@ -715,6 +734,7 @@ export const PCBuilderPage: React.FC = () => {
             telemetry={evaluation?.telemetry}
             compatibility={evaluation?.compatibility}
             isEvaluating={isEvaluating}
+            gateStatus={gateViewStatus}
             isOfflineMock={Boolean(evaluation?.is_offline_mock)}
             localTotalPrice={localTotalPrice}
             selectedCoreSlotsFallback={selectedCoreCount}
@@ -802,6 +822,9 @@ export const PCBuilderPage: React.FC = () => {
               selectedItems={selectedItems}
               selectedItemsDetails={selectedItemsDetails}
               isEvaluating={isEvaluating}
+              gateStatus={gateViewStatus}
+              evaluationError={evaluationError}
+              onRetryEvaluate={() => void triggerEvaluate({ immediate: true })}
               onFocusSlot={handleFocusSlot}
               onOpenUpgradeAdvisor={() => setIsUpgradeModalOpen(true)}
             />
@@ -846,7 +869,7 @@ export const PCBuilderPage: React.FC = () => {
           )}
 
           <BuilderBottomBar
-            gateStatus={effectiveGateStatus}
+            gateStatus={gateViewStatus}
             totalPrice={displayTotalPrice}
             selectedCoreSlots={selectedCoreCount}
             totalCoreSlots={TOTAL_CORE_SLOTS}

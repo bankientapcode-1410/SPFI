@@ -102,4 +102,9 @@ apiClient.interceptors.response.use(
   }
 );
 
+/** Quá thời gian chờ: backend vẫn có thể đang chạy, nên không tính là mất kết nối. */
+export function isRequestTimeout(error: unknown): boolean {
+  return axios.isAxiosError(error) && error.code === 'ECONNABORTED';
+}
+
 export default apiClient;

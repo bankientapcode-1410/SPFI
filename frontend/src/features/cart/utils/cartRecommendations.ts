@@ -162,15 +162,11 @@ export async function fetchRecommendedProducts(
   source: 'PRODUCT' | 'BUILDER',
   limit = 4
 ): Promise<ProductSummaryDTO[]> {
-  try {
-    const response = await productService.getProducts({
-      page: 0,
-      size: 48,
-      sort: 'newest',
-    });
-    const list = response?.data?.content ?? [];
-    return selectRecommendedProducts(list, addedItems, cartProductIds, source, limit);
-  } catch {
-    return [];
-  }
+  const response = await productService.getProducts({
+    page: 0,
+    size: 48,
+    sort: 'newest',
+  });
+  const list = response?.data?.content ?? [];
+  return selectRecommendedProducts(list, addedItems, cartProductIds, source, limit);
 }

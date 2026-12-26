@@ -27,6 +27,17 @@ export function validateOptionalPhone(value: string): string | undefined {
   return undefined;
 }
 
+export function validateCurrentPassword(value: string): string | undefined {
+  return value.trim() ? undefined : 'Vui lòng nhập mật khẩu hiện tại';
+}
+
+export function validateOtpCode(value: string): string | undefined {
+  const code = value.trim();
+  if (!code) return 'Mã xác nhận OTP không được để trống';
+  if (!/^\d{6}$/.test(code)) return 'Mã OTP gồm đúng 6 chữ số';
+  return undefined;
+}
+
 export function validateNewPassword(value: string): string | undefined {
   if (!value.trim()) return 'Mật khẩu không được để trống';
   if (value.length < 8 || value.length > 100) {

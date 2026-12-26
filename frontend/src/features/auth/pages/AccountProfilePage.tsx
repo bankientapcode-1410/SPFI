@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useSearchParams, Link, useNavigate } from 'react-router-dom';
 import {
   User,
@@ -28,13 +28,26 @@ import { BookmarksTab } from '@/features/personalization/components/BookmarksTab
 import { WatchHistoryTab } from '@/features/personalization/components/WatchHistoryTab';
 import { ForYouRecommendationsTab } from '@/features/personalization/components/ForYouRecommendationsTab';
 import { DeliveryAddressFields } from '@/components/DeliveryAddressFields';
-import { validateOptionalPhone } from '@/utils/authValidation';
+import { FieldError } from '@/components/FieldError';
+import { INVALID_INPUT_CLASS, keepFocus, useFieldErrors } from '@/hooks/useFieldErrors';
 import {
+  validateConfirmPassword,
+  validateCurrentPassword,
+  validateName,
+  validateNewPassword,
+  validateOptionalPhone,
+} from '@/utils/authValidation';
+import {
+  ADDRESS_FIELDS,
   formatDeliveryAddress,
   parseDeliveryAddress,
   validateDeliveryAddress,
   type DeliveryAddressParts,
 } from '@/utils/vietnamAddress';
+
+const PROFILE_FIELDS = ['profileName', 'profilePhone', ...ADDRESS_FIELDS] as const;
+const PASSWORD_FIELDS = ['currentPassword', 'newPassword', 'confirmPassword'] as const;
+type FieldName = (typeof PROFILE_FIELDS)[number] | (typeof PASSWORD_FIELDS)[number];
 
 type AccountTabKey =
   | 'profile'
@@ -74,6 +87,7 @@ export function AccountProfilePage() {
 
   const setActiveTab = (next: AccountTabKey) => {
     setFeedback(null);
+    reset();
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set('tab', next);
     setSearchParams(nextParams, { replace: true });
@@ -82,34 +96,34 @@ export function AccountProfilePage() {
   // Profile form
   const [name, setName] = useState(user?.name || '');
   const [phone, setPhone] = useState(user?.phone || '');
-  const [phoneError, setPhoneError] = useState<string | undefined>();
-  const phoneInputRef = useRef<HTMLInputElement | null>(null);
   const [addressParts, setAddressParts] = useState<DeliveryAddressParts>(() =>
     parseDeliveryAddress(user?.address)
   );
-  const [addressErrors, setAddressErrors] = useState<
-    Partial<Record<keyof DeliveryAddressParts, string>>
-  >({});
   const [savingProfile, setSavingProfile] = useState(false);
-
-  const handleAddressFieldChange = (
-    field: keyof DeliveryAddressParts,
-    value: string
-  ) => {
-    setAddressParts((prev) => ({ ...prev, [field]: value }));
-    setAddressErrors((prev) => {
-      if (!prev[field]) return prev;
-      const next = { ...prev };
-      delete next[field];
-      return next;
-    });
-  };
 
   // Password form
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [savingPassword, setSavingPassword] = useState(false);
+
+  const { errorOf, fieldProps, touch, revealAll, reset } = useFieldErrors<FieldName>({
+    profileName: validateName(name),
+    profilePhone: validateOptionalPhone(phone),
+    ...validateDeliveryAddress(addressParts, { required: false }),
+    currentPassword:
+      user?.has_password === false ? undefined : validateCurrentPassword(currentPassword),
+    newPassword: validateNewPassword(newPassword),
+    confirmPassword: validateConfirmPassword(newPassword, confirmPassword),
+  });
+
+  const renderFieldError = (field: FieldName) => (
+    <FieldError field={field} message={errorOf(field)} />
+  );
+
+  const handleAddressBlur = (e: React.FocusEvent<HTMLDivElement>) => {
+    if (!e.currentTarget.contains(e.relatedTarget)) touch(...ADDRESS_FIELDS);
+  };
 
   // Orders
   const [orders, setOrders] = useState<UserOrderSummary[]>([]);
@@ -129,9 +143,8 @@ export function AccountProfilePage() {
     if (user) {
       setName(user.name || '');
       setPhone(user.phone || '');
-      setPhoneError(undefined);
       setAddressParts(parseDeliveryAddress(user.address));
-      setAddressErrors({});
+      reset();
     }
   }, [user]);
 
@@ -152,17 +165,10 @@ export function AccountProfilePage() {
 
   if (!user) return null;
 
-  const handleSaveProfile = async (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setFeedback(null);
-    const invalidPhone = validateOptionalPhone(phone);
-    const validationErrors = validateDeliveryAddress(addressParts, {
-      required: false,
-    });
-    setPhoneError(invalidPhone);
-    setAddressErrors(validationErrors);
-    if (invalidPhone) phoneInputRef.current?.focus();
-    if (invalidPhone || Object.keys(validationErrors).length > 0) return;
+    if (revealAll(e.currentTarget, PROFILE_FIELDS)) return;
     setSavingProfile(true);
     try {
       await updateProfile({
@@ -178,9 +184,10 @@ export function AccountProfilePage() {
     }
   };
 
-  const handleChangePassword = async (e: React.FormEvent) => {
+  const handleChangePassword = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setFeedback(null);
+    if (revealAll(e.currentTarget, PASSWORD_FIELDS)) return;
     setSavingPassword(true);
     try {
       await userService.changeMyPassword({
@@ -191,6 +198,7 @@ export function AccountProfilePage() {
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
+      reset();
       setFeedback({ type: 'success', text: 'Đổi mật khẩu thành công. Các phiên đăng nhập khác đã được thu hồi.' });
     } catch (err) {
       setFeedback({ type: 'error', text: extractErrorMessage(err, 'Không thể đổi mật khẩu') });
@@ -265,6 +273,7 @@ export function AccountProfilePage() {
             <button
               key={key}
               type="button"
+              onMouseDown={keepFocus}
               onClick={() => setActiveTab(key)}
               className={`px-3.5 py-3.5 text-xs sm:text-sm font-bold flex items-center gap-1.5 border-b-2 transition whitespace-nowrap ${
                 activeTab === key
@@ -297,7 +306,7 @@ export function AccountProfilePage() {
           )}
 
           {activeTab === 'profile' && (
-            <form onSubmit={handleSaveProfile} className="max-w-xl space-y-4">
+            <form noValidate onSubmit={handleSaveProfile} className="max-w-xl space-y-4">
               <div className="space-y-1">
                 <label className="text-xs font-bold text-slate-700">Email đăng nhập</label>
                 <div className="relative">
@@ -312,17 +321,20 @@ export function AccountProfilePage() {
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-700">Họ và tên *</label>
+                <label htmlFor="profile-name" className="text-xs font-bold text-slate-700">Họ và tên *</label>
                 <div className="relative">
                   <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
+                    id="profile-name"
                     type="text"
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    className="w-full pl-10 pr-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none"
+                    {...fieldProps('profileName')}
+                    className={`w-full pl-10 pr-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none ${INVALID_INPUT_CLASS}`}
                   />
                 </div>
+                {renderFieldError('profileName')}
               </div>
 
               <div className="space-y-1">
@@ -331,35 +343,28 @@ export function AccountProfilePage() {
                   <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     id="profile-phone"
-                    ref={phoneInputRef}
                     type="tel"
                     value={phone}
-                    onChange={(e) => {
-                      setPhone(e.target.value);
-                      if (phoneError) setPhoneError(validateOptionalPhone(e.target.value));
-                    }}
-                    onBlur={() => setPhoneError(validateOptionalPhone(phone))}
-                    aria-invalid={Boolean(phoneError)}
-                    aria-describedby={phoneError ? 'profile-phone-error' : undefined}
+                    onChange={(e) => setPhone(e.target.value)}
+                    {...fieldProps('profilePhone')}
                     placeholder="0901234567"
-                    className="w-full pl-10 pr-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none aria-[invalid=true]:border-smart-red aria-[invalid=true]:bg-red-50/40"
+                    className={`w-full pl-10 pr-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none ${INVALID_INPUT_CLASS}`}
                   />
                 </div>
-                {phoneError && (
-                  <p id="profile-phone-error" role="alert" className="text-xs font-semibold text-smart-red">
-                    {phoneError}
-                  </p>
-                )}
+                {renderFieldError('profilePhone')}
               </div>
 
-              <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/50 p-3.5">
+              <div
+                onBlur={handleAddressBlur}
+                className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/50 p-3.5"
+              >
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700">
                     <MapPin className="w-3.5 h-3.5 text-smart-blue" />
                     Địa chỉ nhận hàng mặc định
                   </span>
                   <span className="text-[11px] text-slate-500">
-                    Tùy chọn — đồng bộ tự động khi thanh toán
+                    Tùy chọn
                   </span>
                 </div>
                 <DeliveryAddressFields
@@ -367,13 +372,20 @@ export function AccountProfilePage() {
                   compact
                   required={false}
                   values={addressParts}
-                  errors={addressErrors}
-                  onFieldChange={handleAddressFieldChange}
+                  errors={{
+                    province: errorOf('province'),
+                    district: errorOf('district'),
+                    street_address: errorOf('street_address'),
+                  }}
+                  onFieldChange={(field, value) =>
+                    setAddressParts((prev) => ({ ...prev, [field]: value }))
+                  }
                 />
               </div>
 
               <button
                 type="submit"
+                onMouseDown={keepFocus}
                 disabled={savingProfile}
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-smart-blue hover:bg-blue-700 disabled:opacity-50 text-white text-sm font-bold transition shadow-sm"
               >
@@ -385,49 +397,59 @@ export function AccountProfilePage() {
 
           {activeTab === 'security' && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-              <form onSubmit={handleChangePassword} className="space-y-4">
+              <form noValidate onSubmit={handleChangePassword} className="space-y-4">
                 <h3 className="text-sm font-extrabold text-smart-navy">
-                  {user.has_password === false ? 'Thiết lập mật khẩu đăng nhập cục bộ' : 'Đổi mật khẩu tài khoản'}
+                  {user.has_password === false ? 'Thiết lập mật khẩu' : 'Đổi mật khẩu tài khoản'}
                 </h3>
 
                 {user.has_password !== false && (
                   <div className="space-y-1">
-                    <label className="text-xs font-bold text-slate-700">Mật khẩu hiện tại *</label>
+                    <label htmlFor="current-password" className="text-xs font-bold text-slate-700">Mật khẩu hiện tại *</label>
                     <input
+                      id="current-password"
                       type="password"
                       required
                       value={currentPassword}
                       onChange={(e) => setCurrentPassword(e.target.value)}
-                      className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none"
+                      {...fieldProps('currentPassword')}
+                      className={`w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none ${INVALID_INPUT_CLASS}`}
                     />
+                    {renderFieldError('currentPassword')}
                   </div>
                 )}
 
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-700">Mật khẩu mới *</label>
+                  <label htmlFor="new-password" className="text-xs font-bold text-slate-700">Mật khẩu mới *</label>
                   <input
+                    id="new-password"
                     type="password"
                     required
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
+                    {...fieldProps('newPassword')}
                     placeholder="Tối thiểu 8 ký tự (Hoa, thường, số)"
-                    className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none"
+                    className={`w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none ${INVALID_INPUT_CLASS}`}
                   />
+                  {renderFieldError('newPassword')}
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-700">Xác nhận mật khẩu mới *</label>
+                  <label htmlFor="confirm-password" className="text-xs font-bold text-slate-700">Xác nhận mật khẩu mới *</label>
                   <input
+                    id="confirm-password"
                     type="password"
                     required
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none"
+                    {...fieldProps('confirmPassword')}
+                    className={`w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none ${INVALID_INPUT_CLASS}`}
                   />
+                  {renderFieldError('confirmPassword')}
                 </div>
 
                 <button
                   type="submit"
+                  onMouseDown={keepFocus}
                   disabled={savingPassword}
                   className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-smart-blue hover:bg-blue-700 disabled:opacity-50 text-white text-sm font-bold transition"
                 >
@@ -439,13 +461,11 @@ export function AccountProfilePage() {
               <div className="bg-slate-50 rounded-2xl border border-slate-200 p-5 space-y-3 self-start">
                 <div className="flex items-center gap-2 text-smart-navy font-extrabold text-sm">
                   <ShieldCheck className="w-5 h-5 text-emerald-600" />
-                  <span>Trạng thái Bảo mật Phiên (JWT)</span>
+                  <span>Bảo mật tài khoản</span>
                 </div>
                 <ul className="text-xs text-slate-600 space-y-2 leading-relaxed">
                   <li>• Phương thức liên kết: <strong>{user.auth_provider}</strong></li>
                   <li>• Trạng thái tài khoản: <strong className="text-emerald-600">Đang hoạt động</strong></li>
-                  <li>• Bảo vệ Brute-force: Tự động khóa tạm 15 phút nếu nhập sai 5 lần liên tiếp.</li>
-                  <li>• Refresh Token Rotation tự động thu hồi phiên cũ khi đổi mật khẩu hoặc đăng xuất toàn bộ.</li>
                 </ul>
                 <button
                   type="button"

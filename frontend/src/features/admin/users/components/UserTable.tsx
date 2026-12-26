@@ -167,7 +167,7 @@ export const UserTable: React.FC<UserTableProps> = ({
       </div>
       <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 text-[11px] text-slate-500 flex items-center gap-1.5">
         <ShieldAlert className="w-3.5 h-3.5 text-amber-600" />
-        <span>Khi Admin khóa tài khoản (is_active = false), toàn bộ Refresh Token của user sẽ bị thu hồi và không thể đăng nhập (UC0 &amp; UC7).</span>
+        <span>Khóa tài khoản sẽ đăng xuất người dùng khỏi mọi thiết bị.</span>
       </div>
     </div>
   );

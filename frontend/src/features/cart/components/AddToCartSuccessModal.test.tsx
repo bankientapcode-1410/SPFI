@@ -11,6 +11,8 @@ import type { ProductSummaryDTO } from '@/features/product-catalog/types/product
 import { ProductCard } from '@/features/product-catalog/components/ProductCard';
 import { cartService } from '@/services/cartService';
 import { productService } from '@/services/productService';
+import apiClient from '@/services/apiClient';
+import { serverError } from '@/test/apiErrors';
 import { useCartStore } from '@/stores/useCartStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { AddToCartSuccessModal } from './AddToCartSuccessModal';
@@ -271,5 +273,53 @@ describe('TC-UC4-06b: AddToCartSuccessModal & Đề xuất Sản phẩm khác', 
     // 5. Bấm "Tiếp tục mua sắm" -> đóng popup
     fireEvent.click(screen.getByTestId('add-to-cart-popup-continue-btn'));
     expect(screen.queryByTestId('add-to-cart-success-modal')).not.toBeInTheDocument();
+  });
+});
+
+describe('AddToCartSuccessModal API errors (TC-PROD-45)', () => {
+  beforeEach(() => {
+    useCartStore.getState().clearCart();
+    vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    cleanup();
+    useCartStore.getState().clearCart();
+    vi.restoreAllMocks();
+  });
+
+  it('gợi ý mua kèm trả 500 báo không tải được gợi ý, không báo chưa có sản phẩm đề xuất', async () => {
+    vi.spyOn(apiClient, 'get').mockRejectedValueOnce(
+      serverError(500, 'INTERNAL_SERVER_ERROR', 'Lỗi tải sản phẩm gợi ý')
+    );
+
+    useCartStore.getState().openAddToCartPopup({
+      source: 'PRODUCT',
+      addedTotalQuantity: 1,
+      addedItems: [
+        {
+          product_id: 'cpu-1',
+          name: 'Intel Core i5-14400F',
+          category_code: 'CPU',
+          image_url: '',
+          price: 5_000_000,
+          quantity: 1,
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter>
+        <AddToCartSuccessModal />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('Đã thêm vào giỏ hàng thành công!')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Không tải được sản phẩm gợi ý.'
+    );
+    expect(
+      screen.queryByText('Hiện chưa có sản phẩm đề xuất bổ sung nào khác.')
+    ).not.toBeInTheDocument();
   });
 });

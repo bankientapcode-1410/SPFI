@@ -5,6 +5,7 @@ import {
   RuleFilterCriteria,
   RuleSchemaMetadata,
 } from '../types/rule.types';
+import { extractErrorMessage } from '../../../../services/authService';
 import { ruleAdminService, FALLBACK_RULE_METADATA } from '../../../../services/ruleAdminService';
 import { RuleFilterBar } from '../components/RuleFilterBar';
 import { RuleTable } from '../components/RuleTable';
@@ -16,6 +17,7 @@ export const AdminRuleListPage: React.FC = () => {
   const [metadata, setMetadata] = useState<RuleSchemaMetadata>(FALLBACK_RULE_METADATA);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [metadataError, setMetadataError] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Filter & Pagination state
@@ -49,7 +51,7 @@ export const AdminRuleListPage: React.FC = () => {
         }
       })
       .catch((err) => {
-        console.warn('Failed to load rule schema metadata:', err);
+        if (mounted) setMetadataError(extractErrorMessage(err, 'Không thể tải danh sách thông số để tạo quy tắc'));
       });
 
     return () => {
@@ -69,8 +71,8 @@ export const AdminRuleListPage: React.FC = () => {
         setTotalPages(res.data.total_pages || 1);
         setTotalElements(res.data.total_elements || 0);
       }
-    } catch (err: any) {
-      setError(err?.response?.data?.message || err?.message || 'Không thể tải danh sách quy tắc');
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Không thể tải danh sách quy tắc'));
     } finally {
       setLoading(false);
     }
@@ -106,10 +108,10 @@ export const AdminRuleListPage: React.FC = () => {
   const handleToggleStatus = async (rule: CompatRule, nextStatus: boolean) => {
     try {
       await ruleAdminService.updateRuleStatus(rule.rule_id, nextStatus);
-      showToast(`Đã ${nextStatus ? 'kích hoạt' : 'tắt'} quy tắc "${rule.rule_name}" và làm mới cache.`);
+      showToast(`Đã ${nextStatus ? 'kích hoạt' : 'tắt'} quy tắc "${rule.rule_name}".`);
       fetchRules();
-    } catch (err: any) {
-      alert(err?.response?.data?.message || 'Không thể thay đổi trạng thái quy tắc');
+    } catch (err) {
+      alert(extractErrorMessage(err, 'Không thể thay đổi trạng thái quy tắc'));
     }
   };
 
@@ -121,8 +123,8 @@ export const AdminRuleListPage: React.FC = () => {
       await ruleAdminService.deleteRule(rule.rule_id);
       showToast(`Đã xóa quy tắc "${rule.rule_name}" thành công.`);
       fetchRules();
-    } catch (err: any) {
-      alert(err?.response?.data?.message || 'Không thể xóa quy tắc');
+    } catch (err) {
+      alert(extractErrorMessage(err, 'Không thể xóa quy tắc'));
     }
   };
 
@@ -149,34 +151,20 @@ export const AdminRuleListPage: React.FC = () => {
 
       {/* Page Title & Stats */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-medium tracking-[-0.015em] text-ink-primary">
-            Quản lý tập luật tương thích phần cứng
-          </h1>
-          <p className="text-sm text-ink-muted mt-1">
-            Cấu hình tập luật kiểm tra cho PC Builder và Giỏ hàng · Caffeine Cache &lt; 2 ms
-          </p>
-        </div>
+        <h1 className="text-2xl font-medium tracking-[-0.015em] text-ink-primary">
+          Quản lý tập luật tương thích phần cứng
+        </h1>
 
-        <div className="flex items-center gap-3">
-          <div className="px-4 py-2.5 rounded-xl bg-white border border-slate-900/[0.08] shadow-ink-xs">
-            <span className="text-xs text-ink-muted block">Tập luật khả dụng</span>
-            <span className="text-base font-mono font-medium tabular-nums text-ink-primary">{totalElements} quy tắc</span>
-          </div>
-          <div className="px-4 py-2.5 rounded-xl bg-white border border-slate-900/[0.08] shadow-ink-xs">
-            <span className="text-xs text-ink-muted block">Caffeine Cache</span>
-            <span className="text-sm font-mono font-medium text-[#16A34A] flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A]" />
-              Ready (In-Memory)
-            </span>
-          </div>
+        <div className="px-4 py-2.5 rounded-xl bg-white border border-slate-900/[0.08] shadow-ink-xs self-start">
+          <span className="text-xs text-ink-muted block">Tập luật khả dụng</span>
+          <span className="text-base font-mono font-medium tabular-nums text-ink-primary">{error ? '—' : totalElements} quy tắc</span>
         </div>
       </div>
 
-      {error && (
+      {(error || metadataError) && (
         <div className="p-4 bg-red-50 border border-red-200 rounded-2xl text-xs text-red-700 flex items-center gap-2">
           <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{error}</span>
+          <span>{error || metadataError}</span>
         </div>
       )}
 
@@ -190,17 +178,19 @@ export const AdminRuleListPage: React.FC = () => {
       />
 
       {/* Data Table */}
-      <RuleTable
-        rules={rules}
-        loading={loading}
-        onEdit={handleOpenEditModal}
-        onDelete={handleDeleteRule}
-        onToggleStatus={handleToggleStatus}
-        pageNumber={pageNumber}
-        totalPages={totalPages}
-        totalElements={totalElements}
-        onPageChange={handlePageChange}
-      />
+      {!error && (
+        <RuleTable
+          rules={rules}
+          loading={loading}
+          onEdit={handleOpenEditModal}
+          onDelete={handleDeleteRule}
+          onToggleStatus={handleToggleStatus}
+          pageNumber={pageNumber}
+          totalPages={totalPages}
+          totalElements={totalElements}
+          onPageChange={handlePageChange}
+        />
+      )}
 
       {/* Modal Create / Edit with Sandbox */}
       {isModalOpen && (

@@ -1,6 +1,18 @@
 import React, { useState } from 'react';
 import { X, Mail, KeyRound, Lock, Eye, EyeOff, CheckCircle2, AlertCircle, Loader2, Sparkles } from 'lucide-react';
+import { FieldError } from '@/components/FieldError';
+import { INVALID_INPUT_CLASS, keepFocus, useFieldErrors } from '@/hooks/useFieldErrors';
+import {
+  validateConfirmPassword,
+  validateEmail,
+  validateNewPassword,
+  validateOtpCode,
+} from '@/utils/authValidation';
 import { authService, extractErrorMessage } from '../../../services/authService';
+
+const EMAIL_FIELDS = ['resetEmail'] as const;
+const RESET_FIELDS = ['resetOtp', 'resetPassword', 'resetConfirmPassword'] as const;
+type FieldName = (typeof EMAIL_FIELDS)[number] | (typeof RESET_FIELDS)[number];
 
 interface ForgotPasswordModalProps {
   isOpen: boolean;
@@ -26,10 +38,22 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
+  const { errorOf, fieldProps, revealAll, reset } = useFieldErrors<FieldName>({
+    resetEmail: validateEmail(email),
+    resetOtp: validateOtpCode(otpCode),
+    resetPassword: validateNewPassword(newPassword),
+    resetConfirmPassword: validateConfirmPassword(newPassword, confirmPassword),
+  });
+
+  const renderFieldError = (field: FieldName) => (
+    <FieldError field={field} message={errorOf(field)} />
+  );
+
   if (!isOpen) return null;
 
-  const handleSendOtp = async (e: React.FormEvent) => {
+  const handleSendOtp = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (revealAll(e.currentTarget, EMAIL_FIELDS)) return;
     setErrorMsg(null);
     setInfoMsg(null);
     setIsSubmitting(true);
@@ -47,8 +71,9 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
     }
   };
 
-  const handleResetPassword = async (e: React.FormEvent) => {
+  const handleResetPassword = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (revealAll(e.currentTarget, RESET_FIELDS)) return;
     setErrorMsg(null);
     setIsSubmitting(true);
     try {
@@ -75,6 +100,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
     setErrorMsg(null);
     setInfoMsg(null);
     setDevOtpPreview(null);
+    reset();
     onClose();
   };
 
@@ -88,6 +114,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
           </div>
           <button
             type="button"
+            onMouseDown={keepFocus}
             onClick={handleClose}
             className="text-slate-300 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition"
           >
@@ -126,7 +153,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
           )}
 
           {step === 'EMAIL' && (
-            <form onSubmit={handleSendOtp} className="space-y-4">
+            <form noValidate onSubmit={handleSendOtp} className="space-y-4">
               <p className="text-xs text-slate-600 leading-relaxed">
                 Nhập địa chỉ email đã đăng ký tài khoản SmartPC. Hệ thống sẽ gửi mã OTP gồm 6 chữ số (có hiệu lực 15 phút) để xác thực và đặt lại mật khẩu.
               </p>
@@ -140,15 +167,18 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
+                    {...fieldProps('resetEmail')}
                     placeholder="user@smartpc.vn"
-                    className="w-full pl-10 pr-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none"
+                    className={`w-full pl-10 pr-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none ${INVALID_INPUT_CLASS}`}
                   />
                 </div>
+                {renderFieldError('resetEmail')}
               </div>
 
               <button
                 type="submit"
-                disabled={isSubmitting || !email.trim()}
+                onMouseDown={keepFocus}
+                disabled={isSubmitting}
                 className="w-full bg-smart-blue hover:bg-blue-700 disabled:opacity-50 text-white font-bold text-sm py-2.5 rounded-xl transition flex items-center justify-center gap-2"
               >
                 {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
@@ -158,7 +188,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
           )}
 
           {step === 'OTP' && (
-            <form onSubmit={handleResetPassword} className="space-y-3.5">
+            <form noValidate onSubmit={handleResetPassword} className="space-y-3.5">
               <div className="space-y-1">
                 <label className="text-xs font-bold text-slate-700">Mã xác nhận OTP (6 chữ số)</label>
                 <input
@@ -167,9 +197,11 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                   maxLength={6}
                   value={otpCode}
                   onChange={(e) => setOtpCode(e.target.value)}
+                  {...fieldProps('resetOtp')}
                   placeholder="Nhập 6 số OTP"
-                  className="w-full px-4 py-2.5 text-sm font-mono tracking-widest border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none"
+                  className={`w-full px-4 py-2.5 text-sm font-mono tracking-widest border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none ${INVALID_INPUT_CLASS}`}
                 />
+                {renderFieldError('resetOtp')}
               </div>
 
               <div className="space-y-1">
@@ -181,17 +213,20 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                     required
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
+                    {...fieldProps('resetPassword')}
                     placeholder="Tối thiểu 8 ký tự (Hoa, thường, số)"
-                    className="w-full pl-10 pr-10 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none"
+                    className={`w-full pl-10 pr-10 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none ${INVALID_INPUT_CLASS}`}
                   />
                   <button
                     type="button"
+                    onMouseDown={keepFocus}
                     onClick={() => setShowPassword(!showPassword)}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
+                {renderFieldError('resetPassword')}
               </div>
 
               <div className="space-y-1">
@@ -203,15 +238,18 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                     required
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
+                    {...fieldProps('resetConfirmPassword')}
                     placeholder="Nhập lại mật khẩu mới"
-                    className="w-full pl-10 pr-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none"
+                    className={`w-full pl-10 pr-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/15 focus:outline-none ${INVALID_INPUT_CLASS}`}
                   />
                 </div>
+                {renderFieldError('resetConfirmPassword')}
               </div>
 
               <div className="flex gap-2 pt-1">
                 <button
                   type="button"
+                  onMouseDown={keepFocus}
                   onClick={() => setStep('EMAIL')}
                   className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50"
                 >
@@ -219,6 +257,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                 </button>
                 <button
                   type="submit"
+                  onMouseDown={keepFocus}
                   disabled={isSubmitting}
                   className="flex-1 bg-smart-blue hover:bg-blue-700 disabled:opacity-50 text-white font-bold text-sm py-2.5 rounded-xl transition flex items-center justify-center gap-2"
                 >

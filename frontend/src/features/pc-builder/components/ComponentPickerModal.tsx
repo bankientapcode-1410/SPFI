@@ -26,6 +26,8 @@ import type {
   FacetFilterGroupDTO,
   ProductSummaryDTO,
 } from '@/features/product-catalog/types/product.types';
+import { extractErrorMessage } from '@/services/authService';
+import { isCanceledError } from '@/services/mockAuthDb';
 import { pcBuilderService } from '@/services/pcBuilderService';
 import { productService } from '@/services/productService';
 import { getProductImageFallback } from '@/utils/productImageFallback';
@@ -66,6 +68,7 @@ export const ComponentPickerModal: React.FC<ComponentPickerModalProps> = ({
   const [totalPages, setTotalPages] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -181,15 +184,20 @@ export const ComponentPickerModal: React.FC<ComponentPickerModalProps> = ({
           setTotalPages(res.data.total_pages ?? 0);
         } else {
           setCandidates([]);
+          setTotalElements(0);
+          setTotalPages(0);
           setErrorMessage(res.message || 'Không thể tải danh sách linh kiện.');
         }
       } catch (err) {
-        const errObj = err as { code?: string; name?: string } | null;
-        if (errObj?.code === 'ERR_CANCELED' || errObj?.name === 'AbortError') {
+        if (isCanceledError(err)) {
           return;
         }
         setCandidates([]);
-        setErrorMessage('Đã xảy ra lỗi khi tải danh sách linh kiện ứng viên.');
+        setTotalElements(0);
+        setTotalPages(0);
+        setErrorMessage(
+          extractErrorMessage(err, 'Đã xảy ra lỗi khi tải danh sách linh kiện ứng viên.')
+        );
       } finally {
         if (!controller.signal.aborted) {
           setIsLoading(false);
@@ -211,6 +219,7 @@ export const ComponentPickerModal: React.FC<ComponentPickerModalProps> = ({
     inStockOnly,
     sort,
     page,
+    retryTick,
   ]);
 
   if (!isOpen || !slotCode) {
@@ -291,21 +300,18 @@ export const ComponentPickerModal: React.FC<ComponentPickerModalProps> = ({
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden">
         {/* Modal Header */}
         <div className="px-5 py-4 border-b border-slate-200 bg-white flex items-center justify-between gap-4 shrink-0">
-          <div>
-            <div className="flex items-center gap-2">
-              <h2
-                id="component-picker-title"
-                className="text-base sm:text-lg font-black text-smart-navy"
-              >
-                Chọn {slotMeta?.display_name || slotCode}
-              </h2>
+          <div className="flex items-center gap-2">
+            <h2
+              id="component-picker-title"
+              className="text-base sm:text-lg font-black text-smart-navy"
+            >
+              Chọn {slotMeta?.display_name || slotCode}
+            </h2>
+            {!errorMessage && (
               <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-smart-blue border border-blue-200">
                 {totalElements} sản phẩm
               </span>
-            </div>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Tìm kiếm theo tên, thông số kỹ thuật hoặc lọc nhanh các linh kiện tương thích
-            </p>
+            )}
           </div>
 
           <button
@@ -491,9 +497,17 @@ export const ComponentPickerModal: React.FC<ComponentPickerModalProps> = ({
               </span>
             </div>
           ) : errorMessage ? (
-            <div className="py-14 text-center space-y-2">
+            <div role="alert" className="py-14 text-center space-y-3">
               <XCircle className="w-8 h-8 text-smart-red mx-auto" />
               <p className="text-sm font-bold text-slate-700">{errorMessage}</p>
+              <button
+                type="button"
+                onClick={() => setRetryTick((n) => n + 1)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-smart-blue text-white text-xs font-bold hover:bg-blue-700 transition"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Thử lại</span>
+              </button>
             </div>
           ) : candidates.length === 0 ? (
             <div className="py-14 text-center space-y-3">
@@ -636,35 +650,37 @@ export const ComponentPickerModal: React.FC<ComponentPickerModalProps> = ({
         </div>
 
         {/* Modal Footer Pagination */}
-        <div className="px-5 py-3 bg-white border-t border-slate-200 flex items-center justify-between text-xs shrink-0">
-          <span className="text-slate-500 font-medium">
-            Hiển thị {candidates.length} / {totalElements} linh kiện
-          </span>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={page <= 0 || isLoading}
-              onClick={() => setPage((p) => Math.max(0, p - 1))}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 text-slate-700 font-semibold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-              <span>Trước</span>
-            </button>
-            <span className="font-bold text-smart-navy px-2">
-              Trang {totalPages > 0 ? page + 1 : 0} / {totalPages}
+        {!errorMessage && (
+          <div className="px-5 py-3 bg-white border-t border-slate-200 flex items-center justify-between text-xs shrink-0">
+            <span className="text-slate-500 font-medium">
+              Hiển thị {candidates.length} / {totalElements} linh kiện
             </span>
-            <button
-              type="button"
-              disabled={page + 1 >= totalPages || isLoading}
-              onClick={() => setPage((p) => p + 1)}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 text-slate-700 font-semibold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition"
-            >
-              <span>Sau</span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={page <= 0 || isLoading}
+                onClick={() => setPage((p) => Math.max(0, p - 1))}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 text-slate-700 font-semibold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+                <span>Trước</span>
+              </button>
+              <span className="font-bold text-smart-navy px-2">
+                Trang {totalPages > 0 ? page + 1 : 0} / {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={page + 1 >= totalPages || isLoading}
+                onClick={() => setPage((p) => p + 1)}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 text-slate-700 font-semibold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition"
+              >
+                <span>Sau</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

@@ -7,8 +7,19 @@ import {
   SpecMetadataDTO,
   CategoryTreeDTO,
 } from '../../../product-catalog/types/product.types';
+import { extractErrorMessage } from '../../../../services/authService';
 import { categoryService } from '../../../../services/categoryService';
 import { productAdminService } from '../../../../services/productAdminService';
+import { FieldError } from '@/components/FieldError';
+import { LoadErrorNotice } from '@/components/LoadErrorNotice';
+import { INVALID_INPUT_CLASS, keepFocus, useFieldErrors } from '@/hooks/useFieldErrors';
+import { parseNumberInput } from '@/utils/numberInput';
+import {
+  PRODUCT_FIELDS,
+  parseGallery,
+  specFieldName,
+  validateProduct,
+} from '../utils/productValidation';
 import { DynamicSpecsEditor } from './DynamicSpecsEditor';
 
 interface ProductFormModalProps {
@@ -32,11 +43,10 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
     name: string;
     brand: string;
     category_code: string;
-    price: number;
-    stock_quantity: number;
-    benchmark_score: number;
+    price?: number;
+    stock_quantity?: number;
+    benchmark_score?: number;
     image_url: string;
-    gallery_urls: string[];
     description: string;
     is_active: boolean;
     specs: Record<string, any>;
@@ -45,11 +55,10 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
     name: '',
     brand: '',
     category_code: 'CPU',
-    price: 0,
+    price: undefined,
     stock_quantity: 0,
     benchmark_score: 0,
     image_url: '',
-    gallery_urls: [],
     description: '',
     is_active: true,
     specs: {},
@@ -57,10 +66,25 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   });
 
   const [specMetadata, setSpecMetadata] = useState<SpecMetadataDTO | null>(null);
+  const [isLoadingSchema, setIsLoadingSchema] = useState<boolean>(false);
+  const [schemaError, setSchemaError] = useState<string | null>(null);
+  const [schemaRetryTick, setSchemaRetryTick] = useState<number>(0);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
-  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [galleryInput, setGalleryInput] = useState<string>('');
+
+  const specFields = specMetadata?.has_schema ? specMetadata.fields : [];
+  const specFieldNames = specFields.map((field) => specFieldName(field.key));
+  const { errorOf, fieldProps, touch, revealAll, showServerErrors, clearServerError, reset } =
+    useFieldErrors<string>(validateProduct(formData, galleryInput, specFields));
+
+  const updateField = (
+    field: (typeof PRODUCT_FIELDS)[number],
+    value: string | number | undefined
+  ) => {
+    setFormData((prev) => ({ ...prev, [field]: value }));
+    clearServerError(field);
+  };
 
   // Populate form on edit
   useEffect(() => {
@@ -73,7 +97,6 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         stock_quantity: product.stock_quantity,
         benchmark_score: product.benchmark_score ?? 0,
         image_url: product.image_url || '',
-        gallery_urls: product.gallery_urls || [],
         description: product.description || '',
         is_active: product.is_active,
         specs: { ...(product.specs || {}) },
@@ -86,11 +109,10 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         name: '',
         brand: '',
         category_code: defaultCategory,
-        price: 0,
+        price: undefined,
         stock_quantity: 10,
         benchmark_score: 0,
         image_url: '',
-        gallery_urls: [],
         description: '',
         is_active: true,
         specs: {},
@@ -98,62 +120,54 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       });
       setGalleryInput('');
     }
-    setFormErrors({});
+    reset();
     setGeneralError(null);
   }, [product, leafCategories, isOpen]);
 
   // Load SpecMetadata when category changes
   useEffect(() => {
-    if (!formData.category_code) return;
+    if (!isOpen || !formData.category_code) return;
+    let cancelled = false;
+    setSpecMetadata(null);
+    setSchemaError(null);
+    setIsLoadingSchema(true);
+
     const loadSchema = async () => {
       try {
         const res = await categoryService.getCategorySpecsSchema(formData.category_code);
+        if (cancelled) return;
         if (res.success && res.data) {
           setSpecMetadata(res.data);
+        } else {
+          setSchemaError(res.message || 'Không tải được biểu mẫu thông số kỹ thuật');
         }
       } catch (err) {
-        console.error('Failed to load schema for', formData.category_code, err);
+        if (cancelled) return;
+        setSpecMetadata(null);
+        setSchemaError(
+          extractErrorMessage(err, 'Không tải được biểu mẫu thông số kỹ thuật')
+        );
+      } finally {
+        if (!cancelled) {
+          setIsLoadingSchema(false);
+        }
       }
     };
-    loadSchema();
-  }, [formData.category_code]);
+    void loadSchema();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, formData.category_code, schemaRetryTick]);
 
   if (!isOpen) return null;
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setIsSubmitting(true);
-    setFormErrors({});
+    const form = e.currentTarget;
+    const fieldOrder = [...PRODUCT_FIELDS, ...specFieldNames];
     setGeneralError(null);
-
-    // Client basic checks
-    const errors: Record<string, string> = {};
-    if (!formData.name.trim() || formData.name.length < 3) {
-      errors.name = 'Tên sản phẩm phải có từ 3 đến 255 ký tự';
-    }
-    if (!formData.brand.trim()) {
-      errors.brand = 'Thương hiệu không được để trống';
-    }
-    if (formData.price <= 0) {
-      errors.price = 'Giá sản phẩm phải lớn hơn 0';
-    }
-    if (formData.stock_quantity < 0) {
-      errors.stock_quantity = 'Số lượng tồn kho không được âm';
-    }
-    if (formData.benchmark_score < 0 || formData.benchmark_score > 100) {
-      errors.benchmark_score = 'Điểm Benchmark phải trong khoảng 0 - 100';
-    }
-
-    if (Object.keys(errors).length > 0) {
-      setFormErrors(errors);
-      setIsSubmitting(false);
-      return;
-    }
-
-    const galleryUrlsParsed = galleryInput
-      .split('\n')
-      .map((s) => s.trim())
-      .filter((s) => s.startsWith('http'));
+    if (revealAll(form, fieldOrder)) return;
+    setIsSubmitting(true);
 
     try {
       if (isEditMode && product) {
@@ -163,9 +177,9 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
           category_code: formData.category_code,
           price: Number(formData.price),
           stock_quantity: Number(formData.stock_quantity),
-          benchmark_score: Number(formData.benchmark_score),
+          benchmark_score: formData.benchmark_score ?? 0,
           image_url: formData.image_url.trim() || undefined,
-          gallery_urls: galleryUrlsParsed,
+          gallery_urls: parseGallery(galleryInput),
           description: formData.description.trim() || undefined,
           is_active: formData.is_active,
           specs: formData.specs,
@@ -186,9 +200,9 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
           category_code: formData.category_code,
           price: Number(formData.price),
           stock_quantity: Number(formData.stock_quantity),
-          benchmark_score: Number(formData.benchmark_score),
+          benchmark_score: formData.benchmark_score ?? 0,
           image_url: formData.image_url.trim() || undefined,
-          gallery_urls: galleryUrlsParsed,
+          gallery_urls: parseGallery(galleryInput),
           description: formData.description.trim() || undefined,
           is_active: formData.is_active,
           specs: formData.specs,
@@ -207,17 +221,13 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       if (data) {
         if (data.error_code === 'PROD_CONCURRENT_MODIFICATION') {
           setGeneralError(
-            'Xung đột phiên bản: Sản phẩm đã được người khác chỉnh sửa trong DB. Vui lòng tải lại trang và thử lại.'
+            'Sản phẩm vừa được người khác chỉnh sửa. Vui lòng tải lại trang và thử lại.'
           );
-        } else if (data.errors && Array.isArray(data.errors)) {
-          const mapped: Record<string, string> = {};
-          data.errors.forEach((e: any) => {
-            if (e.field) mapped[e.field] = e.message;
-          });
-          setFormErrors(mapped);
-          setGeneralError(data.message || 'Dữ liệu không hợp lệ, vui lòng kiểm tra các ô báo đỏ');
-        } else {
-          setGeneralError(data.message || 'Đã có lỗi xảy ra');
+        } else if (!showServerErrors(err, form, fieldOrder)) {
+          const details = (data.errors ?? []).map((item: { message?: string }) => item.message);
+          setGeneralError(
+            details.filter(Boolean).join(' • ') || data.message || 'Đã có lỗi xảy ra'
+          );
         }
       } else {
         setGeneralError(err?.message || 'Lỗi mạng hoặc máy chủ không phản hồi');
@@ -232,17 +242,11 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       <div className="bg-white rounded-3xl max-w-4xl w-full max-h-[90vh] overflow-hidden shadow-2xl flex flex-col border border-slate-200 animate-in fade-in zoom-in-95">
         {/* Modal Header */}
         <div className="px-6 py-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
-          <div>
-            <h3 className="font-extrabold text-base md:text-lg text-smart-navy">
-              {isEditMode ? `Chỉnh sửa linh kiện: ${product?.name}` : 'Thêm mới linh kiện phần cứng'}
-            </h3>
-            <p className="text-xs text-slate-500">
-              {isEditMode
-                ? `Khóa phiên bản (Optimistic Locking): Version ${formData.version}`
-                : 'Tự động kiểm tra Spec Schema và kích hoạt đồng bộ Vector AI'}
-            </p>
-          </div>
+          <h3 className="font-extrabold text-base md:text-lg text-smart-navy">
+            {isEditMode ? `Chỉnh sửa linh kiện: ${product?.name}` : 'Thêm mới linh kiện phần cứng'}
+          </h3>
           <button
+            onMouseDown={keepFocus}
             onClick={onClose}
             className="p-2 text-slate-400 hover:text-slate-600 rounded-xl hover:bg-slate-200 transition"
           >
@@ -251,7 +255,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         </div>
 
         {/* Modal Body Form */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-6">
+        <form onSubmit={handleSubmit} noValidate className="flex-1 overflow-y-auto p-6 space-y-6">
           {generalError && (
             <div className="p-4 bg-red-50 border border-red-200 rounded-2xl flex items-start gap-3 text-xs md:text-sm text-smart-red font-semibold">
               <AlertTriangle className="w-5 h-5 flex-shrink-0 text-smart-red mt-0.5" />
@@ -275,14 +279,11 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   required
                   placeholder="VD: Card màn hình ASUS Dual GeForce RTX 4060 V2 OC 8GB GDDR6"
                   value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  className={`w-full text-xs md:text-sm px-3.5 py-2.5 border rounded-xl focus:outline-none focus:ring-2 focus:ring-smart-blue/20 ${
-                    formErrors.name ? 'border-smart-red bg-red-50/20' : 'border-slate-200 focus:border-smart-blue'
-                  }`}
+                  onChange={(e) => updateField('name', e.target.value)}
+                  {...fieldProps('name')}
+                  className={`w-full text-xs md:text-sm px-3.5 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/20 ${INVALID_INPUT_CLASS}`}
                 />
-                {formErrors.name && (
-                  <span className="text-[11px] text-smart-red font-semibold">{formErrors.name}</span>
-                )}
+                <FieldError field="name" message={errorOf('name')} />
               </div>
 
               <div className="space-y-1">
@@ -294,14 +295,11 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   required
                   placeholder="VD: ASUS, MSI, INTEL, AMD..."
                   value={formData.brand}
-                  onChange={(e) => setFormData({ ...formData, brand: e.target.value.toUpperCase() })}
-                  className={`w-full text-xs md:text-sm px-3.5 py-2.5 border rounded-xl uppercase focus:outline-none focus:ring-2 focus:ring-smart-blue/20 ${
-                    formErrors.brand ? 'border-smart-red bg-red-50/20' : 'border-slate-200 focus:border-smart-blue'
-                  }`}
+                  onChange={(e) => updateField('brand', e.target.value.toUpperCase())}
+                  {...fieldProps('brand')}
+                  className={`w-full text-xs md:text-sm px-3.5 py-2.5 border border-slate-200 rounded-xl uppercase focus:outline-none focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/20 ${INVALID_INPUT_CLASS}`}
                 />
-                {formErrors.brand && (
-                  <span className="text-[11px] text-smart-red font-semibold">{formErrors.brand}</span>
-                )}
+                <FieldError field="brand" message={errorOf('brand')} />
               </div>
 
               <div className="space-y-1">
@@ -311,9 +309,10 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                 <select
                   disabled={isEditMode}
                   value={formData.category_code}
-                  onChange={(e) =>
-                    setFormData({ ...formData, category_code: e.target.value, specs: {} })
-                  }
+                  onChange={(e) => {
+                    setFormData({ ...formData, category_code: e.target.value, specs: {} });
+                    if (specFieldNames.length > 0) reset(...specFieldNames);
+                  }}
                   className="w-full text-xs md:text-sm px-3.5 py-2.5 border border-slate-200 rounded-xl bg-white disabled:bg-slate-100 disabled:cursor-not-allowed focus:outline-none focus:border-smart-blue"
                 >
                   {leafCategories.map((cat) => (
@@ -323,7 +322,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   ))}
                 </select>
                 {isEditMode && (
-                  <span className="text-[11px] text-slate-400">Danh mục là bất biến sau khi tạo</span>
+                  <span className="text-[11px] text-slate-400">Không thể đổi danh mục sau khi tạo</span>
                 )}
               </div>
 
@@ -334,12 +333,12 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                 <input
                   type="number"
                   required
-                  min={1000}
-                  step={1000}
-                  value={formData.price || ''}
-                  onChange={(e) => setFormData({ ...formData, price: Number(e.target.value) })}
-                  className="w-full text-xs md:text-sm px-3.5 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:border-smart-blue"
+                  value={formData.price ?? ''}
+                  onChange={(e) => updateField('price', parseNumberInput(e.target.value))}
+                  {...fieldProps('price')}
+                  className={`w-full text-xs md:text-sm px-3.5 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:border-smart-blue ${INVALID_INPUT_CLASS}`}
                 />
+                <FieldError field="price" message={errorOf('price')} />
               </div>
 
               <div className="space-y-1">
@@ -350,10 +349,12 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   type="number"
                   required
                   min={0}
-                  value={formData.stock_quantity !== undefined ? formData.stock_quantity : ''}
-                  onChange={(e) => setFormData({ ...formData, stock_quantity: Number(e.target.value) })}
-                  className="w-full text-xs md:text-sm px-3.5 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:border-smart-blue"
+                  value={formData.stock_quantity ?? ''}
+                  onChange={(e) => updateField('stock_quantity', parseNumberInput(e.target.value))}
+                  {...fieldProps('stock_quantity')}
+                  className={`w-full text-xs md:text-sm px-3.5 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:border-smart-blue ${INVALID_INPUT_CLASS}`}
                 />
+                <FieldError field="stock_quantity" message={errorOf('stock_quantity')} />
               </div>
 
               <div className="space-y-1">
@@ -365,10 +366,12 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   min={0}
                   max={100}
                   step={0.1}
-                  value={formData.benchmark_score ?? 0}
-                  onChange={(e) => setFormData({ ...formData, benchmark_score: Number(e.target.value) })}
-                  className="w-full text-xs md:text-sm px-3.5 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:border-smart-blue"
+                  value={formData.benchmark_score ?? ''}
+                  onChange={(e) => updateField('benchmark_score', parseNumberInput(e.target.value))}
+                  {...fieldProps('benchmark_score')}
+                  className={`w-full text-xs md:text-sm px-3.5 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:border-smart-blue ${INVALID_INPUT_CLASS}`}
                 />
+                <FieldError field="benchmark_score" message={errorOf('benchmark_score')} />
               </div>
 
               <div className="space-y-1">
@@ -381,7 +384,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                       onChange={(e) => setFormData({ ...formData, is_active: e.target.checked })}
                       className="w-4 h-4 rounded text-smart-blue focus:ring-smart-blue"
                     />
-                    <span>Kích hoạt bán (Hiển thị ngoài Storefront & Search)</span>
+                    <span>Đang bán</span>
                   </label>
                 </div>
               </div>
@@ -393,22 +396,29 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                 type="text"
                 placeholder="/images/products/... hoặc https://..."
                 value={formData.image_url}
-                onChange={(e) => setFormData({ ...formData, image_url: e.target.value })}
-                className="w-full text-xs px-3.5 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-smart-blue"
+                onChange={(e) => updateField('image_url', e.target.value)}
+                {...fieldProps('image_url')}
+                className={`w-full text-xs px-3.5 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-smart-blue ${INVALID_INPUT_CLASS}`}
               />
+              <FieldError field="image_url" message={errorOf('image_url')} />
             </div>
 
             <div className="space-y-1">
               <label className="text-xs font-bold text-slate-700">
-                Gallery URLs (Mỗi link một dòng, tối đa 10 ảnh)
+                Ảnh bổ sung (mỗi đường dẫn một dòng, tối đa 10 ảnh)
               </label>
               <textarea
                 rows={2}
-                placeholder="https://...\nhttps://..."
+                placeholder="/images/products/... hoặc https://..."
                 value={galleryInput}
-                onChange={(e) => setGalleryInput(e.target.value)}
-                className="w-full text-xs px-3.5 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-smart-blue"
+                onChange={(e) => {
+                  setGalleryInput(e.target.value);
+                  clearServerError('gallery_urls');
+                }}
+                {...fieldProps('gallery_urls')}
+                className={`w-full text-xs px-3.5 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-smart-blue ${INVALID_INPUT_CLASS}`}
               />
+              <FieldError field="gallery_urls" message={errorOf('gallery_urls')} />
             </div>
 
             <div className="space-y-1">
@@ -423,24 +433,40 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
             </div>
           </div>
 
-          {/* Section 2: Dynamic JSON Specs Form */}
+          {/* Section 2: Specs */}
           <div className="space-y-4 pt-4 border-t border-slate-200">
             <h4 className="font-bold text-sm text-smart-navy">
-              2. Thông số kỹ thuật động theo Schema
+              2. Thông số kỹ thuật
             </h4>
 
-            <DynamicSpecsEditor
-              specMetadata={specMetadata}
-              values={formData.specs}
-              onChange={(specs) => setFormData({ ...formData, specs })}
-              errors={formErrors}
-            />
+            {isLoadingSchema ? (
+              <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-500 font-semibold">
+                Đang tải biểu mẫu thông số...
+              </div>
+            ) : schemaError ? (
+              <LoadErrorNotice
+                variant="inline"
+                message={schemaError}
+                onRetry={() => setSchemaRetryTick((n) => n + 1)}
+              />
+            ) : (
+              <DynamicSpecsEditor
+                specMetadata={specMetadata}
+                values={formData.specs}
+                onChange={(specs) => setFormData({ ...formData, specs })}
+                errorOf={errorOf}
+                fieldProps={fieldProps}
+                onFieldTouched={touch}
+                onFieldEdited={clearServerError}
+              />
+            )}
           </div>
 
           {/* Footer Submit Buttons */}
           <div className="pt-6 border-t border-slate-200 flex items-center justify-end gap-3 sticky bottom-0 bg-white py-2">
             <button
               type="button"
+              onMouseDown={keepFocus}
               onClick={onClose}
               disabled={isSubmitting}
               className="px-5 py-2.5 rounded-xl text-xs md:text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition"
@@ -449,6 +475,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
             </button>
             <button
               type="submit"
+              onMouseDown={keepFocus}
               disabled={isSubmitting}
               className="px-6 py-2.5 rounded-xl text-xs md:text-sm font-bold bg-smart-blue hover:bg-blue-700 text-white shadow-lg shadow-blue-500/20 flex items-center gap-2 transition active:scale-95 disabled:opacity-50"
             >

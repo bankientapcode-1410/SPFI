@@ -117,7 +117,8 @@ sequenceDiagram
 
 ### 3.3. Chống Race Condition ở Frontend (`pcBuilderService.ts`)
 * Khi người dùng chọn/xóa liên tiếp nhiều linh kiện, `usePCBuilderStore` dùng debounce `150ms`, đồng thời lưu `latestEvalSeq` tăng đơn điệu (và `AbortController` hủy request HTTP cũ). Phản hồi đến muộn có `seq < latestEvalSeq` bị loại bỏ, tuyệt đối không ghi đè trạng thái mới nhất.
-* Nếu Backend gặp lỗi mạng (Local Dev không bật server), `pcBuilderService.ts` tính fallback cục bộ từ `MOCK_PRODUCTS` (tự đối chiếu 10 luật chuẩn từ `V2__seed_rules.sql`) để giữ UI chạy mượt.
+* Nếu Backend gặp lỗi mạng (Local Dev không bật server), `pcBuilderService.ts` tính fallback cục bộ từ `MOCK_PRODUCTS` (tự đối chiếu 10 luật chuẩn từ `V2__seed_rules.sql`) để giữ UI chạy mượt. Có linh kiện không nằm trong `MOCK_PRODUCTS` thì ném lỗi, không báo hết hàng.
+* Server trả lỗi hoặc không tính được fallback thì `usePCBuilderStore` xóa `evaluation` cũ và lưu lý do vào `evaluationError`, không giữ kết quả của cấu hình trước. Xem [dd-uc2-api-errors.md](dd-uc2-api-errors.md) Mục 3.
 
 ---
 

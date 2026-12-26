@@ -9,7 +9,7 @@ import {
   ShieldCheck,
   Truck,
   RotateCcw,
-  Cpu,
+  RefreshCw,
   ArrowLeft,
   Bookmark,
 } from 'lucide-react';
@@ -36,7 +36,7 @@ export const ProductDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
-  const { product, isLoading, error } = useProductDetail(id);
+  const { product, isLoading, error, isNotFound, refetch } = useProductDetail(id);
   const isBookmarked = usePersonalizationStore((s) =>
     product ? s.bookmarkedIds.has(product.product_id) : false
   );
@@ -207,22 +207,55 @@ export const ProductDetailPage: React.FC = () => {
   }
 
   if (error || !product) {
+    if (isNotFound || !error) {
+      return (
+        <div className="max-w-xl mx-auto my-16 p-8 bg-white border border-slate-200 rounded-3xl text-center space-y-4 shadow-sm">
+          <div className="w-16 h-16 bg-red-50 text-smart-red rounded-2xl mx-auto flex items-center justify-center">
+            <AlertTriangle className="w-8 h-8" />
+          </div>
+          <h2 className="text-xl font-bold text-slate-800">Không tìm thấy sản phẩm</h2>
+          <p className="text-sm text-slate-500">
+            {error || 'Sản phẩm không tồn tại hoặc đã ngừng kinh doanh trên hệ thống SmartPC.'}
+          </p>
+          <button
+            onClick={() => navigate('/products')}
+            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-smart-blue text-white font-bold text-sm hover:bg-blue-700 transition"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Quay lại danh mục sản phẩm</span>
+          </button>
+        </div>
+      );
+    }
+
     return (
-      <div className="max-w-xl mx-auto my-16 p-8 bg-white border border-slate-200 rounded-3xl text-center space-y-4 shadow-sm">
+      <div
+        role="alert"
+        className="max-w-xl mx-auto my-16 p-8 bg-white border border-slate-200 rounded-3xl text-center space-y-4 shadow-sm"
+      >
         <div className="w-16 h-16 bg-red-50 text-smart-red rounded-2xl mx-auto flex items-center justify-center">
           <AlertTriangle className="w-8 h-8" />
         </div>
-        <h2 className="text-xl font-bold text-slate-800">Không tìm thấy sản phẩm</h2>
-        <p className="text-sm text-slate-500">
-          {error || 'Sản phẩm không tồn tại hoặc đã ngừng kinh doanh trên hệ thống SmartPC.'}
-        </p>
-        <button
-          onClick={() => navigate('/products')}
-          className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-smart-blue text-white font-bold text-sm hover:bg-blue-700 transition"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Quay lại danh mục sản phẩm</span>
-        </button>
+        <h2 className="text-xl font-bold text-slate-800">Không tải được sản phẩm</h2>
+        <p className="text-sm text-slate-500">{error}</p>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => void refetch()}
+            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-smart-blue text-white font-bold text-sm hover:bg-blue-700 transition"
+          >
+            <RefreshCw className="w-4 h-4" />
+            <span>Thử lại</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/products')}
+            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-sm hover:bg-slate-200 transition"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Quay lại danh mục sản phẩm</span>
+          </button>
+        </div>
       </div>
     );
   }
@@ -427,7 +460,7 @@ export const ProductDetailPage: React.FC = () => {
             </div>
 
             {/* Trust Meta */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-ink-secondary text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 text-ink-secondary text-xs">
               <div className="flex items-center gap-2 p-2.5 bg-ink-bg rounded-lg border border-slate-900/[0.06]">
                 <ShieldCheck className="w-4 h-4 text-ink-muted flex-shrink-0" strokeWidth={1.5} />
                 <span>Chính hãng 100%</span>
@@ -439,10 +472,6 @@ export const ProductDetailPage: React.FC = () => {
               <div className="flex items-center gap-2 p-2.5 bg-ink-bg rounded-lg border border-slate-900/[0.06]">
                 <RotateCcw className="w-4 h-4 text-ink-muted flex-shrink-0" strokeWidth={1.5} />
                 <span>Đổi mới 7 ngày</span>
-              </div>
-              <div className="flex items-center gap-2 p-2.5 bg-ink-bg rounded-lg border border-slate-900/[0.06]">
-                <Cpu className="w-4 h-4 text-ink-muted flex-shrink-0" strokeWidth={1.5} />
-                <span className="font-mono">Rule &lt; 2ms</span>
               </div>
             </div>
           </div>

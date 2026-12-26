@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { CategoryTreeDTO } from '../features/product-catalog/types/product.types';
+import { extractErrorMessage } from '../services/authService';
 import { categoryService } from '../services/categoryService';
 
 interface CategoryState {
@@ -28,8 +29,11 @@ export const useCategoryStore = create<CategoryState>((set, get) => ({
       } else {
         set({ error: response.message || 'Không thể tải cây danh mục', isLoading: false });
       }
-    } catch (err: any) {
-      set({ error: err.message || 'Lỗi khi tải danh mục', isLoading: false });
+    } catch (err: unknown) {
+      set({
+        error: extractErrorMessage(err, 'Không thể tải danh mục'),
+        isLoading: false,
+      });
     }
   },
 

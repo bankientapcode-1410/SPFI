@@ -14,7 +14,9 @@ import {
   Flame,
   Power,
 } from 'lucide-react';
+import { LoadErrorNotice } from '@/components/LoadErrorNotice';
 import { AdminProductDTO } from '../../../product-catalog/types/product.types';
+import { extractErrorMessage } from '../../../../services/authService';
 import { productAdminService } from '../../../../services/productAdminService';
 import { useCategoryStore } from '../../../../stores/useCategoryStore';
 import { VectorSyncBadge } from '../components/VectorSyncBadge';
@@ -23,11 +25,12 @@ import { ProductFormModal } from '../components/ProductFormModal';
 import { getProductImageFallback } from '@/utils/productImageFallback';
 
 export const AdminProductListPage: React.FC = () => {
-  const { fetchCategories, getLeafCategories } = useCategoryStore();
+  const { categories, error: categoryError, fetchCategories, getLeafCategories } = useCategoryStore();
   const leafCategories = getLeafCategories();
 
   const [products, setProducts] = useState<AdminProductDTO[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [page, setPage] = useState<number>(0);
   const [size] = useState<number>(10);
@@ -71,6 +74,7 @@ export const AdminProductListPage: React.FC = () => {
 
   const loadProducts = useCallback(async () => {
     setIsLoading(true);
+    setLoadError(null);
     try {
       const res = await productAdminService.getAdminProducts({
         search: search || undefined,
@@ -87,7 +91,9 @@ export const AdminProductListPage: React.FC = () => {
         setTotalElements(res.data.total_elements);
       }
     } catch (err) {
-      console.error('Failed to load admin products:', err);
+      // Dữ liệu cũ không còn khớp với bộ lọc hoặc trang vừa chọn.
+      setProducts([]);
+      setLoadError(extractErrorMessage(err, 'Không thể tải danh sách linh kiện'));
     } finally {
       setIsLoading(false);
     }
@@ -130,8 +136,8 @@ export const AdminProductListPage: React.FC = () => {
         setSelectedIds([]);
         loadProducts();
       }
-    } catch (err: any) {
-      alert(err?.response?.data?.message || 'Lỗi khi kích hoạt Batch Re-sync');
+    } catch (err) {
+      alert(extractErrorMessage(err, 'Không thể đồng bộ các linh kiện đã chọn'));
     } finally {
       setBatchSyncLoading(false);
     }
@@ -143,8 +149,8 @@ export const AdminProductListPage: React.FC = () => {
       const newStatus = !product.is_active;
       await productAdminService.updateProductStatus(product.product_id, newStatus);
       loadProducts();
-    } catch (err: any) {
-      alert(err?.message || 'Không thể thay đổi trạng thái');
+    } catch (err) {
+      alert(extractErrorMessage(err, 'Không thể thay đổi trạng thái'));
     }
   };
 
@@ -152,7 +158,7 @@ export const AdminProductListPage: React.FC = () => {
   const handleDeleteProduct = async (product: AdminProductDTO) => {
     if (
       !window.confirm(
-        `Bạn có chắc chắn muốn ngưng kinh doanh và xóa (Soft Delete) linh kiện "${product.name}"? Bản ghi embedding sẽ bị loại khỏi AI Search.`
+        `Bạn có chắc chắn muốn ngưng kinh doanh và xóa linh kiện "${product.name}"?`
       )
     ) {
       return;
@@ -161,8 +167,8 @@ export const AdminProductListPage: React.FC = () => {
     try {
       await productAdminService.deleteProduct(product.product_id);
       loadProducts();
-    } catch (err: any) {
-      alert(err?.message || 'Lỗi khi xóa sản phẩm');
+    } catch (err) {
+      alert(extractErrorMessage(err, 'Không thể xóa sản phẩm'));
     }
   };
 
@@ -174,14 +180,9 @@ export const AdminProductListPage: React.FC = () => {
     <div className="max-w-7xl mx-auto px-4 py-8 space-y-6">
       {/* Page Title & Actions */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-medium tracking-[-0.015em] text-ink-primary">
-            Quản trị kho linh kiện
-          </h1>
-          <p className="text-sm text-ink-muted mt-1">
-            Quản lý thông số JSON Specs, kiểm soát phiên bản đồng thời và trạng thái đồng bộ Vector Search.
-          </p>
-        </div>
+        <h1 className="text-2xl font-medium tracking-[-0.015em] text-ink-primary">
+          Quản trị kho linh kiện
+        </h1>
 
         <div className="flex items-center gap-2.5">
           {selectedIds.length > 0 && (
@@ -196,11 +197,12 @@ export const AdminProductListPage: React.FC = () => {
           )}
 
           <button
+            disabled={leafCategories.length === 0}
             onClick={() => {
               setEditingProduct(null);
               setIsModalOpen(true);
             }}
-            className="inline-flex items-center gap-2 h-10 px-4 rounded-[10px] text-sm font-medium bg-smart-blue hover:bg-smart-blue-hover active:scale-[0.98] text-white transition-[background-color,transform] duration-150 ease-smooth"
+            className="inline-flex items-center gap-2 h-10 px-4 rounded-[10px] text-sm font-medium bg-smart-blue hover:bg-smart-blue-hover active:scale-[0.98] text-white transition-[background-color,transform] duration-150 ease-smooth disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Plus className="w-4 h-4" strokeWidth={1.75} />
             <span>Thêm linh kiện</span>
@@ -252,10 +254,10 @@ export const AdminProductListPage: React.FC = () => {
             }}
             className="text-xs px-3 py-2.5 border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-smart-blue"
           >
-            <option value="">-- Trạng thái Vector AI --</option>
-            <option value="SYNCED">SYNCED (Đã vector hóa)</option>
-            <option value="PENDING">PENDING (Chờ đồng bộ)</option>
-            <option value="FAILED">FAILED (Đồng bộ thất bại)</option>
+            <option value="">-- Trạng thái đồng bộ AI --</option>
+            <option value="SYNCED">Đã đồng bộ</option>
+            <option value="PENDING">Chờ đồng bộ</option>
+            <option value="FAILED">Lỗi đồng bộ</option>
           </select>
 
           {/* Deleted check */}
@@ -275,6 +277,14 @@ export const AdminProductListPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {categoryError && categories.length === 0 && (
+        <LoadErrorNotice
+          variant="inline"
+          message={categoryError}
+          onRetry={() => void fetchCategories()}
+        />
+      )}
 
       {/* Main Table */}
       <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
@@ -296,7 +306,7 @@ export const AdminProductListPage: React.FC = () => {
                 <th className="py-3 px-4">Giá bán (VND)</th>
                 <th className="py-3 px-4 text-center">Kho</th>
                 <th className="py-3 px-4 text-center">Kinh doanh</th>
-                <th className="py-3 px-4 text-center">Vector AI</th>
+                <th className="py-3 px-4 text-center">Đồng bộ AI</th>
                 <th className="py-3 px-4 text-center">Version</th>
                 <th className="py-3 px-4 text-right">Thao tác</th>
               </tr>
@@ -310,6 +320,12 @@ export const AdminProductListPage: React.FC = () => {
                       <div className="w-6 h-6 border-2 border-smart-blue border-t-transparent rounded-full animate-spin" />
                       <span>Đang tải danh sách linh kiện...</span>
                     </div>
+                  </td>
+                </tr>
+              ) : loadError ? (
+                <tr>
+                  <td colSpan={9} className="py-12 text-center font-semibold text-smart-red">
+                    <span role="alert">{loadError}</span>
                   </td>
                 </tr>
               ) : products.length === 0 ? (
@@ -448,7 +464,7 @@ export const AdminProductListPage: React.FC = () => {
                               setIsModalOpen(true);
                             }}
                             className="p-1.5 rounded-lg text-slate-600 hover:text-smart-blue hover:bg-slate-100 transition"
-                            title="Chỉnh sửa thông tin & specs"
+                            title="Chỉnh sửa linh kiện"
                           >
                             <Edit className="w-4 h-4" />
                           </button>
@@ -456,7 +472,7 @@ export const AdminProductListPage: React.FC = () => {
                             <button
                               onClick={() => handleDeleteProduct(p)}
                               className="p-1.5 rounded-lg text-slate-400 hover:text-smart-red hover:bg-red-50 transition"
-                              title="Ngưng bán (Soft delete)"
+                              title="Ngưng bán và xóa"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>

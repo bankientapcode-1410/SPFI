@@ -82,7 +82,7 @@ export const BuilderSlotList: React.FC<BuilderSlotListProps> = ({
                 Bắt đầu lắp ráp cấu hình PC chuẩn chuyên gia
               </h3>
               <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                Hãy chọn <strong>Bộ vi xử lý (CPU)</strong> đầu tiên để hệ thống Rule Engine tự động kiểm tra socket, RAM, nguồn và vỏ case tương thích theo thời gian thực.
+                Hãy chọn <strong>Bộ vi xử lý (CPU)</strong> trước.
               </p>
             </div>
           </div>
@@ -100,14 +100,9 @@ export const BuilderSlotList: React.FC<BuilderSlotListProps> = ({
       {/* Section 1: Core Hardware Slots + Internal Optional Storage */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <h2 className="text-sm font-extrabold text-smart-navy uppercase tracking-wider">
-              Linh kiện cốt lõi ({selectedCoreCount}/{TOTAL_CORE_SLOTS})
-            </h2>
-            <span className="text-xs text-slate-500 hidden sm:inline">
-              • Kiểm tra tương thích tự động bởi Rule Engine
-            </span>
-          </div>
+          <h2 className="text-sm font-extrabold text-smart-navy uppercase tracking-wider">
+            Linh kiện cốt lõi ({selectedCoreCount}/{TOTAL_CORE_SLOTS})
+          </h2>
           {headerAction && (
             <div className="flex items-center gap-2 flex-shrink-0">
               {headerAction}
@@ -124,6 +119,7 @@ export const BuilderSlotList: React.FC<BuilderSlotListProps> = ({
                 config={config}
                 items={coreSlots[slotCode] || []}
                 diagnostic={slotStatuses?.[slotCode]}
+                isEvaluated={slotStatuses !== undefined}
                 stockIssues={stockIssues}
                 isHighlighted={highlightedSlotCode === slotCode}
                 onOpenPicker={onOpenPicker}
@@ -172,6 +168,7 @@ export const BuilderSlotList: React.FC<BuilderSlotListProps> = ({
                   key={slotCode}
                   config={config}
                   items={peripherals[slotCode] || []}
+                  isEvaluated={slotStatuses !== undefined}
                   stockIssues={stockIssues}
                   isHighlighted={highlightedSlotCode === slotCode}
                   onOpenPicker={onOpenPicker}

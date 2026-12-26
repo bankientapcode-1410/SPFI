@@ -363,4 +363,53 @@ describe('TC-UC4-13..18: CheckoutPage One-Page Checkout & VNPAY Integration', ()
       );
     });
   });
+
+  it('TC-UI-04: báo lỗi từng ô khi rời ô, trước khi bấm Đặt hàng', () => {
+    seedSelectedCart();
+    render(
+      <MemoryRouter initialEntries={['/checkout']}>
+        <CheckoutPage />
+      </MemoryRouter>
+    );
+    const phone = screen.getByLabelText(/Số điện thoại liên lạc/i);
+    fireEvent.change(phone, { target: { value: '12345' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.blur(phone);
+    expect(screen.getByRole('alert')).toHaveTextContent(/Số điện thoại không hợp lệ/);
+    fireEvent.change(phone, { target: { value: '0988123456' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    fireEvent.blur(screen.getByLabelText(/Họ và tên người nhận/i));
+    fireEvent.blur(screen.getByLabelText(/Địa chỉ nhận hàng chi tiết/i));
+    expect(screen.getAllByRole('alert')).toHaveLength(2);
+
+    fireEvent.click(screen.getByTestId('checkout-submit-btn'));
+    expect(screen.getByLabelText(/Họ và tên người nhận/i)).toHaveFocus();
+  });
+
+  it('TC-UI-04: lỗi 400 từ server hiện dưới đúng ô, không hiện khung lỗi chung', async () => {
+    seedSelectedCart();
+    vi.spyOn(orderService, 'submitCheckout').mockRejectedValue({
+      response: {
+        status: 400,
+        data: {
+          error_code: 'VALIDATION_ERROR',
+          message: 'Dữ liệu không hợp lệ',
+          errors: [{ field: 'shippingAddress', message: 'Địa chỉ ngoài vùng giao hàng' }],
+        },
+      },
+    });
+    render(
+      <MemoryRouter initialEntries={['/checkout']}>
+        <CheckoutPage />
+      </MemoryRouter>
+    );
+    fillValidShippingForm();
+    fireEvent.click(screen.getByLabelText(/Thanh toán khi nhận hàng \(COD\)/i));
+    fireEvent.click(screen.getByTestId('checkout-submit-btn'));
+
+    expect(await screen.findByText('Địa chỉ ngoài vùng giao hàng')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Địa chỉ nhận hàng chi tiết/i)).toHaveFocus();
+    expect(screen.queryByText('Dữ liệu không hợp lệ')).not.toBeInTheDocument();
+  });
 });

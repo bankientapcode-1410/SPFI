@@ -146,7 +146,7 @@ Khi gọi `GET /api/v1/cart`:
   1. **Header thành công (`bg-emerald-50`):** Icon `CheckCircle2`, thông điệp `"Đã thêm vào giỏ hàng thành công!"` (hoặc số lượng món của bộ PC vừa thêm), nút đóng `X` (hỗ trợ `Escape` & click backdrop).
   2. **Tóm tắt sản phẩm vừa thêm & Giỏ hàng:** Ảnh thumbnail, tên sản phẩm, danh mục/hãng, đơn giá, số lượng vừa thêm; tổng số lượng & tạm tính giỏ hàng hiện tại kèm 2 nút **`Tiếp tục mua sắm`** (đóng popup) và **`Xem giỏ hàng`** (`<Link to="/cart">`).
   3. **Danh sách Đề xuất Sản phẩm khác (`cartRecommendations.ts`, tối đa 4 sản phẩm):**
-     * Gọi 1 lần `productService.getProducts({ page: 0, size: 48, sort: 'newest' })` (tái sử dụng cache Backend & tự fallback `MOCK_PRODUCTS` khi offline).
+     * Gọi 1 lần `productService.getProducts({ page: 0, size: 48, sort: 'newest' })` (tái sử dụng cache Backend & tự fallback `MOCK_PRODUCTS` khi offline). Server trả lỗi thì khung gợi ý báo "Không tải được sản phẩm gợi ý." ([Sub-DD lỗi API](../uc5-product-catalog/dd-uc5-catalog-api-errors.md)).
      * **Quy tắc lọc & xếp hạng đa dạng:** Loại trừ sản phẩm vừa thêm, sản phẩm đã có trong giỏ hàng và sản phẩm hết hàng (`!in_stock`). Ưu tiên vòng 1 lấy 1 sản phẩm tiêu biểu cho mỗi danh mục bổ trợ (`CPU -> [MOTHERBOARD, CPU_COOLER, RAM, SSD_M2]`, `GPU -> [PSU, MONITOR, CPU, CASE]`, `MOTHERBOARD -> [CPU, RAM, SSD_M2, CASE]`, `MONITOR -> [KEYBOARD, MOUSE, GPU, SSD_M2]`, `BUILDER -> [MONITOR, KEYBOARD, MOUSE, SSD_SATA, CPU_COOLER]`...), sau đó bổ sung các sản phẩm còn hàng khác nếu chưa đủ 4 món.
      * Mỗi thẻ đề xuất cho phép bấm vào xem chi tiết (`/products/:id`, tự đóng popup) hoặc bấm nhanh **`+ Thêm giỏ`** ngay trong popup (cập nhật trạng thái nút thành `"Đã thêm"` và tăng tổng giỏ hàng trực tiếp).
 

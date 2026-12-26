@@ -2,7 +2,7 @@
 // SmartPC AI Chat Types (DD-UC1-AI-CHAT)
 // ==========================================
 
-import type { AdminProductDTO } from '../../product-catalog/types/product.types';
+import type { ProductSummaryDTO } from '../../product-catalog/types/product.types';
 
 export interface ChatMessage {
   id: string;
@@ -11,12 +11,20 @@ export interface ChatMessage {
   timestamp: string;
   /** Chỉ có ở câu trả lời của AI: nội dung kèm sản phẩm và cảnh báo để hiển thị. */
   advice?: ChatAdvice;
+  /** Câu hỏi mà tin này trả lời, để gửi lại khi bấm "Thử lại". */
+  question?: string;
+  /** Phản hồi gốc, để tải lại thẻ sản phẩm mà không hỏi lại AI. */
+  response?: ChatResponse;
+  /** Tin báo lỗi, không gửi vào lịch sử hội thoại. */
+  isError?: boolean;
 }
 
 /** Câu trả lời AI đã sẵn sàng hiển thị, dùng chung cho trang /ai-search và chat popup. */
 export interface ChatAdvice {
   reply: string;
-  products: AdminProductDTO[];
+  products: ProductSummaryDTO[];
+  /** Có sản phẩm đề xuất không tải được vì server lỗi. */
+  hasProductError: boolean;
   warnings: string[];
   isTruncated: boolean;
   isBuildVerified: boolean;

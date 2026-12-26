@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { keepFocus } from '@/hooks/useFieldErrors';
 import { Lock, Tag, AlertTriangle, X, LogIn, Award } from 'lucide-react';
 import type { StoredCartItem } from '@/stores/useCartStore';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -257,6 +258,7 @@ export const CheckoutSummaryCard: React.FC<CheckoutSummaryCardProps> = ({
         type="button"
         data-testid="checkout-submit-btn"
         disabled={isSubmitting}
+        onMouseDown={keepFocus}
         onClick={onSubmit}
         className="w-full py-3.5 px-4 rounded-xl bg-smart-red hover:bg-red-700 disabled:bg-slate-300 text-white font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-red-500/20 transition"
       >

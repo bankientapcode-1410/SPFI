@@ -74,6 +74,7 @@ class UpgradeAdviceAiNarratorTest {
         );
         assertTrue(unconfigured.aiFallback());
         assertFalse(unconfigured.summary().isBlank());
+        assertFalse(unconfigured.summary().contains("Rule Engine"));
         assertFalse(unconfigured.optionExplanations().get("OPT-1").isBlank());
 
         when(llmClient.isConfigured(Provider.GEMINI)).thenReturn(true);

@@ -496,7 +496,7 @@ export function analyzeAndSuggestUpgradesOffline(
         if (!needsPsuUpgrade(simEval)) {
           if (touchesPrimary) foundSingleForPrimary = true;
           pushCandidate(slot, baseActions, false, simEval, touchesPrimary, [
-            'Rule Engine xác nhận 0 lỗi xung đột phần cứng',
+            'Không có xung đột phần cứng',
           ]);
         } else {
           const pairedPsu = findCheapestPsu(simEval.telemetry.recommended_psu_w);
@@ -517,7 +517,7 @@ export function analyzeAndSuggestUpgradesOffline(
             if (comboEval.compatibility.errors.length === 0 && !needsPsuUpgrade(comboEval)) {
               if (touchesPrimary) foundSingleForPrimary = true;
               pushCandidate(slot, comboActions, true, comboEval, touchesPrimary, [
-                'Rule Engine xác nhận 0 lỗi xung đột phần cứng',
+                'Không có xung đột phần cứng',
                 'Đã tự động ghép kèm PSU đủ tải để đảm bảo ổn định',
               ]);
             }
@@ -568,7 +568,7 @@ export function analyzeAndSuggestUpgradesOffline(
           const comboEval = evaluateOffline(buildHypothetical(comboActions));
           if (comboEval.compatibility.errors.length === 0) {
             pushCandidate(slot, comboActions, true, comboEval, touchesPrimary, [
-              'Rule Engine xác nhận 0 lỗi xung đột phần cứng',
+              'Không có xung đột phần cứng',
               'Đã đồng bộ Mainboard (và RAM nếu cần) với CPU mới',
             ]);
           }

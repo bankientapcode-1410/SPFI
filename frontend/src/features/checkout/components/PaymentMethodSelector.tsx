@@ -42,7 +42,7 @@ export const PaymentMethodSelector: React.FC<PaymentMethodSelectorProps> = ({
           <div>
             <div>{gatewayError}</div>
             <div className="text-[11px] text-red-700 mt-0.5">
-              Bạn có thể cấu hình VNPAY_TMN_CODE & VNPAY_HASH_SECRET trong file .env hoặc chọn COD để tiếp tục.
+              Vui lòng thử lại sau hoặc chọn thanh toán khi nhận hàng (COD).
             </div>
           </div>
         </div>

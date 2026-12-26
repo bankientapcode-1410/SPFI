@@ -5,6 +5,8 @@
 * **Phiên bản:** `v1.7` (Mở rộng danh mục `SSD_SATA` 2.5" dưới `STORAGE_DEVICES` theo PA1 — xem Sub-DD [dd-uc5-ssd-sata.md](uc5-product-catalog/dd-uc5-ssd-sata.md))
 * **Sub-DD Mở rộng:**
   * [`7.2.7` Bổ sung Ổ cứng SSD SATA 2.5" (`SSD_SATA`)](uc5-product-catalog/dd-uc5-ssd-sata.md) *(Migration `V12`, `CategorySpecSchemaRegistry`, Search Intent & UI Catalog/MockData)*
+  * [Báo đúng lỗi API trên trang quản trị (UC5, UC6)](uc5-product-catalog/dd-uc5-admin-api-errors.md) *(`productAdminService`, `ruleAdminService` và các trang `/admin/products`, `/admin/categories`, `/admin/rules`)*
+  * [Báo đúng lỗi API khi đọc sản phẩm và danh mục (UC1a, UC5)](uc5-product-catalog/dd-uc5-catalog-api-errors.md) *(`categoryService`, `productService`, trang khách và form quản trị)*
 * **Phân hệ (Package):** `com.smartpc.modules.product` (Backend) & `src/features/product-catalog`, `src/features/admin/products`, `src/features/admin/categories` (Frontend)
 * **Liên kết Use-Case:** 
   * `UC1a` (Duyệt sản phẩm theo danh mục & Quick Chips Filter)
@@ -607,7 +609,7 @@ Bảng `categories` lưu cây **tối đa 2 cấp** qua `parent_category_id`:
 | C7 | Không xóa danh mục đang được `compat_rules` tham chiếu (tránh `ON DELETE CASCADE` xóa ngầm luật UC6) | `PROD_CATEGORY_IN_USE_BY_RULES` (409) |
 
 > [!NOTE]
-> Danh mục lá mới do Admin tạo (VD: `MONITOR`) có thể hiển thị nhưng **không nhận sản phẩm** cho đến khi lập trình viên bổ sung schema vào `CategorySpecSchemaRegistry` (Registry là code, không phải dữ liệu) — `createProduct` sẽ trả `PROD_CATEGORY_NOT_LEAF`. `SpecMetadataDTO` trả về `has_schema=false` để UI Admin hiển thị cảnh báo.
+> Danh mục lá mới do Admin tạo (VD: `MONITOR`) có thể hiển thị nhưng **không nhận sản phẩm** cho đến khi lập trình viên bổ sung schema vào `CategorySpecSchemaRegistry` (Registry là code, không phải dữ liệu) — `createProduct` sẽ trả `PROD_CATEGORY_NOT_LEAF`. `GET /categories/{code}/specs-schema` trả `404 PROD_CATEGORY_NOT_FOUND` cho danh mục này; Frontend đổi thành `has_schema=false` để hiển thị cảnh báo ([Sub-DD](uc5-product-catalog/dd-uc5-catalog-api-errors.md) Mục 1.2).
 
 #### C. Thuật toán Xây dựng Cây Danh mục (`CategoryService.getTree()`)
 Tải toàn bộ danh mục trong 1 câu SQL `SELECT * FROM categories ORDER BY category_name`, dựng cây trên RAM với độ phức tạp $O(N)$ bằng `HashMap` (tránh $N+1$ query và tránh lazy-load `subCategories`):
@@ -876,7 +878,7 @@ Bám sát bộ màn hình mẫu trong `docs/screens/screen0.png` $\rightarrow$ `
    * **Menu chính bên trái:** `Sản phẩm`, `Danh mục linh kiện`, `PC Builder` (kèm icon `Wrench` màu xanh `#1A44D8`, không có hậu tố `(AI)` và không có badge `PRO`), `Hỗ trợ kỹ thuật` với chữ tối `text-slate-700` và trạng thái active màu xanh `#1A44D8` (`text-smart-blue font-bold`).
    * **Huy hiệu cam kết bên phải:** `✓ Chính hãng 100%` (`text-emerald-600`) và `⚡ Giao nhanh 2h` (`text-smart-blue`).
 3. **Tầng 3 — Thanh Danh mục Phổ biến / Submenu Quản trị (Sáng):**
-   * **Trên các trang Storefront:** Nền xám sáng (`bg-slate-50/90 border-b border-slate-200/70`) hiển thị lối tắt `Phổ biến:` (`CPU / Vi xử lý`, `VGA / Card đồ họa`, `Mainboard / Bo mạch chủ`, `RAM`, `Ổ cứng SSD`, `Nguồn PSU`, `Vỏ Case`, `Tản nhiệt & Phụ kiện`) liên kết trực tiếp tới `?category=<code>`, cùng huy hiệu trạng thái xanh lá `● AI Compatibility Engine V4.2 Sẵn sàng`.
+   * **Trên các trang Storefront:** Nền xám sáng (`bg-slate-50/90 border-b border-slate-200/70`) hiển thị lối tắt `Phổ biến:` (`CPU / Vi xử lý`, `VGA / Card đồ họa`, `Mainboard / Bo mạch chủ`, `RAM`, `Ổ cứng SSD`, `Nguồn PSU`, `Vỏ Case`, `Tản nhiệt & Phụ kiện`) liên kết trực tiếp tới `?category=<code>`.
    * **Trên các trang Admin (`/admin/*`):** Thanh điều hướng con nền sáng ấm (`bg-amber-50/80 border-b border-amber-200/80 text-slate-700`) cho phép chuyển nhanh giữa `Linh kiện & Vector Specs` và `Cây Danh Mục (2 Cấp)` (không gắn mã nội bộ `UCx` lên nhãn hiển thị).
 4. **Chân trang (`Footer`):** Nền trắng sáng (`bg-white border-t border-slate-200 text-slate-600`) đồng bộ với các màn hình mẫu `screen1.png`, `screen3.png`, `screen5a.png`, `screen6.png`.
 
@@ -969,6 +971,7 @@ Bám sát mockup `docs/screens/screen1.png` và `docs/screens/screen3.png`:
        - Khi giá trị hợp lệ $p \in [1, \text{totalPages}]$, kích hoạt `setPage(p - 1)` và tự động đồng bộ lại input.
 3. **Xử lý batch phía server:** chạy nền, chia lô 10 SP, giữa các lô nghỉ 1 giây (rate limit thân thiện với quota Gemini). Nếu nhận lỗi `429` thì dừng toàn bộ lô còn lại và đặt các SP chưa xử lý về `FAILED` (tránh spam API khi đã hết quota).
 4. ID không tồn tại / đã xóa / đang `PENDING` mới (dưới 2 phút) được trả trong `rejected[]` của `BatchSyncAcceptedDTO`, không làm hỏng cả request.
+5. **Lỗi API ở Frontend:** `409`, `502`, `504` có body JSON phải hiện câu lỗi của server, không chuyển sang dữ liệu giả lập — xem [Sub-DD lỗi API trang quản trị](uc5-product-catalog/dd-uc5-admin-api-errors.md). Các hàm đọc dùng chung với trang khách: [Sub-DD lỗi API khi đọc](uc5-product-catalog/dd-uc5-catalog-api-errors.md).
 
 ---
 
@@ -1405,6 +1408,8 @@ Thư mục test: `backend/src/test/java/com/smartpc/modules/product/`. Integrati
 | **`TC-PROD-24`** | Frontend / Unit | Thanh phân trang nâng cao (Trang đầu/cuối & Điền trang trực tiếp) | Test điều hướng `AdminProductListPage`: bấm `Trang đầu`, `Trang cuối`; nhập trang hợp lệ `p`, nhập trang âm $< 1$, nhập trang vượt quá `totalPages` | Nút `Trang đầu`/`Trang trước` disabled tại trang 1; `Trang cuối`/`Trang sau` disabled tại trang cuối; nhập số hợp lệ chuyển đến đúng trang; nhập ngoài biên được chặn và đưa về cận $1$ hoặc $totalPages$ an toàn |
 | **`TC-PROD-28`** | Unit | Sinh dải giá động ẩn mốc rỗng & gộp mốc min/max (`ProductService.buildDynamicPriceOptions`) | Tập SP chỉ có giá trong `2-5M` (4 SP) và `5-10M` (2 SP); hoặc chỉ có `2-5M` (1 SP) và `15-25M` (2 SP) | Các mốc `0` SP bị ẩn; mốc đầu `2-5M` đổi thành `Dưới 5 triệu` (`0-5000000`); nếu mốc cuối là `5-10M` thì đổi thành `Trên 5 triệu` (`5000000-999999999`) |
 | **`TC-PROD-29..33`** | Unit / FE | Mở rộng `SSD_SATA` (`V12`, Schema, Search Intent, UI Catalog & Mock) | Xem chi tiết trong Sub-DD `dd-uc5-ssd-sata.md` | Pass toàn bộ test backend + frontend cho `SSD_SATA` |
+| **`TC-PROD-34..37`**, **`TC-CAT-06`** | FE | Lỗi API và mất kết nối trên trang quản trị sản phẩm, danh mục | Xem chi tiết trong Sub-DD `dd-uc5-admin-api-errors.md` | Lỗi server hiện đúng lý do, giao diện không đổi; dữ liệu giả lập chỉ dùng khi backend không chạy |
+| **`TC-PROD-38..45`**, **`TC-CAT-07..09`** | FE | Lỗi API và mất kết nối khi đọc sản phẩm, danh mục (trang khách và quản trị) | Xem chi tiết trong Sub-DD `dd-uc5-catalog-api-errors.md` | Hiện câu lỗi, không có sản phẩm, giá, danh mục hay biểu mẫu giả |
 
 ---
 

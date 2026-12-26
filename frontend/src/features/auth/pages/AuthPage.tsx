@@ -9,9 +9,6 @@ import {
   Phone,
   MapPin,
   ShieldCheck,
-  Cpu,
-  Layers,
-  Wrench,
   AlertCircle,
   Loader2,
   LogIn,
@@ -23,7 +20,10 @@ import { ForgotPasswordModal } from '../components/ForgotPasswordModal';
 import { RegisterOtpStep } from '../components/RegisterOtpStep';
 import type { RegistrationPending } from '../types/auth.types';
 import { DeliveryAddressFields } from '@/components/DeliveryAddressFields';
+import { FieldError } from '@/components/FieldError';
+import { INVALID_INPUT_CLASS, keepFocus, useFieldErrors } from '@/hooks/useFieldErrors';
 import {
+  ADDRESS_FIELDS,
   formatDeliveryAddress,
   validateDeliveryAddress,
   type DeliveryAddressParts,
@@ -41,6 +41,7 @@ const REGISTER_FIELDS = [
   'regName',
   'regEmail',
   'regPhone',
+  ...ADDRESS_FIELDS,
   'regPassword',
   'regConfirmPassword',
 ] as const;
@@ -48,15 +49,9 @@ type FieldName =
   | (typeof LOGIN_FIELDS)[number]
   | (typeof REGISTER_FIELDS)[number];
 
-const INVALID_INPUT_CLASS =
-  'aria-[invalid=true]:border-smart-red aria-[invalid=true]:bg-red-50/40';
-
 // Tên đăng nhập tắt cho tài khoản demo trong scripts/seed-demo-users.sql.
 const resolveLoginEmail = (value: string) =>
   value.trim().toLowerCase() === 'admin' ? 'admin@demo.smartpc.vn' : value.trim();
-
-// Giữ focus khi nhấn chuột: nếu ô nhập blur lúc này, dòng lỗi hiện ra đẩy nút đi và làm hụt click.
-const keepFocus = (e: React.MouseEvent) => e.preventDefault();
 
 export function AuthPage() {
   const navigate = useNavigate();
@@ -87,84 +82,39 @@ export function AuthPage() {
     district: '',
     street_address: '',
   });
-  const [regAddressErrors, setRegAddressErrors] = useState<
-    Partial<Record<keyof DeliveryAddressParts, string>>
-  >({});
   const [regPassword, setRegPassword] = useState('');
   const [regConfirmPassword, setRegConfirmPassword] = useState('');
   const [showRegPwd, setShowRegPwd] = useState(false);
   const [pendingRegistration, setPendingRegistration] = useState<RegistrationPending | null>(null);
 
-  const [touched, setTouched] = useState<Partial<Record<FieldName, boolean>>>({});
-  const fieldErrors: Record<FieldName, string | undefined> = {
+  const { errorOf, fieldProps, touch, revealAll, reset } = useFieldErrors<FieldName>({
     loginEmail: validateEmail(resolveLoginEmail(loginEmail)),
     loginPassword: loginPassword.trim() ? undefined : 'Mật khẩu không được để trống',
     regName: validateName(regName),
     regEmail: validateEmail(regEmail),
     regPhone: validateOptionalPhone(regPhone),
+    ...validateDeliveryAddress(regAddress, { required: false }),
     regPassword: validateNewPassword(regPassword),
     regConfirmPassword: validateConfirmPassword(regPassword, regConfirmPassword),
-  };
+  });
 
-  const fieldProps = (field: FieldName) => {
-    const invalid = Boolean(touched[field] && fieldErrors[field]);
-    return {
-      name: field,
-      onBlur: () => setTouched((prev) => ({ ...prev, [field]: true })),
-      'aria-invalid': invalid,
-      'aria-describedby': invalid ? `${field}-error` : undefined,
-    };
-  };
-
-  const renderFieldError = (field: FieldName) =>
-    touched[field] && fieldErrors[field] ? (
-      <p
-        id={`${field}-error`}
-        role="alert"
-        className="text-xs font-semibold text-smart-red"
-      >
-        {fieldErrors[field]}
-      </p>
-    ) : null;
-
-  const revealFieldErrors = (
-    form: HTMLFormElement,
-    fields: readonly FieldName[]
-  ): boolean => {
-    setTouched(Object.fromEntries(fields.map((f) => [f, true])));
-    const firstInvalid = fields.find((f) => fieldErrors[f]);
-    if (!firstInvalid) return false;
-    form.querySelector<HTMLInputElement>(`[name="${firstInvalid}"]`)?.focus();
-    return true;
-  };
+  const renderFieldError = (field: FieldName) => (
+    <FieldError field={field} message={errorOf(field)} />
+  );
 
   const handleRegAddressBlur = (e: React.FocusEvent<HTMLDivElement>) => {
     if (e.currentTarget.contains(e.relatedTarget)) return;
-    setRegAddressErrors(validateDeliveryAddress(regAddress, { required: false }));
-  };
-
-  const handleRegAddressChange = (
-    field: keyof DeliveryAddressParts,
-    value: string
-  ) => {
-    setRegAddress((prev) => ({ ...prev, [field]: value }));
-    setRegAddressErrors((prev) => {
-      if (!prev[field]) return prev;
-      const next = { ...prev };
-      delete next[field];
-      return next;
-    });
+    touch(...ADDRESS_FIELDS);
   };
 
   useEffect(() => {
     setActiveTab(location.pathname === '/register' ? 'register' : 'login');
     setErrorMsg(null);
-    setRegAddressErrors({});
     setPendingRegistration(null);
   }, [location.pathname]);
 
   useEffect(() => {
-    setTouched({});
+    reset();
   }, [activeTab]);
 
   useEffect(() => {
@@ -180,7 +130,7 @@ export function AuthPage() {
   const handleLoginSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setErrorMsg(null);
-    if (revealFieldErrors(e.currentTarget, LOGIN_FIELDS)) return;
+    if (revealAll(e.currentTarget, LOGIN_FIELDS)) return;
     try {
       const auth = await login({
         email: resolveLoginEmail(loginEmail),
@@ -200,12 +150,7 @@ export function AuthPage() {
   const handleRegisterSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setErrorMsg(null);
-    const addressValidationErrors = validateDeliveryAddress(regAddress, {
-      required: false,
-    });
-    setRegAddressErrors(addressValidationErrors);
-    const hasFieldErrors = revealFieldErrors(e.currentTarget, REGISTER_FIELDS);
-    if (hasFieldErrors || Object.keys(addressValidationErrors).length > 0) return;
+    if (revealAll(e.currentTarget, REGISTER_FIELDS)) return;
     try {
       const pending = await register({
         name: regName.trim(),
@@ -224,7 +169,7 @@ export function AuthPage() {
   return (
     <div className="max-w-5xl mx-auto px-4 py-8 sm:py-12">
       <div className="bg-white rounded-2xl shadow-ink-xs border border-slate-900/[0.08] overflow-hidden grid grid-cols-1 lg:grid-cols-12">
-        {/* LEFT COLUMN: Rich Hardware Showcase & Website Introduction */}
+        {/* LEFT COLUMN: tiêu đề & cam kết, không giới thiệu tính năng (DD-FRONTEND-UI-STANDARDS §4.5) */}
         <div className="lg:col-span-6 relative overflow-hidden bg-[#0F172A] text-white p-7 sm:p-10 flex flex-col justify-between gap-8">
           {/* Layered Ambient Color Accents & Subtle Engineering Grid */}
           <div
@@ -245,77 +190,12 @@ export function AuthPage() {
             }}
           />
 
-          <div className="relative z-10 space-y-6">
-            <div className="space-y-3">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/15 border border-blue-400/30 text-sky-300 text-xs font-medium">
-                <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
-                <span>Giới thiệu về SmartPC</span>
-              </div>
-              <h1 className="text-2xl sm:text-[28px] font-semibold tracking-[-0.02em] text-white leading-[1.2]">
-                Nền tảng linh kiện máy tính &amp;{' '}
-                <span className="text-transparent bg-clip-text bg-gradient-to-r from-sky-300 via-cyan-300 to-blue-400">
-                  xây dựng cấu hình PC
-                </span>
-              </h1>
-              <p className="text-sm text-slate-300 leading-relaxed">
-                SmartPC giúp người dùng tìm kiếm linh kiện chính hãng, kiểm tra tương thích phần cứng tự động và lên cấu hình phù hợp nhu cầu sử dụng trước khi đặt mua.
-              </p>
-            </div>
-
-            {/* Platform Highlights Cards */}
-            <div className="space-y-3">
-              <div className="group bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.1] hover:border-sky-400/40 rounded-xl p-4 flex items-start gap-3.5 transition-colors duration-150 ease-smooth backdrop-blur-xs">
-                <div className="w-9 h-9 rounded-lg bg-sky-500/20 border border-sky-400/30 flex items-center justify-center flex-shrink-0 text-sky-300">
-                  <Layers className="w-4 h-4" strokeWidth={1.75} />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-sm font-medium text-white">Kho linh kiện chuẩn hóa thông số</h2>
-                    <span className="font-mono text-[11px] px-2 py-0.5 rounded-[6px] bg-sky-500/15 text-sky-300 border border-sky-400/25 flex-shrink-0">
-                      11+ nhóm
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-300/90 leading-relaxed mt-1">
-                    Đầy đủ CPU, VGA, Mainboard, RAM, SSD, nguồn, vỏ case và ngoại vi kèm bộ lọc thông số kỹ thuật chi tiết.
-                  </p>
-                </div>
-              </div>
-
-              <div className="group bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.1] hover:border-emerald-400/40 rounded-xl p-4 flex items-start gap-3.5 transition-colors duration-150 ease-smooth backdrop-blur-xs">
-                <div className="w-9 h-9 rounded-lg bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center flex-shrink-0 text-emerald-300">
-                  <Cpu className="w-4 h-4" strokeWidth={1.75} />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-sm font-medium text-white">Kiểm tra tương thích tự động</h2>
-                    <span className="font-mono text-[11px] px-2 py-0.5 rounded-[6px] bg-emerald-500/15 text-emerald-300 border border-emerald-400/25 flex-shrink-0">
-                      &lt; 2 ms
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-300/90 leading-relaxed mt-1">
-                    Đối soát Socket CPU, chuẩn RAM, kích thước VGA và công suất nguồn PSU ngay khi bạn ghép cấu hình.
-                  </p>
-                </div>
-              </div>
-
-              <div className="group bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.1] hover:border-amber-400/40 rounded-xl p-4 flex items-start gap-3.5 transition-colors duration-150 ease-smooth backdrop-blur-xs">
-                <div className="w-9 h-9 rounded-lg bg-amber-500/20 border border-amber-400/30 flex items-center justify-center flex-shrink-0 text-amber-300">
-                  <Wrench className="w-4 h-4" strokeWidth={1.75} />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-sm font-medium text-white">Tư vấn cấu hình &amp; quản lý đơn hàng</h2>
-                    <span className="font-mono text-[11px] px-2 py-0.5 rounded-[6px] bg-amber-500/15 text-amber-300 border border-amber-400/25 flex-shrink-0">
-                      AI + Profile
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-300/90 leading-relaxed mt-1">
-                    Hỗ trợ gợi ý linh kiện theo ngân sách, lưu cấu hình PC cá nhân và theo dõi trạng thái đơn hàng trực tuyến.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
+          <h1 className="relative z-10 lg:my-auto text-2xl sm:text-[32px] font-semibold tracking-[-0.02em] text-white leading-[1.2]">
+            Nền tảng linh kiện máy tính &amp;{' '}
+            <span className="text-transparent bg-clip-text bg-gradient-to-r from-sky-300 via-cyan-300 to-blue-400">
+              xây dựng cấu hình PC
+            </span>
+          </h1>
 
           {/* Bottom trust strip */}
           <div className="relative z-10 pt-4 border-t border-white/10 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-300">
@@ -337,10 +217,10 @@ export function AuthPage() {
             <div className="flex border-b border-slate-900/[0.08] mb-6">
               <button
                 type="button"
+                onMouseDown={keepFocus}
                 onClick={() => {
                   setActiveTab('login');
                   setErrorMsg(null);
-                  setRegAddressErrors({});
                 }}
                 className={`flex-1 pb-3 text-sm font-medium flex items-center justify-center gap-2 border-b-2 transition-colors duration-150 ease-smooth ${
                   activeTab === 'login'
@@ -353,10 +233,10 @@ export function AuthPage() {
               </button>
               <button
                 type="button"
+                onMouseDown={keepFocus}
                 onClick={() => {
                   setActiveTab('register');
                   setErrorMsg(null);
-                  setRegAddressErrors({});
                 }}
                 className={`flex-1 pb-3 text-sm font-medium flex items-center justify-center gap-2 border-b-2 transition-colors duration-150 ease-smooth ${
                   activeTab === 'register'
@@ -392,9 +272,6 @@ export function AuthPage() {
             <div className="space-y-5">
               <div>
                 <h2 className="text-xl font-medium text-ink-primary">Đăng nhập tài khoản</h2>
-                <p className="text-xs text-ink-muted mt-1">
-                  Theo dõi đơn hàng, quản lý cấu hình PC và lịch sử mua linh kiện.
-                </p>
               </div>
 
               <form noValidate onSubmit={handleLoginSubmit} className="space-y-4">
@@ -430,6 +307,7 @@ export function AuthPage() {
                     />
                     <button
                       type="button"
+                      onMouseDown={keepFocus}
                       onClick={() => setShowLoginPwd(!showLoginPwd)}
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink-primary"
                     >
@@ -461,6 +339,7 @@ export function AuthPage() {
 
                 <button
                   type="submit"
+                  onMouseDown={keepFocus}
                   disabled={isLoading}
                   className="w-full h-11 bg-smart-blue hover:bg-smart-blue-hover active:scale-[0.98] disabled:opacity-50 text-white font-medium text-sm rounded-[10px] transition-[background-color,transform] duration-150 ease-smooth flex items-center justify-center gap-2"
                 >
@@ -488,9 +367,6 @@ export function AuthPage() {
             <div className="space-y-4">
               <div>
                 <h2 className="text-xl font-medium text-ink-primary">Tạo tài khoản SmartPC</h2>
-                <p className="text-xs text-ink-muted mt-1">
-                  Lưu cấu hình PC theo tài khoản, kiểm tra tương thích phần cứng và đặt hàng.
-                </p>
               </div>
 
               <form noValidate onSubmit={handleRegisterSubmit} className="space-y-3.5">
@@ -555,7 +431,7 @@ export function AuthPage() {
                       Địa chỉ giao hàng
                     </span>
                     <span className="text-[11px] text-slate-500">
-                      Tùy chọn — đồng bộ tự động khi thanh toán
+                      Tùy chọn
                     </span>
                   </div>
                   <DeliveryAddressFields
@@ -563,8 +439,14 @@ export function AuthPage() {
                     compact
                     required={false}
                     values={regAddress}
-                    errors={regAddressErrors}
-                    onFieldChange={handleRegAddressChange}
+                    errors={{
+                      province: errorOf('province'),
+                      district: errorOf('district'),
+                      street_address: errorOf('street_address'),
+                    }}
+                    onFieldChange={(field, value) =>
+                      setRegAddress((prev) => ({ ...prev, [field]: value }))
+                    }
                   />
                 </div>
 
@@ -584,6 +466,7 @@ export function AuthPage() {
                       />
                       <button
                         type="button"
+                        onMouseDown={keepFocus}
                         onClick={() => setShowRegPwd(!showRegPwd)}
                         className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
                       >
@@ -612,6 +495,7 @@ export function AuthPage() {
 
                 <button
                   type="submit"
+                  onMouseDown={keepFocus}
                   disabled={isLoading}
                   className="w-full bg-smart-blue hover:bg-blue-700 disabled:opacity-50 text-white font-bold text-sm py-3 rounded-xl transition shadow-md shadow-blue-500/20 flex items-center justify-center gap-2"
                 >
@@ -646,7 +530,7 @@ export function AuthPage() {
         onSuccessReset={(resetEmail) => {
           setLoginEmail(resetEmail);
           setLoginPassword('');
-          setTouched({});
+          reset();
         }}
       />
     </div>

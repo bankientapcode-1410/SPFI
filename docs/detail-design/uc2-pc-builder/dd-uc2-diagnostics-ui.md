@@ -12,7 +12,7 @@
 ## 1. Mục tiêu & Phạm vi (`WBS 7.5.3`)
 
 Chức năng `7.5.3` chuyển hóa dữ liệu đánh giá thô (`PCBuilderEvaluateResponse`) từ Backend thành giao diện phản hồi trực quan tức thì trên nền **Sáng chuyên nghiệp (Bright White / Slate `#F8F9FA`)** đồng bộ với bố cục `docs/screens/screen4.png`:
-1. **Dải KPI 4 thẻ (`BuilderTelemetryBar`):** Hiển thị Tổng chi phí chuẩn server, Công suất tiêu thụ ước tính (`TDP`) & % tải PSU, Trạng thái tổng thể của Rule Engine kèm độ trễ `evaluation_time_ms`, và Chỉ số Cân bằng Cấu hình (`Balance Index`).
+1. **Dải KPI 4 thẻ (`BuilderTelemetryBar`):** Hiển thị Tổng chi phí chuẩn server, Công suất tiêu thụ ước tính (`TDP`) & % tải PSU, Trạng thái tương thích tổng thể, và Chỉ số Cân bằng Cấu hình (`Balance Index`).
 2. **Cảnh báo Inline trên từng Slot (`SlotViolationBanner`):** Tô viền theo mức độ nghiêm trọng (`ERROR`, `WARNING`, `INFO`, `COMPATIBLE`) và gắn đúng danh sách vi phạm liên quan ngay bên dưới hàng linh kiện, tạo điểm neo cho `QuickFixPanel` (`7.5.5`).
 3. **Sidebar Chẩn đoán Cố định (`RuleDiagnosticsSidebar`):** Gom nhóm và sắp xếp mọi thông báo theo thứ tự ưu tiên `ERROR` $\rightarrow$ `WARNING` $\rightarrow$ `INFO`, hỗ trợ **Click-to-Scroll** cuộn tới đúng khe linh kiện gây xung đột và mở hộp thoại **AI Advisor (`UC1`)** với ngữ cảnh cấu hình hiện tại.
 
@@ -107,11 +107,11 @@ Tuân thủ thiết kế nền sáng của SmartPC (`tailwind.config.js`), các 
    * Hiển thị `${estimated_tdp_w} W` (đã gồm `50W` base system overhead từ `AggregateCalculator` `UC6` và tự động không cộng `tdp_w` của `CPU_COOLER`).
    * Nếu chưa chọn `PSU` (`selected_psu_wattage_w == null`): hiển thị badge xám `"PSU khuyến nghị: ≥ ${recommended_psu_w}W"`.
    * Nếu đã chọn `PSU`: vẽ thanh tiến trình `psu_load_percent%` với ngưỡng màu: `<= 75%` (`bg-emerald-500`), `75% < x <= 90%` (`bg-amber-500`), `> 90%` (`bg-smart-red`).
-3. **Thẻ 3 — Trạng thái Rule Engine (`CompatibilityResult`):**
+3. **Thẻ 3 — Tương thích (`CompatibilityResult`):**
    * Hiển thị pill tổng hợp: số lỗi đỏ (`errors.length`), số cảnh báo vàng (`warnings.length`), hoặc pill xanh `"100% Tương thích"`.
-   * Góc phải thẻ gắn huy hiệu hiệu năng `${evaluation_time_ms}ms` (hoặc pill cam `"Chế độ Offline Mock"` nếu `isOfflineMock = true` giúp dev dễ nhận biết).
+   * Góc phải thẻ gắn pill cam `"Chế độ Offline Mock"` nếu `isOfflineMock = true`. Không hiển thị `evaluation_time_ms` (chỉ có trong API).
 4. **Thẻ 4 — Chỉ số Cân bằng (`balance_index` & `balance_label`):**
-   * Vẽ đồng hồ/thanh điểm `0–100` (`bg-smart-blue` / `bg-amber-500`). Gắn tooltip giải thích: *"Ước lượng nhanh dựa trên benchmark_score của CPU/GPU; phân tích nghẽn cổ chai theo từng tựa game sẽ được bổ sung sau"*.
+   * Vẽ đồng hồ/thanh điểm `0–100` (`bg-smart-blue` / `bg-amber-500`). Gắn tooltip giải thích: *"Ước lượng từ điểm hiệu năng của CPU và GPU"*.
 
 ### 3.3. Quy tắc Ánh xạ Vi phạm lên Slot & Sidebar
 * **Ánh xạ vào `SlotViolationBanner`:** Đọc `slot_statuses[slotCode].violation_rule_ids`; tìm các phần tử tương ứng trong `compatibility.errors` và `compatibility.warnings`. Mỗi khe chỉ hiển thị tối đa **2 thông báo inline**, kèm nút `"Xem tất cả trong Sidebar"` nếu nhiều hơn để giữ chiều cao bảng khe gọn gàng.
@@ -120,7 +120,7 @@ Tuân thủ thiết kế nền sáng của SmartPC (`tailwind.config.js`), các 
   1. Ưu tiên `violation.target_product?.category_code` nếu slot đó nằm trong 8 core slots; nếu không, lấy `violation.source_product?.category_code`.
   2. Nếu vi phạm cấp hệ thống không gắn sản phẩm cụ thể (`source_product == null`), mặc định cuộn tới khe `PSU` (nếu thiếu công suất) hoặc đầu danh sách `#builder-slot-list`.
   3. Kích hoạt timer `highlightedSlotCode = slotCode`, tự động xóa sau `1500ms` (dọn timer trong `useEffect` cleanup).
-* **Null-Safety & Fallback:** Nếu `evaluation` là `null` (khởi tạo ban đầu khi giỏ rỗng), hiển thị trạng thái rỗng hướng dẫn chọn `CPU` hoặc `MOTHERBOARD` trước; tuyệt đối không crash khi `source_product` hoặc `target_product` bị `null`.
+* **Null-Safety & Fallback:** Nếu `evaluation` là `null` (khởi tạo ban đầu khi giỏ rỗng), hiển thị trạng thái rỗng hướng dẫn chọn `CPU` hoặc `MOTHERBOARD` trước; tuyệt đối không crash khi `source_product` hoặc `target_product` bị `null`. Đã chọn linh kiện mà `evaluation` là `null` thì hiện `Đang kiểm tra` hoặc `Chưa kiểm tra được`, không hiện `Tương thích`, `0 W` hay hướng dẫn chọn `CPU`: xem [dd-uc2-api-errors.md](dd-uc2-api-errors.md) Mục 4.1.
 
 ---
 
@@ -150,6 +150,7 @@ Tôi đang lắp cấu hình PC trên SmartPC Builder:
 Hệ thống Rule Engine báo 1 LỖI (Socket CPU LGA1700 không khớp AM5) và 0 CẢNH BÁO.
 Hãy tư vấn giúp tôi nên đổi linh kiện nào tối ưu nhất về hiệu năng/giá?
 ```
+Khi `evaluation` là `null`: bỏ phần công suất, thay dòng kết quả bằng `Chưa kiểm tra được tương thích của cấu hình này.`
 
 ### 4.3. Props Contract các Component Chính
 | Component | Props Bắt buộc | Hành vi chính |
@@ -171,7 +172,7 @@ Hãy tư vấn giúp tôi nên đổi linh kiện nào tối ưu nhất về hi�
 
 | Mã Test Case | Đối tượng kiểm thử | Điều kiện đầu vào | Kết quả kỳ vọng |
 | :--- | :--- | :--- | :--- |
-| `TC-UC2-11` | `BuilderTelemetryBar` | `estimated_tdp_w = 620`, `selected_psu_wattage_w = 650`, `psu_load_percent = 95.4`, `evaluation_time_ms = 2` | Hiển thị `620 W`, thanh tải PSU màu đỏ (`>90%`), badge độ trễ `2ms`, tổng giá định dạng VND chuẩn |
+| `TC-UC2-11` | `BuilderTelemetryBar` | `estimated_tdp_w = 620`, `selected_psu_wattage_w = 650`, `psu_load_percent = 95.4`, `evaluation_time_ms = 2` | Hiển thị `620 W`, thanh tải PSU màu đỏ (`>90%`), không hiện độ trễ `2ms`, tổng giá định dạng VND chuẩn |
 | `TC-UC2-12` | `RuleDiagnosticsSidebar` & `SlotViolationBanner` | Payload có `1 ERROR` (CPU-Mainboard), `1 WARNING` (PSU thấp), `1 INFO` (RAM XMP) | Sidebar xếp đúng thứ tự `ERROR` $\rightarrow$ `WARNING` $\rightarrow$ `INFO`; hiện hộp vàng khuyến nghị PSU; `SlotViolationBanner` của `CPU`/`MOTHERBOARD` hiển thị viền đỏ |
 | `TC-UC2-13` | Click-to-Scroll Sync | Click vào thẻ `WARNING` có `target_product.category_code = "PSU"` trong Sidebar | Callback `onFocusSlot("PSU")` được gọi, hàng `PSU` chạy `scrollIntoView` và nhận class highlight trong `1500ms` |
 | `TC-UC2-14` | AI Advisor CustomEvent Hook | Click `"Hỏi AI Tư vấn Cấu hình"` khi đang chọn ít nhất 1 linh kiện | `window` phát sự kiện `smartpc:ask-ai-build` đúng schema; `AIChatWidget` mở cửa sổ chat và gọi `aiChatService.sendMessage(prompt)` |

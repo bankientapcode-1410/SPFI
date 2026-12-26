@@ -11,10 +11,11 @@ import {
 import { aiChatService } from '../../../services/aiChatService';
 import { productService } from '../../../services/productService';
 import { ProductSummaryDTO } from '../../product-catalog/types/product.types';
-import { ChatAdvice } from '../types/chat.types';
+import { ChatAdvice, ChatResponse } from '../types/chat.types';
 import { resolveChatAdvice } from '../utils/resolveChatAdvice';
 import { ProductCard } from '../../product-catalog/components/ProductCard';
 import { ChatAdviceRenderer } from '../components/ChatAdviceRenderer';
+import { RetryNotice } from '../components/RetryNotice';
 
 const SAMPLE_PROMPTS = [
   'Card màn hình dưới 8 triệu chơi game mượt',
@@ -23,16 +24,52 @@ const SAMPLE_PROMPTS = [
   'Nâng cấp RAM và SSD cho máy tính văn phòng',
 ];
 
+interface SearchProducts {
+  advice: ChatAdvice | null;
+  otherProducts: ProductSummaryDTO[];
+  hasOthersError: boolean;
+}
+
+interface SearchResult extends SearchProducts {
+  /** `null` khi chat lỗi, lý do nằm ở `chatError`. */
+  response: ChatResponse | null;
+  chatError: string | null;
+}
+
+/**
+ * Tải thẻ sản phẩm trong câu tư vấn và các sản phẩm khác hợp với câu hỏi.
+ * Có `previous` là tải lại: lỗi tiếp thì giữ những gì đã tải được.
+ */
+async function loadProducts(
+  query: string,
+  response: ChatResponse | null,
+  previous?: SearchProducts
+): Promise<SearchProducts> {
+  const advice =
+    response &&
+    (previous?.advice && !previous.advice.hasProductError
+      ? previous.advice
+      : await resolveChatAdvice(response, previous?.advice));
+  try {
+    const otherProducts = await productService.getOtherRecommendedProducts(query, advice?.products);
+    return { advice, otherProducts, hasOthersError: false };
+  } catch {
+    return {
+      advice,
+      otherProducts: previous?.otherProducts ?? [],
+      hasOthersError: previous?.hasOthersError ?? true,
+    };
+  }
+}
+
 export function AISearchPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialQuery = searchParams.get('q') || '';
 
   const [inputQuery, setInputQuery] = useState(initialQuery);
   const [activeQuery, setActiveQuery] = useState(initialQuery);
-  const [advice, setAdvice] = useState<ChatAdvice | null>(null);
-  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [result, setResult] = useState<SearchResult | null>(null);
   const [retryCount, setRetryCount] = useState(0);
-  const [products, setProducts] = useState<ProductSummaryDTO[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
@@ -52,35 +89,46 @@ export function AISearchPage() {
     const q = searchParams.get('q') || '';
     setInputQuery(q);
     setActiveQuery(q);
-    if (!q.trim()) return;
+    if (!q.trim()) {
+      setResult(null);
+      setIsLoading(false);
+      return;
+    }
 
     // Người dùng đã tìm câu khác thì bỏ kết quả của câu cũ
     let isCurrent = true;
     const executeAISearch = async () => {
       setIsLoading(true);
+      let response: ChatResponse | null = null;
+      let chatError: string | null = null;
       try {
-        const response = await aiChatService.sendMessage({ message: q });
-        const nextAdvice = resolveChatAdvice(response);
-        // Các sản phẩm phù hợp nhu cầu nhưng không trùng với sản phẩm trong câu tư vấn
-        const others = await productService.getOtherRecommendedProducts(
-          q,
-          nextAdvice.products.map((p) => p.product_id)
-        );
-        if (!isCurrent) return;
-        setAdvice(nextAdvice);
-        setSuggestions(response.suggestions ?? []);
-        setProducts(others.data?.content ?? []);
+        response = await aiChatService.sendMessage({ message: q });
       } catch (err) {
-        console.error('Lỗi khi gọi tìm kiếm AI:', err);
-      } finally {
-        if (isCurrent) setIsLoading(false);
+        chatError = (err as Error).message;
       }
+      const products = await loadProducts(q, response);
+      if (!isCurrent) return;
+      setResult({ response, chatError, ...products });
+      setIsLoading(false);
     };
     void executeAISearch();
     return () => {
       isCurrent = false;
     };
   }, [searchParams, retryCount]);
+
+  const retrySearch = () => setRetryCount((count) => count + 1);
+
+  const reloadProducts = async () => {
+    if (!result) return;
+    const products = await loadProducts(activeQuery, result.response, result);
+    // Đã có kết quả mới hơn thì bỏ lần tải lại này
+    setResult((current) => (current === result ? { ...current, ...products } : current));
+  };
+
+  const advice = result?.advice;
+  const suggestions = result?.response?.suggestions ?? [];
+  const otherProducts = result?.otherProducts ?? [];
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -102,10 +150,6 @@ export function AISearchPage() {
             Tìm kiếm &amp; tư vấn cấu hình phần cứng
           </h1>
 
-          <p className="text-sm text-ink-secondary leading-relaxed">
-            Nhập mục đích sử dụng, ngân sách dự kiến hoặc tựa game muốn chơi. Hệ thống phân tích thông số kho hàng và đối soát tương thích trực tiếp.
-          </p>
-
           <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-2.5 pt-1">
             <div className="relative flex-1">
               <Search className="w-4 h-4 text-ink-muted absolute left-3.5 top-1/2 -translate-y-1/2" strokeWidth={1.5} />
@@ -113,6 +157,7 @@ export function AISearchPage() {
                 type="text"
                 value={inputQuery}
                 onChange={(e) => setInputQuery(e.target.value)}
+                maxLength={2000}
                 placeholder="VD: Card đồ họa dưới 8 triệu, CPU dựng video Premiere"
                 className="w-full h-11 bg-ink-bg focus:bg-white text-ink-primary placeholder:text-ink-muted text-sm rounded-[10px] pl-10 pr-4 border border-slate-900/[0.1] focus:border-smart-blue focus:outline-none transition-colors duration-150 ease-smooth"
               />
@@ -185,6 +230,10 @@ export function AISearchPage() {
         </div>
       )}
 
+      {!isLoading && result?.chatError && (
+        <RetryNotice role="alert" message={result.chatError} onRetry={retrySearch} />
+      )}
+
       {/* AI Analysis Panel */}
       {!isLoading && advice && (
         <div className="bg-white border border-slate-900/[0.08] rounded-2xl p-6 sm:p-8 shadow-ink-xs space-y-5">
@@ -212,7 +261,11 @@ export function AISearchPage() {
           </div>
 
           {/* AI Advice with Inline ChatProductCards */}
-          <ChatAdviceRenderer advice={advice} onRetry={() => setRetryCount((count) => count + 1)} />
+          <ChatAdviceRenderer
+            advice={advice}
+            onRetry={retrySearch}
+            onReloadProducts={() => void reloadProducts()}
+          />
 
           {/* Suggestions */}
           {suggestions.length > 0 && (
@@ -232,15 +285,15 @@ export function AISearchPage() {
         </div>
       )}
 
-      {/* Matching Products Grid */}
-      {!isLoading && (
+      {/* Chat và danh sách này cùng lỗi thì chỉ hiện một thông báo ở trên */}
+      {!isLoading && !(result?.chatError && result.hasOthersError) && (
         <div className="space-y-4">
           <div className="flex items-center justify-between gap-4">
             <h2 className="text-base font-medium text-ink-primary flex items-center gap-2">
               <Cpu className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
               <span>{activeQuery ? `Sản phẩm đề xuất khác cho "${activeQuery}"` : 'Sản phẩm đề xuất khác'}</span>
-              {products.length > 0 && (
-                <span className="spec-tag">{products.length}</span>
+              {otherProducts.length > 0 && (
+                <span className="spec-tag">{otherProducts.length}</span>
               )}
             </h2>
 
@@ -253,15 +306,25 @@ export function AISearchPage() {
             </Link>
           </div>
 
-          {products.length > 0 ? (
+          {result?.hasOthersError ? (
+            <RetryNotice
+              role="alert"
+              message="Không tải được sản phẩm đề xuất khác."
+              onRetry={() => void reloadProducts()}
+            />
+          ) : otherProducts.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
-              {products.map((product) => (
+              {otherProducts.map((product) => (
                 <ProductCard key={product.product_id} product={product} />
               ))}
             </div>
           ) : (
             <div className="bg-white rounded-xl p-10 text-center border border-slate-900/[0.08] text-sm text-ink-muted">
-              <p>Nhập câu hỏi phía trên để nhận phân tích cấu hình và danh sách linh kiện phù hợp.</p>
+              <p>
+                {result
+                  ? 'Chưa có sản phẩm khác phù hợp.'
+                  : 'Nhập câu hỏi phía trên để nhận phân tích cấu hình và danh sách linh kiện phù hợp.'}
+              </p>
             </div>
           )}
         </div>

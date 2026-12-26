@@ -219,6 +219,7 @@ Checksum chỉ để phát hiện chép thiếu hoặc sai, không phải chữ 
 * `dropped_product_ids` từ nay chỉ chứa ID **không tồn tại trong DB** (mã bị sửa hoặc dữ liệu từ môi trường khác). Món ngừng bán không còn nằm ở đây.
 * `resolved_items` rỗng $\rightarrow$ giữ nguyên nháp và báo lỗi, không thay bằng cấu hình trống.
 * `evaluation.is_offline_mock = true` và có `dropped_product_ids` $\rightarrow$ báo "Không kết nối được máy chủ", giữ nguyên nháp.
+* `/resolve` trả lỗi $\rightarrow$ báo `Không thể mở <nguồn>.` kèm lý do của server, giữ nguyên nháp ([dd-uc2-api-errors.md](dd-uc2-api-errors.md) Mục 4.3).
 
 ### 3.7. Giữ món ngừng bán / hết hàng trong Builder
 **Hiện trạng:** món hết hàng đã được giữ lại và chặn (`BLOCKED_OUT_OF_STOCK`) nhưng từng dòng chưa nêu lý do. Món ngừng bán (`is_active = false` hoặc `deleted_at` có giá trị) bị `/resolve` gỡ khỏi cấu hình, còn `/evaluate` thì bỏ qua khi tính giá và tương thích.

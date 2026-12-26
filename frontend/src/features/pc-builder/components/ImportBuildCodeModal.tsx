@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { ClipboardPaste } from 'lucide-react';
+import { FieldError } from '@/components/FieldError';
+import { INVALID_INPUT_CLASS, keepFocus, useFieldErrors } from '@/hooks/useFieldErrors';
 import type { BuildItemInput } from '@/features/pc-builder/types/builder.types';
 import {
   BUILD_CODE_ERROR_MESSAGES,
@@ -22,16 +24,16 @@ export const ImportBuildCodeModal: React.FC<ImportBuildCodeModalProps> = ({
   onClose,
 }) => {
   const [code, setCode] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const result = decodeBuildCode(code);
+  const { errorOf, fieldProps, touch, revealAll } = useFieldErrors({
+    buildCode: result.ok ? undefined : BUILD_CODE_ERROR_MESSAGES[result.reason],
+  });
+  const error = errorOf('buildCode');
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const result = decodeBuildCode(code);
-    if (result.ok) {
-      onImport(result.items);
-    } else {
-      setError(BUILD_CODE_ERROR_MESSAGES[result.reason]);
-    }
+    if (revealAll(event.currentTarget, ['buildCode'])) return;
+    if (result.ok) onImport(result.items);
   };
 
   return (
@@ -44,6 +46,7 @@ export const ImportBuildCodeModal: React.FC<ImportBuildCodeModalProps> = ({
         <>
           <button
             type="button"
+            onMouseDown={keepFocus}
             onClick={onClose}
             className={DIALOG_SECONDARY_BUTTON}
           >
@@ -53,6 +56,7 @@ export const ImportBuildCodeModal: React.FC<ImportBuildCodeModalProps> = ({
             type="submit"
             form="import-build-code-form"
             data-testid="import-code-submit-btn"
+            onMouseDown={keepFocus}
             className={DIALOG_PRIMARY_BUTTON}
           >
             Mở cấu hình
@@ -81,26 +85,15 @@ export const ImportBuildCodeModal: React.FC<ImportBuildCodeModalProps> = ({
           spellCheck={false}
           autoComplete="off"
           value={code}
-          onChange={(event) => {
-            setCode(event.target.value);
-            setError(null);
-          }}
-          aria-invalid={error !== null}
-          aria-describedby="import-build-code-hint"
-          className={`w-full rounded-xl border px-3 py-2 font-mono text-xs text-slate-800 break-all focus:outline-none focus:ring-2 focus:ring-smart-blue/40 ${
-            error ? 'border-smart-red' : 'border-slate-300'
-          }`}
+          onChange={(event) => setCode(event.target.value)}
+          onPaste={() => touch('buildCode')}
+          {...fieldProps('buildCode')}
+          className={`w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs text-slate-800 break-all focus:outline-none focus:ring-2 focus:ring-smart-blue/40 ${INVALID_INPUT_CLASS}`}
         />
         {error ? (
-          <p
-            id="import-build-code-hint"
-            role="alert"
-            className="text-xs font-semibold text-smart-red"
-          >
-            {error}
-          </p>
+          <FieldError field="buildCode" message={error} />
         ) : (
-          <p id="import-build-code-hint" className="text-xs text-slate-500">
+          <p className="text-xs text-slate-500">
             Linh kiện trong mã sẽ được đưa lên cấu hình đang ráp, giá lấy theo
             hiện tại.
           </p>

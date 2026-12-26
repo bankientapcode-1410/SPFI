@@ -8,6 +8,7 @@ import {
 } from '@testing-library/react';
 import { pcBuilderService } from '@/services/pcBuilderService';
 import { productService } from '@/services/productService';
+import { serverError } from '@/test/apiErrors';
 import { ComponentPickerModal } from './ComponentPickerModal';
 
 describe('ComponentPickerModal Header Toolbar & Reset State (WBS 7.5.1)', () => {
@@ -135,5 +136,148 @@ describe('ComponentPickerModal Header Toolbar & Reset State (WBS 7.5.1)', () => 
         expect.any(AbortSignal)
       );
     });
+  });
+
+  it('TC-UC2-68: lỗi 500 xóa danh sách, ẩn số lượng/phân trang, hiện câu của server và Thử lại được', async () => {
+    const searchSpy = vi.mocked(pcBuilderService.searchSlotCandidates);
+    searchSpy.mockResolvedValue({
+      success: true,
+      status_code: 200,
+      message: 'OK',
+      data: {
+        content: [
+          {
+            product: {
+              product_id: 'cpu-1',
+              name: 'Intel Core i5-14400F',
+              brand: 'INTEL',
+              category_code: 'CPU',
+              category_name: 'CPU',
+              image_url: '',
+              price: 5_000_000,
+              in_stock: true,
+              benchmark_score: 80,
+              key_specs: {},
+            },
+            compat_status: 'COMPATIBLE',
+            compat_summary: 'Tương thích',
+            blocking_errors: [],
+            warnings: [],
+          },
+        ],
+        page: 0,
+        size: 12,
+        total_elements: 15,
+        total_pages: 2,
+        first: true,
+        last: false,
+      },
+      timestamp: new Date().toISOString(),
+    });
+
+    render(
+      <ComponentPickerModal
+        isOpen={true}
+        slotCode="CPU"
+        currentItems={[]}
+        onSelectProduct={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+
+    expect(await screen.findByText('Intel Core i5-14400F')).toBeInTheDocument();
+    expect(screen.getByText('15 sản phẩm')).toBeInTheDocument();
+
+    searchSpy.mockRejectedValue(
+      serverError(500, 'INTERNAL_SERVER_ERROR', 'Không tải được ứng viên từ máy chủ.')
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Còn hàng' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Không tải được ứng viên từ máy chủ.'
+    );
+    expect(screen.queryByText('Intel Core i5-14400F')).not.toBeInTheDocument();
+    expect(screen.queryByText('15 sản phẩm')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Trang \d+ \/ \d+/)).not.toBeInTheDocument();
+
+    searchSpy.mockResolvedValue({
+      success: true,
+      status_code: 200,
+      message: 'OK',
+      data: {
+        content: [],
+        page: 0,
+        size: 12,
+        total_elements: 0,
+        total_pages: 0,
+        first: true,
+        last: true,
+      },
+      timestamp: new Date().toISOString(),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
+    await waitFor(() => {
+      expect(searchSpy).toHaveBeenLastCalledWith(
+        'CPU',
+        expect.objectContaining({ in_stock_only: true }),
+        expect.any(AbortSignal)
+      );
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+  });
+
+  it('TC-PROD-44: bộ lọc nhanh getFacets trả 500 thì ẩn hàng lọc nhanh nhưng vẫn hiện linh kiện', async () => {
+    vi.mocked(productService.getFacets).mockRejectedValueOnce(
+      serverError(500, 'INTERNAL_SERVER_ERROR', 'Lỗi facet')
+    );
+    vi.mocked(pcBuilderService.searchSlotCandidates).mockResolvedValue({
+      success: true,
+      status_code: 200,
+      message: 'OK',
+      data: {
+        content: [
+          {
+            product: {
+              product_id: 'cpu-ok',
+              name: 'Intel Core i5-14400F',
+              brand: 'INTEL',
+              category_code: 'CPU',
+              category_name: 'CPU',
+              image_url: '',
+              price: 5_000_000,
+              in_stock: true,
+              benchmark_score: 80,
+              key_specs: {},
+            },
+            compat_status: 'COMPATIBLE',
+            compat_summary: 'Tương thích',
+            blocking_errors: [],
+            warnings: [],
+          },
+        ],
+        page: 0,
+        size: 12,
+        total_elements: 1,
+        total_pages: 1,
+        first: true,
+        last: true,
+      },
+      timestamp: new Date().toISOString(),
+    });
+
+    render(
+      <ComponentPickerModal
+        isOpen={true}
+        slotCode="CPU"
+        currentItems={[]}
+        onSelectProduct={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+
+    expect(await screen.findByText('Intel Core i5-14400F')).toBeInTheDocument();
+    expect(screen.queryByText('Thương hiệu:')).not.toBeInTheDocument();
   });
 });

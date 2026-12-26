@@ -125,7 +125,7 @@ sequenceDiagram
 
 ### 3.3. Liên kết Thông minh trên `OrderConfirmationPage` (Screen 5c)
 * **Nút `"Xem cấu hình trong PC Builder"`:** Lọc các dòng `items` thuộc nhóm linh kiện PC (`isBuilderSlotCode(item.category_code)`), tạo đường dẫn `/builder?items=<productId>:<qty>,...` để mở ngay cấu hình vừa mua trong `UC2` (tái sử dụng `/api/v1/pc-builder/resolve`).
-* **Nút `"In hóa đơn / Đơn hàng"`:** Mở `OrderPrintInvoiceModal` trình bày chuẩn A4 kèm `@media print` ẩn Header/Footer khi gọi `window.print()`.
+* **Nút `"In hóa đơn / Đơn hàng"`:** Mở `OrderPrintInvoiceModal` trình bày chuẩn A4 dùng `PrintPreviewModal` (Portal tách khỏi `#root` + `@media print` cô lập) theo [dd-frontend-print-preview.md](../dd-frontend-print-preview.md).
 * **Thông báo trạng thái Email:** Hiển thị nhãn nhỏ thân thiện `"Email xác nhận đã được gửi tới <recipient_email>"` (hoặc ghi chú kiểm tra hộp thư).
 
 ---

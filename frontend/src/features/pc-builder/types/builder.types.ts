@@ -401,6 +401,9 @@ export interface UpgradeSuggestionResponse {
   evaluation_time_ms: number;
 }
 
+/** Trạng thái hiển thị ở Frontend. Hai giá trị sau không có trong API. */
+export type BuilderGateViewStatus = BuilderGateStatus | 'CHECK_PENDING' | 'CHECK_FAILED';
+
 
 
 

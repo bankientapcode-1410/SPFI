@@ -125,14 +125,7 @@ export const CartPage: React.FC = () => {
       <CheckoutStepper currentStep={1} />
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-black text-smart-navy">
-            Giỏ hàng SmartPC
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500">
-            Kiểm tra linh kiện, tương thích phần cứng và áp dụng mã ưu đãi trước khi thanh toán.
-          </p>
-        </div>
+        <h1 className="text-2xl font-black text-smart-navy">Giỏ hàng SmartPC</h1>
         <Link
           to="/builder"
           className="inline-flex items-center gap-1.5 text-xs font-bold text-smart-blue bg-blue-50 hover:bg-blue-100 px-3.5 py-2 rounded-xl border border-blue-200 transition self-start"

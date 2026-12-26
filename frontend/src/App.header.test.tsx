@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import App from './App';
 import { PCBuilderPage } from './features/pc-builder/pages/PCBuilderPage';
@@ -115,7 +115,9 @@ describe('Final Wave Integration: App Header Compliance (TC-UC2-30) & End-to-End
       'Hỗ trợ kỹ thuật',
     ]);
 
-    const builderNavLink = screen.getByRole('link', { name: 'PC Builder' });
+    const builderNavLink = within(screen.getByRole('banner')).getByRole('link', {
+      name: 'PC Builder',
+    });
     expect(builderNavLink).toHaveAttribute('href', '/builder');
     expect(builderNavLink.textContent?.trim()).toBe('PC Builder');
     expect(header!.textContent).not.toContain('PC Builder (AI)');

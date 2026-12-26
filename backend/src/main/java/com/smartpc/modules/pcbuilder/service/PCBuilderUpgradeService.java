@@ -779,7 +779,7 @@ public class PCBuilderUpgradeService {
             PCBuilderEvaluateResponse simEval, boolean addedPsu, boolean isPlatformCombo
     ) {
         List<String> notes = new ArrayList<>();
-        notes.add("Rule Engine xác nhận 0 lỗi xung đột phần cứng");
+        notes.add("Không có xung đột phần cứng");
         BuildTelemetryDTO tel = simEval.getTelemetry();
         if (tel != null && tel.getSelectedPsuWattageW() != null && tel.getPsuLoadPercent() != null) {
             notes.add("Nguồn " + tel.getSelectedPsuWattageW() + "W đáp ứng mức tải ~"

@@ -103,10 +103,13 @@ Hàm `determineGateStatus(...)` trong `PCBuilderEvaluationService.java` phải g
 | `WARNING_CONFIRM_REQUIRED` | `enabled` (Mở modal) | Hổ phách (`"Xem cảnh báo & Thêm vào giỏ"`) | Nếu `acknowledged_warnings=false`: `409 BUILDER_WARNING_ACK_REQUIRED`; nếu `true`: Cho phép (`200 OK`) |
 | `READY_SAFE` | `enabled` (Gửi thẳng) | Xanh `bg-smart-blue` (`"Thêm trọn bộ vào giỏ hàng"`) | Cho phép (`200 OK`) |
 
+Khi chưa có kết quả đánh giá, Frontend dùng thêm 2 trạng thái không có trong API: `CHECK_PENDING` (nút khóa, `"Đang kiểm tra tương thích..."`) và `CHECK_FAILED` (nút thành `"Kiểm tra lại tương thích"`, không gọi `/add-to-cart`). Xem [dd-uc2-api-errors.md](dd-uc2-api-errors.md) Mục 3.3 và 4.1.
+
 ### 3.3. Quy tắc An toàn & Invalidation State trên Frontend
 * **Tự động hủy xác nhận khi sửa cấu hình (`Auto-Reset Ack`):** Trong `usePCBuilderStore`, bất kỳ hành động nào thay đổi danh sách linh kiện (`selectProduct`, `removeItem`, `updateQuantity`, `replaceSlotProduct`, `clearBuild`, `loadFromResolved`) **BẮT BUỘC** phải đặt lại `warningsAcknowledged = false`. Tránh trường hợp người dùng đã tick đồng ý ở cấu hình cũ rồi đổi sang cấu hình khác phát sinh cảnh báo mới nặng hơn mà bỏ qua modal.
 * **Khóa xác nhận trong `RiskConfirmationModal`:** Nút `"Xác nhận & Thêm vào giỏ hàng"` trong modal mặc định bị `disabled` cho tới khi checkbox bắt buộc được người dùng chủ động tích (`isChecked === true`). Mỗi mở modal mới phải reset `isChecked = false`.
 * **Lỗi 409 Đồng bộ lại State:** Nếu Backend trả về `409 BUILDER_COMPATIBILITY_CONFLICT` hoặc `409 PROD_OUT_OF_STOCK` do dữ liệu tồn kho/luật vừa thay đổi phía server trong lúc người dùng chuẩn bị bấm mua, Frontend tự động kích hoạt `evaluateBuild()` ngay lập tức để cập nhật lại UI theo thực tế mới nhất.
+* **Lỗi khác từ server (`400`, `500`...):** Hiện câu của server, đóng `RiskConfirmationModal`, không thay đổi giỏ hàng ([dd-uc2-api-errors.md](dd-uc2-api-errors.md) Mục 4.2).
 
 ---
 

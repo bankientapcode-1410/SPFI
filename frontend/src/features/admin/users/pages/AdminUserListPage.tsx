@@ -118,16 +118,9 @@ export function AdminUserListPage() {
   return (
     <div className="max-w-7xl mx-auto px-4 py-8 space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-medium tracking-[-0.015em] text-ink-primary">
-            Quản lý tài khoản &amp; phân quyền
-          </h1>
-          <p className="text-sm text-ink-muted mt-1">
-            Theo dõi người dùng, khóa hoặc mở khóa tài khoản, gỡ khóa tạm thời và cập nhật vai trò Admin.
-          </p>
-        </div>
-      </div>
+      <h1 className="text-2xl font-medium tracking-[-0.015em] text-ink-primary">
+        Quản lý tài khoản &amp; phân quyền
+      </h1>
 
       {/* Stat Cards (numbers only, tabular-nums, hairline border) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

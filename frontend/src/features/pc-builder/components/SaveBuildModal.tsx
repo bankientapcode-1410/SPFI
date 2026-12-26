@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { AlertTriangle, Loader2, Save } from 'lucide-react';
+import { FieldError } from '@/components/FieldError';
+import { INVALID_INPUT_CLASS, keepFocus, useFieldErrors } from '@/hooks/useFieldErrors';
 import type { SavedBuild } from '@/features/pc-builder/types/builder.types';
 import {
   MAX_SAVED_BUILDS,
@@ -66,12 +68,13 @@ export const SaveBuildModal: React.FC<SaveBuildModalProps> = ({
     occupiedBuild?.name ??
     (slotNo !== null ? `Cấu hình ${slotNo}` : '');
 
-  const handleSubmit = async (event: React.FormEvent) => {
+  const { errorOf, fieldProps, revealAll } = useFieldErrors({
+    buildName: name.trim() ? undefined : 'Vui lòng nhập tên cấu hình',
+  });
+
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!name.trim()) {
-      setError('Vui lòng nhập tên cấu hình');
-      return;
-    }
+    if (revealAll(event.currentTarget, ['buildName'])) return;
     if (slotNo === null) {
       setError('Cả 5 ô đều đã có cấu hình. Vui lòng chọn một ô để ghi đè');
       return;
@@ -127,6 +130,7 @@ export const SaveBuildModal: React.FC<SaveBuildModalProps> = ({
           <>
             <button
               type="button"
+              onMouseDown={keepFocus}
               onClick={onClose}
               disabled={isSaving}
               className={DIALOG_SECONDARY_BUTTON}
@@ -137,6 +141,7 @@ export const SaveBuildModal: React.FC<SaveBuildModalProps> = ({
               type="submit"
               form="save-build-form"
               data-testid="save-build-submit-btn"
+              onMouseDown={keepFocus}
               disabled={!isReady || isSaving}
               className={DIALOG_PRIMARY_BUTTON}
             >
@@ -173,8 +178,10 @@ export const SaveBuildModal: React.FC<SaveBuildModalProps> = ({
               setTypedName(event.target.value);
               setError(null);
             }}
-            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-smart-blue/40 disabled:bg-slate-50"
+            {...fieldProps('buildName')}
+            className={`w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-smart-blue/40 disabled:bg-slate-50 ${INVALID_INPUT_CLASS}`}
           />
+          <FieldError field="buildName" message={errorOf('buildName')} />
         </div>
 
         {loadError ? (

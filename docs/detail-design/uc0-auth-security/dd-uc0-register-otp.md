@@ -170,7 +170,7 @@ Khóa bản ghi, kiểm tra khoảng chờ 60 giây, sinh mã mới, đặt `att
 | `AUTH_OTP_SEND_FAILED` | `500` | `"Không gửi được email chứa mã OTP. Vui lòng thử lại sau"` |
 
 > [!IMPORTANT]
-> `AUTH_OTP_SEND_FAILED` phải là `500` với body JSON, **không dùng `502`/`503`/`504`**. `isBackendOfflineError()` ở frontend coi 502–504 là backend tắt và chuyển sang demo offline, khi đó người dùng sẽ thấy mã trên màn hình và tạo ra tài khoản giả trong trình duyệt.
+> `AUTH_OTP_SEND_FAILED` phải là `500` với body JSON, **không dùng `502`/`503`/`504`**. `isBackendOfflineError()` ở frontend coi 502–504 không có `error_code` là backend tắt và chuyển sang demo offline ([chi tiết](../uc5-product-catalog/dd-uc5-admin-api-errors.md#31-isbackendofflineerror)), khi đó người dùng sẽ thấy mã trên màn hình và tạo ra tài khoản giả trong trình duyệt.
 
 ### 3.6. Email
 * `sendRegistrationOtpEmail` **không** `@Async`, ném `AUTH_OTP_SEND_FAILED` khi SMTP lỗi, khi thiếu `JavaMailSender` hoặc khi `smartpc.mail.enabled = false`. OTP Quên mật khẩu gửi cùng cách ([Sub-DD 7.1.6](./dd-uc0-forgot-password-otp.md)); các email khác giữ cách gửi hiện tại.

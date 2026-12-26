@@ -29,6 +29,7 @@ export const AddToCartSuccessModal: React.FC = () => {
   const [addingRecIds, setAddingRecIds] = useState<Record<string, boolean>>({});
   const [addedRecIds, setAddedRecIds] = useState<Record<string, boolean>>({});
   const [recError, setRecError] = useState<string | null>(null);
+  const [recsLoadError, setRecsLoadError] = useState<string | null>(null);
 
   const isOpen = Boolean(popup?.isOpen);
   const triggeredAt = popup?.triggeredAt ?? 0;
@@ -56,6 +57,7 @@ export const AddToCartSuccessModal: React.FC = () => {
     setAddingRecIds({});
     setAddedRecIds({});
     setRecError(null);
+    setRecsLoadError(null);
 
     const currentCartIds = useCartStore
       .getState()
@@ -69,12 +71,20 @@ export const AddToCartSuccessModal: React.FC = () => {
       currentCartIds,
       popup.source,
       4
-    ).then((items) => {
-      if (!isCancelled) {
-        setRecommendations(items);
-        setIsLoadingRecs(false);
-      }
-    });
+    )
+      .then((items) => {
+        if (!isCancelled) {
+          setRecommendations(items);
+          setIsLoadingRecs(false);
+        }
+      })
+      .catch(() => {
+        if (!isCancelled) {
+          setRecommendations([]);
+          setRecsLoadError('Không tải được sản phẩm gợi ý.');
+          setIsLoadingRecs(false);
+        }
+      });
 
     return () => {
       isCancelled = true;
@@ -401,6 +411,13 @@ export const AddToCartSuccessModal: React.FC = () => {
                   );
                 })}
               </div>
+            ) : recsLoadError ? (
+              <p
+                role="alert"
+                className="text-xs font-semibold text-smart-red text-center py-4 bg-red-50 rounded-xl border border-red-200"
+              >
+                {recsLoadError}
+              </p>
             ) : (
               <p className="text-xs text-slate-500 text-center py-4 bg-slate-50 rounded-xl border border-slate-100">
                 Hiện chưa có sản phẩm đề xuất bổ sung nào khác.

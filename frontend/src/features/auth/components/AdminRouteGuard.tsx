@@ -25,13 +25,13 @@ export const AdminRouteGuard: React.FC<AdminRouteGuardProps> = ({ children }) =>
         <div className="space-y-2">
           <h2 className="text-xl font-black text-smart-navy">
             {isAuthenticated
-              ? 'Khu vực dành riêng cho Quản trị viên (ROLE_ADMIN)'
+              ? 'Khu vực dành riêng cho Quản trị viên'
               : 'Yêu cầu đăng nhập Quản trị viên'}
           </h2>
           <p className="text-sm text-slate-600 leading-relaxed">
             {isAuthenticated
-              ? `Tài khoản hiện tại (${user?.email}) đang có vai trò USER và không có quyền truy cập Portal Quản trị.`
-              : 'Để đảm bảo an toàn dữ liệu sản phẩm, tập luật tương thích và tài khoản người dùng, vui lòng đăng nhập bằng tài khoản Quản trị viên.'}
+              ? `Tài khoản hiện tại (${user?.email}) không có quyền truy cập trang quản trị.`
+              : 'Vui lòng đăng nhập bằng tài khoản quản trị viên.'}
           </p>
         </div>
 

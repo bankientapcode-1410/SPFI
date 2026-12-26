@@ -1,4 +1,5 @@
-import apiClient from './apiClient';
+import type { AxiosResponse } from 'axios';
+import apiClient, { isRequestTimeout } from './apiClient';
 import {
   ProductFilterCriteria,
   ApiResponse,
@@ -9,8 +10,8 @@ import {
   AdminProductDTO,
   buildDynamicPriceOptions,
 } from '../features/product-catalog/types/product.types';
+import { isBackendOfflineError } from './mockAuthDb';
 import { MOCK_PRODUCTS } from './mockData';
-import { extractProductsFromAiReply } from './aiChatService';
 
 export const productService = {
   /**
@@ -68,6 +69,7 @@ export const productService = {
       });
       return response.data;
     } catch (error) {
+      if (!isBackendOfflineError(error)) throw error;
       console.warn('[productService.getProducts] Failed to call API, using fallback data:', error);
       // Fallback mock filtering
       let items = [...MOCK_PRODUCTS].filter((p) => p.is_active && !p.deleted_at);
@@ -166,6 +168,7 @@ export const productService = {
       const response = await apiClient.get<ApiResponse<ProductDetailDTO>>(`/api/v1/products/${id}`);
       return response.data;
     } catch (error) {
+      if (!isBackendOfflineError(error)) throw error;
       console.warn(`[productService.getProductById] API call failed for id ${id}, using fallback data:`, error);
       const found = MOCK_PRODUCTS.find((p) => p.product_id === id);
       if (!found) {
@@ -241,6 +244,7 @@ export const productService = {
       });
       return response.data;
     } catch (error) {
+      if (!isBackendOfflineError(error)) throw error;
       console.warn(`[productService.getFacets] API call failed for category ${categoryCode}, generating fallback facets:`, error);
       const catProducts = MOCK_PRODUCTS.filter(
         (p) => p.category.category_code.toUpperCase() === categoryCode.toUpperCase()
@@ -510,142 +514,156 @@ export const productService = {
   },
 
   /**
-   * Tìm kiếm sản phẩm theo ngữ nghĩa & nhận diện ý định phần cứng (Semantic Search)
+   * Sản phẩm AI đề xuất, giữ thứ tự của AI (DD-UC1 §4.8). Sản phẩm không còn bán thì bỏ qua;
+   * lỗi khác thì vẫn trả các sản phẩm tải được và bật `hasProductError`. Sản phẩm trong `loaded` không tải lại.
    */
-  async searchSemantic(query: string, aiRecommendedText?: string): Promise<ApiResponse<PageResponse<ProductSummaryDTO>>> {
-    if (aiRecommendedText) {
-      const { recommendedProducts } = extractProductsFromAiReply(aiRecommendedText, MOCK_PRODUCTS);
-      if (recommendedProducts.length > 0) {
-        const summaries: ProductSummaryDTO[] = recommendedProducts.map((p) => ({
-          product_id: p.product_id,
-          name: p.name,
-          brand: p.brand,
-          category_code: p.category.category_code,
-          category_name: p.category.category_name,
-          image_url: p.image_url || '',
-          price: p.price,
-          in_stock: p.stock_quantity > 0,
-          benchmark_score: p.benchmark_score,
-          key_specs: { ...p.specs },
-        }));
-
-        return {
-          success: true,
-          status_code: 200,
-          message: 'Tìm kiếm theo linh kiện chuyên gia AI đề xuất thành công',
-          data: {
-            content: summaries,
-            page: 0,
-            size: summaries.length,
-            total_elements: summaries.length,
-            total_pages: 1,
-            first: true,
-            last: true,
-          },
-        };
-      }
-    }
-
-    const activeProducts = MOCK_PRODUCTS.filter((p) => p.is_active && !p.deleted_at);
-    const filtered = applySemanticIntentFilter(activeProducts, query, aiRecommendedText);
-
-    const summaries: ProductSummaryDTO[] = filtered.slice(0, 8).map((p) => ({
-      product_id: p.product_id,
-      name: p.name,
-      brand: p.brand,
-      category_code: p.category.category_code,
-      category_name: p.category.category_name,
-      image_url: p.image_url || '',
-      price: p.price,
-      in_stock: p.stock_quantity > 0,
-      benchmark_score: p.benchmark_score,
-      key_specs: { ...p.specs },
-    }));
-
+  async getRecommendedProducts(
+    productIds: string[],
+    loaded: ProductSummaryDTO[] = []
+  ): Promise<{ products: ProductSummaryDTO[]; hasProductError: boolean }> {
+    const results = await Promise.allSettled(
+      [...new Set(productIds)].map(
+        async (id) => loaded.find((p) => p.product_id === id) ?? (await fetchProductSummary(id))
+      )
+    );
     return {
-      success: true,
-      status_code: 200,
-      message: 'Tìm kiếm ngữ nghĩa thành công',
-      data: {
-        content: summaries,
-        page: 0,
-        size: 8,
-        total_elements: summaries.length,
-        total_pages: 1,
-        first: true,
-        last: true,
-      },
+      products: results.flatMap((result) =>
+        result.status === 'fulfilled' && result.value ? [result.value] : []
+      ),
+      hasProductError: results.some((result) => result.status === 'rejected'),
     };
   },
 
   /**
-   * Lấy danh sách sản phẩm đề xuất khác (phù hợp với yêu cầu người dùng nhưng KHÔNG trùng với sản phẩm trên chat)
+   * Tối đa 8 sản phẩm khác hợp với câu hỏi, không trùng sản phẩm AI đã đề xuất (DD-UC1 §4.4).
    */
   async getOtherRecommendedProducts(
     query: string,
-    excludeProductIds: string[] = []
-  ): Promise<ApiResponse<PageResponse<ProductSummaryDTO>>> {
-    const excludeSet = new Set(excludeProductIds);
-    const activeProducts = MOCK_PRODUCTS.filter((p) => p.is_active && !p.deleted_at);
-    const explicitCats = detectExplicitCategories(query);
+    recommended: ProductSummaryDTO[] = []
+  ): Promise<ProductSummaryDTO[]> {
+    const explicitCategories = detectExplicitCategories(query);
+    const categories = explicitCategories.length > 0
+      ? explicitCategories
+      : [...new Set(recommended.map((p) => p.category_code))];
+    const pool = categories.length > 0
+      ? (await Promise.all(categories.map((category) => fetchNewestProducts({ category })))).flat()
+      : await fetchNewestProducts({ brands: detectExplicitBrands(query) });
 
-    // 1. Lọc theo ngữ nghĩa & ý định tìm kiếm
-    const semanticMatches = applySemanticIntentFilter(activeProducts, query);
-    let others = semanticMatches.filter((p) => !excludeSet.has(p.product_id));
+    const recommendedIds = new Set(recommended.map((p) => p.product_id));
+    const candidates = pool.filter((p) => !recommendedIds.has(p.product_id));
+    const matches = applySemanticIntentFilter(pool.map(toIntentProduct), query)
+      .map((item) => item.summary)
+      .filter((p) => !recommendedIds.has(p.product_id));
 
-    // 2. Nếu danh sách còn lại ít hơn 8 sản phẩm, bổ sung các linh kiện CÙNG DANH MỤC với yêu cầu người dùng
-    if (others.length < 8) {
-      const allowedCategories = explicitCats.length > 0
-        ? new Set(explicitCats)
-        : new Set(activeProducts.filter((p) => excludeSet.has(p.product_id)).map((p) => p.category.category_code));
-
-      if (allowedCategories.size > 0) {
-        const sameCatOthers = activeProducts.filter(
-          (p) =>
-            allowedCategories.has(p.category.category_code) &&
-            !excludeSet.has(p.product_id) &&
-            !others.some((o) => o.product_id === p.product_id)
-        );
-        sameCatOthers.sort((a, b) => (b.benchmark_score || 0) - (a.benchmark_score || 0));
-        others = others.concat(sameCatOthers);
-      }
+    // Chưa đủ 8 thì chỉ bổ sung sản phẩm cùng danh mục, không trộn danh mục khác
+    if (categories.length > 0) {
+      const matchedIds = new Set(matches.map((p) => p.product_id));
+      const sameCategory = candidates
+        .filter((p) => !matchedIds.has(p.product_id))
+        .sort((a, b) => (b.benchmark_score || 0) - (a.benchmark_score || 0));
+      return [...matches, ...sameCategory].slice(0, 8);
     }
-
-    // 3. TUYỆT ĐỐI KHÔNG tự ý nhồi nhét linh kiện danh mục khác (như Màn hình hay Chuột) khi người dùng đang tìm kiếm linh kiện chuyên biệt (như Card màn hình hay CPU)!
-    // Chỉ lấy sản phẩm nổi bật khác khi người dùng hỏi chung chung không có danh mục cụ thể (vd: "tư vấn pc", "tầm giá 20 triệu")
-    if (others.length === 0 && explicitCats.length === 0) {
-      others = activeProducts.filter((p) => !excludeSet.has(p.product_id)).slice(0, 8);
-    }
-
-    const summaries: ProductSummaryDTO[] = others.slice(0, 8).map((p) => ({
-      product_id: p.product_id,
-      name: p.name,
-      brand: p.brand,
-      category_code: p.category.category_code,
-      category_name: p.category.category_name,
-      image_url: p.image_url || '',
-      price: p.price,
-      in_stock: p.stock_quantity > 0,
-      benchmark_score: p.benchmark_score,
-      key_specs: { ...p.specs },
-    }));
-
-    return {
-      success: true,
-      status_code: 200,
-      message: 'Lấy danh sách sản phẩm đề xuất khác thành công',
-      data: {
-        content: summaries,
-        page: 0,
-        size: summaries.length,
-        total_elements: summaries.length,
-        total_pages: 1,
-        first: true,
-        last: true,
-      },
-    };
+    return (matches.length > 0 ? matches : candidates).slice(0, 8);
   },
 };
+
+/** Số sản phẩm mỗi trang lớn nhất mà `GET /products` cho phép. */
+const MAX_PAGE_SIZE = 48;
+
+const PRODUCT_TIMEOUT_MS = 10_000;
+
+/** Chỉ khi backend không chạy mới được dùng dữ liệu giả lập. */
+const canUseSampleData = (error: unknown) => !isRequestTimeout(error) && isBackendOfflineError(error);
+
+function toProductSummary(product: AdminProductDTO): ProductSummaryDTO {
+  return {
+    product_id: product.product_id,
+    name: product.name,
+    brand: product.brand,
+    category_code: product.category.category_code,
+    category_name: product.category.category_name,
+    image_url: product.image_url || '',
+    price: product.price,
+    in_stock: product.stock_quantity > 0,
+    benchmark_score: product.benchmark_score,
+    key_specs: { ...product.specs },
+  };
+}
+
+/** Trả `null` khi sản phẩm không tồn tại hoặc đã ngừng bán. */
+async function fetchProductSummary(productId: string): Promise<ProductSummaryDTO | null> {
+  let response: AxiosResponse<ApiResponse<ProductDetailDTO>>;
+  try {
+    response = await apiClient.get(`/api/v1/products/${encodeURIComponent(productId)}`, {
+      timeout: PRODUCT_TIMEOUT_MS,
+    });
+  } catch (error) {
+    if (canUseSampleData(error)) {
+      const sample = MOCK_PRODUCTS.find((p) => p.product_id === productId);
+      return sample ? toProductSummary(sample) : null;
+    }
+    if ((error as { response?: { status?: number } }).response?.status === 404) return null;
+    throw error;
+  }
+  const detail = response.data.data;
+  return {
+    product_id: detail.product_id,
+    name: detail.name,
+    brand: detail.brand,
+    category_code: detail.category.category_code,
+    category_name: detail.category.category_name,
+    image_url: detail.image_url || '',
+    price: detail.price,
+    in_stock: detail.in_stock,
+    benchmark_score: detail.benchmark_score,
+    key_specs: { ...detail.specs },
+  };
+}
+
+/** Sản phẩm đang bán, mới nhất trước; không truyền điều kiện nào thì lấy mọi sản phẩm. */
+async function fetchNewestProducts({
+  category,
+  brands = [],
+}: {
+  category?: string;
+  brands?: string[];
+}): Promise<ProductSummaryDTO[]> {
+  // Dữ liệu có cả "LIAN LI" và "LIANLI"; Backend chỉ cho phép tối đa 10 brand
+  const brandNames = [...new Set(brands.flatMap((brand) => [brand, brand.replace(/\s/g, '')]))].slice(0, 10);
+  let response: AxiosResponse<ApiResponse<PageResponse<ProductSummaryDTO>>>;
+  try {
+    response = await apiClient.get('/api/v1/products', {
+      params: { category, brand: brandNames.join(',') || undefined, size: MAX_PAGE_SIZE },
+      timeout: PRODUCT_TIMEOUT_MS,
+    });
+  } catch (error) {
+    if (!canUseSampleData(error)) throw error;
+    return MOCK_PRODUCTS.filter(
+      (p) =>
+        p.is_active &&
+        !p.deleted_at &&
+        (!category || p.category.category_code === category) &&
+        (brandNames.length === 0 || brandNames.includes(p.brand.toUpperCase()))
+    ).map(toProductSummary);
+  }
+  return response.data.data.content;
+}
+
+/** Phần thông tin sản phẩm mà bộ lọc theo câu hỏi cần. */
+type IntentProduct = Pick<AdminProductDTO, 'name' | 'brand' | 'price' | 'description' | 'specs'> & {
+  category: { category_code: string };
+};
+
+function toIntentProduct(summary: ProductSummaryDTO): IntentProduct & { summary: ProductSummaryDTO } {
+  return {
+    name: summary.name,
+    brand: summary.brand,
+    price: summary.price,
+    specs: summary.key_specs,
+    category: { category_code: summary.category_code },
+    summary,
+  };
+}
 
 const VIETNAMESE_STOP_WORDS = new Set([
   'máy', 'tính', 'cho', 'của', 'các', 'những', 'cần', 'mua', 'tìm', 'kiếm',
@@ -1010,13 +1028,8 @@ function parsePriceConstraint(query: string): PriceConstraint | null {
   return null;
 }
 
-function applySemanticIntentFilter(
-  products: AdminProductDTO[],
-  query: string,
-  aiRecommendedText?: string
-): AdminProductDTO[] {
+function applySemanticIntentFilter<T extends IntentProduct>(products: T[], query: string): T[] {
   const qLower = query.toLowerCase().trim();
-  const aiLower = (aiRecommendedText || '').toLowerCase();
   const explicitCats = detectExplicitCategories(query);
   const explicitBrands = detectExplicitBrands(query);
   const priceConstraint = parsePriceConstraint(query);
@@ -1255,11 +1268,6 @@ function applySemanticIntentFilter(
       score += 50;
     } else if (explicitCats.includes(p.category.category_code)) {
       score += 20;
-    }
-
-    // AI recommendation boost (chỉ áp dụng cho ứng viên đã qua sàng lọc category & tier)
-    if (aiLower && (aiLower.includes(pNameLower) || aiLower.includes(p.name.toLowerCase()))) {
-      score += 30;
     }
 
     // Office & Budget boosts: ưu tiên các mẫu chip/linh kiện giá mềm, tối ưu chi phí văn phòng

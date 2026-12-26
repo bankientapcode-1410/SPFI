@@ -10,6 +10,7 @@ import {
   MAX_SLOT_QUANTITY,
 } from '@/features/pc-builder/constants/slotConfig';
 import { encodeBuildCode } from '@/features/pc-builder/utils/buildCode';
+import { extractErrorMessage } from '@/services/authService';
 import { pcBuilderService } from '@/services/pcBuilderService';
 import {
   hasUnsavedDraft,
@@ -208,11 +209,11 @@ export function useDraftSources() {
             );
           result = describeOpenedSource(label, data);
         }
-      } catch {
+      } catch (error) {
         if (controller.signal.aborted) return;
         result = {
           tone: 'warning',
-          message: `Không thể mở ${label}. Vui lòng thử lại.`,
+          message: `Không thể mở ${label}. ${extractErrorMessage(error, 'Vui lòng thử lại.')}`,
         };
       }
 

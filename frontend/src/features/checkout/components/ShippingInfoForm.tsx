@@ -1,21 +1,33 @@
 import React from 'react';
 import { DeliveryAddressFields } from '@/components/DeliveryAddressFields';
+import { FieldError } from '@/components/FieldError';
+import { INVALID_INPUT_CLASS, type useFieldErrors } from '@/hooks/useFieldErrors';
 import type { CheckoutFormState } from '../types/checkout.types';
+import type { ShippingField } from '../utils/checkoutValidation';
+
+type FieldErrors = ReturnType<typeof useFieldErrors<ShippingField>>;
 
 export interface ShippingInfoFormProps {
   values: CheckoutFormState;
-  fieldErrors: Record<string, string>;
+  errorOf: FieldErrors['errorOf'];
+  fieldProps: FieldErrors['fieldProps'];
   onChange: <K extends keyof CheckoutFormState>(
     field: K,
     value: CheckoutFormState[K]
   ) => void;
+  onFieldBlur: (field: ShippingField) => void;
 }
 
 export const ShippingInfoForm: React.FC<ShippingInfoFormProps> = ({
   values,
-  fieldErrors,
+  errorOf,
+  fieldProps,
   onChange,
+  onFieldBlur,
 }) => {
+  const renderFieldError = (field: ShippingField) => (
+    <FieldError field={field} message={errorOf(field)} />
+  );
 
   return (
     <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4 shadow-sm">
@@ -46,18 +58,11 @@ export const ShippingInfoForm: React.FC<ShippingInfoFormProps> = ({
             type="text"
             value={values.recipient_name}
             onChange={(e) => onChange('recipient_name', e.target.value)}
+            {...fieldProps('recipient_name')}
             placeholder="Nguyễn Thành Long"
-            className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-smart-blue/20 ${
-              fieldErrors.recipient_name
-                ? 'border-smart-red bg-red-50/40'
-                : 'border-slate-200 focus:border-smart-blue'
-            }`}
+            className={`w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/20 ${INVALID_INPUT_CLASS}`}
           />
-          {fieldErrors.recipient_name && (
-            <p className="text-xs font-semibold text-smart-red">
-              {fieldErrors.recipient_name}
-            </p>
-          )}
+          {renderFieldError('recipient_name')}
         </div>
 
         <div className="space-y-1">
@@ -72,18 +77,11 @@ export const ShippingInfoForm: React.FC<ShippingInfoFormProps> = ({
             type="tel"
             value={values.phone}
             onChange={(e) => onChange('phone', e.target.value)}
+            {...fieldProps('phone')}
             placeholder="0988 123 456"
-            className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-smart-blue/20 ${
-              fieldErrors.phone
-                ? 'border-smart-red bg-red-50/40'
-                : 'border-slate-200 focus:border-smart-blue'
-            }`}
+            className={`w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/20 ${INVALID_INPUT_CLASS}`}
           />
-          {fieldErrors.phone && (
-            <p className="text-xs font-semibold text-smart-red">
-              {fieldErrors.phone}
-            </p>
-          )}
+          {renderFieldError('phone')}
         </div>
       </div>
 
@@ -99,18 +97,11 @@ export const ShippingInfoForm: React.FC<ShippingInfoFormProps> = ({
           type="email"
           value={values.recipient_email}
           onChange={(e) => onChange('recipient_email', e.target.value)}
+          {...fieldProps('recipient_email')}
           placeholder="khachhang@smartpc.vn"
-          className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-smart-blue/20 ${
-            fieldErrors.recipient_email
-              ? 'border-smart-red bg-red-50/40'
-              : 'border-slate-200 focus:border-smart-blue'
-          }`}
+          className={`w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/20 ${INVALID_INPUT_CLASS}`}
         />
-        {fieldErrors.recipient_email && (
-          <p className="text-xs font-semibold text-smart-red">
-            {fieldErrors.recipient_email}
-          </p>
-        )}
+        {renderFieldError('recipient_email')}
       </div>
 
       <DeliveryAddressFields
@@ -122,11 +113,12 @@ export const ShippingInfoForm: React.FC<ShippingInfoFormProps> = ({
           street_address: values.street_address,
         }}
         errors={{
-          province: fieldErrors.province,
-          district: fieldErrors.district,
-          street_address: fieldErrors.street_address,
+          province: errorOf('province'),
+          district: errorOf('district'),
+          street_address: errorOf('street_address'),
         }}
         onFieldChange={(field, value) => onChange(field, value)}
+        onFieldBlur={onFieldBlur}
       />
 
       <div className="space-y-1">
@@ -141,14 +133,11 @@ export const ShippingInfoForm: React.FC<ShippingInfoFormProps> = ({
           rows={2}
           value={values.note}
           onChange={(e) => onChange('note', e.target.value)}
+          {...fieldProps('note')}
           placeholder="Ví dụ: Gọi trước khi giao, hỗ trợ test POST bật nguồn và bọc chống sốc..."
-          className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-smart-blue"
+          className={`w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-smart-blue ${INVALID_INPUT_CLASS}`}
         />
-        {fieldErrors.note && (
-          <p className="text-xs font-semibold text-smart-red">
-            {fieldErrors.note}
-          </p>
-        )}
+        {renderFieldError('note')}
       </div>
     </section>
   );

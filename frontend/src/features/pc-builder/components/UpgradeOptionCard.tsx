@@ -59,7 +59,7 @@ export const UpgradeOptionCard: React.FC<UpgradeOptionCardProps> = ({
           {option.rule_engine_verified && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-extrabold">
               <ShieldCheck className="w-3 h-3" />
-              Rule Engine Verified
+              Đã kiểm tra tương thích
             </span>
           )}
           {option.is_combo && (

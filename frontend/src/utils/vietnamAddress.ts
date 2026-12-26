@@ -58,6 +58,8 @@ export function getDistrictsByProvince(province: string): string[] {
   return PROVINCE_DISTRICTS[province] || [];
 }
 
+export const ADDRESS_FIELDS = ['province', 'district', 'street_address'] as const;
+
 export function formatDeliveryAddress(
   parts: DeliveryAddressParts
 ): string | undefined {

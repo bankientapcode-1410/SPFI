@@ -167,9 +167,7 @@ export const VNPayReturnPage: React.FC = () => {
           <h1 className="text-lg font-black text-smart-navy">
             Đang xác thực giao dịch VNPAY...
           </h1>
-          <p className="text-xs text-slate-500">
-            Hệ thống đang kiểm tra chữ ký bảo mật HMAC-SHA512 và đối soát đơn hàng.
-          </p>
+          <p className="text-xs text-slate-500">Vui lòng chờ trong giây lát.</p>
         </div>
       ) : verifyError || !result ? (
         <div

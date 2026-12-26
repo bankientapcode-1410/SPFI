@@ -6,12 +6,11 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { voucherService } from '@/services/voucherService';
 import { orderService, saveGuestOrderToken } from '@/services/orderService';
 import { paymentService } from '@/services/paymentService';
-import { EMAIL_REGEX, VN_PHONE_REGEX } from '@/utils/authValidation';
+import { useFieldErrors } from '@/hooks/useFieldErrors';
 import {
   formatDeliveryAddress,
   getDistrictsByProvince,
   parseDeliveryAddress,
-  validateDeliveryAddress,
 } from '@/utils/vietnamAddress';
 import type { ApiErrorDetail } from '@/features/product-catalog/types/product.types';
 import type {
@@ -19,6 +18,11 @@ import type {
   PaymentChannel,
   PaymentMethod,
 } from '../types/checkout.types';
+import {
+  SHIPPING_FIELDS,
+  validateCheckout,
+  type ShippingField,
+} from '../utils/checkoutValidation';
 import { CheckoutStepper } from '../components/CheckoutStepper';
 import { ShippingInfoForm } from '../components/ShippingInfoForm';
 import { ShippingMethodSelector } from '../components/ShippingMethodSelector';
@@ -91,7 +95,15 @@ export const CheckoutPage: React.FC = () => {
   const [idempotencyKey, setIdempotencyKey] = useState<string>(() =>
     generateIdempotencyKey()
   );
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const shippingFormRef = useRef<HTMLDivElement | null>(null);
+  const {
+    errorOf,
+    fieldProps,
+    touch,
+    revealAll,
+    showServerErrors,
+    clearServerError,
+  } = useFieldErrors<ShippingField>(validateCheckout(formState));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [compatConflictErrors, setCompatConflictErrors] = useState<
     ApiErrorDetail[]
@@ -106,12 +118,7 @@ export const CheckoutPage: React.FC = () => {
     value: CheckoutFormState[K]
   ) => {
     setFormState((prev) => ({ ...prev, [field]: value }));
-    setFieldErrors((prev) => {
-      if (!prev[field]) return prev;
-      const next = { ...prev };
-      delete next[field];
-      return next;
-    });
+    clearServerError(field as ShippingField);
   };
 
   const handlePaymentSelect = (
@@ -127,42 +134,6 @@ export const CheckoutPage: React.FC = () => {
     setIdempotencyKey(generateIdempotencyKey());
   };
 
-  const validateClientForm = (): boolean => {
-    const errors: Record<string, string> = {};
-    const nameTrim = formState.recipient_name.trim();
-    if (nameTrim.length < 2 || nameTrim.length > 100) {
-      errors.recipient_name =
-        'Vui lòng nhập họ và tên người nhận (2–100 ký tự)';
-    }
-
-    const cleanPhone = formState.phone.replace(/\s+/g, '');
-    if (!VN_PHONE_REGEX.test(cleanPhone)) {
-      errors.phone = 'Số điện thoại không hợp lệ (VD: 0988123456)';
-    }
-
-    if (!EMAIL_REGEX.test(formState.recipient_email.trim())) {
-      errors.recipient_email =
-        'Vui lòng nhập email hợp lệ để nhận xác nhận đơn hàng';
-    }
-
-    const addressErrors = validateDeliveryAddress(
-      {
-        province: formState.province,
-        district: formState.district,
-        street_address: formState.street_address,
-      },
-      { required: true }
-    );
-    Object.assign(errors, addressErrors);
-
-    if (formState.note.length > 500) {
-      errors.note = 'Ghi chú tối đa 500 ký tự';
-    }
-
-    setFieldErrors(errors);
-    return Object.keys(errors).length === 0;
-  };
-
   const handleApplyVoucher = async (code: string) => {
     const res = await voucherService.previewVoucher(code, selectedSubtotal);
     setAppliedVoucher(res.data.voucher_code, res.data.discount_amount);
@@ -176,9 +147,7 @@ export const CheckoutPage: React.FC = () => {
 
   const executeCheckout = async (forceBypass: boolean, keyOverride?: string) => {
     if (isSubmitting) return;
-    if (!validateClientForm()) {
-      return;
-    }
+    if (revealAll(shippingFormRef.current, SHIPPING_FIELDS)) return;
 
     setIsSubmitting(true);
     setStockErrors({});
@@ -294,7 +263,11 @@ export const CheckoutPage: React.FC = () => {
         setGatewayError(
           errMessage || 'Cổng thanh toán VNPAY Sandbox hiện chưa sẵn sàng.'
         );
-      } else {
+      } else if (
+        !showServerErrors(err, shippingFormRef.current, SHIPPING_FIELDS, {
+          shipping_address: 'street_address',
+        })
+      ) {
         setGeneralError(
           errMessage || 'Không thể hoàn tất đặt hàng. Vui lòng thử lại.'
         );
@@ -353,11 +326,15 @@ export const CheckoutPage: React.FC = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-8 space-y-6">
-          <ShippingInfoForm
-            values={formState}
-            fieldErrors={fieldErrors}
-            onChange={handleFieldChange}
-          />
+          <div ref={shippingFormRef}>
+            <ShippingInfoForm
+              values={formState}
+              errorOf={errorOf}
+              fieldProps={fieldProps}
+              onChange={handleFieldChange}
+              onFieldBlur={touch}
+            />
+          </div>
           <ShippingMethodSelector
             selected={formState.shipping_method}
             onSelect={(method) => handleFieldChange('shipping_method', method)}

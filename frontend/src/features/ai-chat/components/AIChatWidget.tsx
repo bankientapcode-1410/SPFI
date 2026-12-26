@@ -4,12 +4,12 @@ import {
   X,
   Send,
   RefreshCw,
-  ShieldCheck,
 } from 'lucide-react';
 import { aiChatService } from '../../../services/aiChatService';
 import { ChatAdvice, ChatMessage } from '../types/chat.types';
 import { resolveChatAdvice } from '../utils/resolveChatAdvice';
 import { ChatAdviceRenderer } from './ChatAdviceRenderer';
+import { RetryNotice } from './RetryNotice';
 import type { AskAIBuildEventDetail } from '../../pc-builder/types/builder.types';
 
 const INITIAL_MESSAGE: ChatMessage = {
@@ -31,6 +31,7 @@ Bạn đang cần tư vấn theo nhu cầu hay ngân sách nào?`,
 const textOnlyAdvice = (reply: string): ChatAdvice => ({
   reply,
   products: [],
+  hasProductError: false,
   warnings: [],
   isTruncated: false,
   isBuildVerified: false,
@@ -77,7 +78,8 @@ export function AIChatWidget() {
       setHasUnread(false);
       setTimeout(() => inputRef.current?.focus(), 150);
     }
-  }, [isOpen, messages]);
+    // Chỉ khi có tin mới, để tải lại thẻ của câu cũ không làm khung chat nhảy xuống cuối
+  }, [isOpen, messages.length]);
 
   const handleSendMessage = async (textToSend?: string) => {
     const text = (textToSend ?? inputValue).trim();
@@ -90,10 +92,11 @@ export function AIChatWidget() {
       timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
     };
 
-    const history = messagesRef.current.slice(-6).map((m) => ({
-      role: m.role,
-      content: m.content,
-    }));
+    // Bỏ câu lỗi và câu hỏi chưa được trả lời ngay trước nó
+    const history = messagesRef.current
+      .filter((m, i, all) => !m.isError && !all[i + 1]?.isError)
+      .slice(-6)
+      .map((m) => ({ role: m.role, content: m.content }));
 
     isLoadingRef.current = true;
     setMessages((prev) => [...prev, userMsg]);
@@ -106,13 +109,15 @@ export function AIChatWidget() {
         history,
       });
 
-      const advice = resolveChatAdvice(response);
+      const advice = await resolveChatAdvice(response);
 
       const assistantMsg: ChatMessage = {
         id: `assistant-${Date.now()}`,
         role: 'assistant',
         content: advice.reply,
+        question: text,
         advice,
+        response,
         timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
       };
 
@@ -121,7 +126,15 @@ export function AIChatWidget() {
         setSuggestions(response.suggestions);
       }
     } catch (err) {
-      console.error('Chat error:', err);
+      const errorMsg: ChatMessage = {
+        id: `error-${Date.now()}`,
+        role: 'assistant',
+        content: (err as Error).message,
+        question: text,
+        isError: true,
+        timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+      };
+      setMessages((prev) => [...prev, errorMsg]);
     } finally {
       isLoadingRef.current = false;
       setIsLoading(false);
@@ -129,6 +142,12 @@ export function AIChatWidget() {
         setHasUnread(true);
       }
     }
+  };
+
+  const reloadProducts = async (message: ChatMessage) => {
+    if (!message.response) return;
+    const advice = await resolveChatAdvice(message.response, message.advice);
+    setMessages((prev) => prev.map((m) => (m.id === message.id ? { ...m, advice } : m)));
   };
 
   const handleSendMessageRef = useRef(handleSendMessage);
@@ -167,7 +186,7 @@ export function AIChatWidget() {
   return (
     <>
       {/* Floating Launcher Button */}
-      <div className="fixed bottom-6 right-6 z-50">
+      <div className="print:hidden fixed bottom-6 right-6 z-50">
         {!isOpen && (
           <button
             onClick={() => setIsOpen(true)}
@@ -186,7 +205,7 @@ export function AIChatWidget() {
 
       {/* Chat Popup Box */}
       {isOpen && (
-        <div className="fixed bottom-6 right-4 sm:right-6 z-50 w-[380px] sm:w-[420px] max-w-[calc(100vw-24px)] h-[580px] max-h-[calc(100vh-100px)] bg-white rounded-2xl shadow-ink-float border border-slate-900/[0.1] flex flex-col overflow-hidden">
+        <div className="print:hidden fixed bottom-6 right-4 sm:right-6 z-50 w-[380px] sm:w-[420px] max-w-[calc(100vw-24px)] h-[580px] max-h-[calc(100vh-100px)] bg-white rounded-2xl shadow-ink-float border border-slate-900/[0.1] flex flex-col overflow-hidden">
           {/* Header */}
           <div className="bg-white text-ink-primary px-4 py-3 flex items-center justify-between border-b border-slate-900/[0.08] flex-shrink-0">
             <div className="flex items-center gap-2.5">
@@ -197,7 +216,7 @@ export function AIChatWidget() {
                 <h3 className="font-medium text-sm text-ink-primary">Trợ lý phần cứng SmartPC</h3>
                 <div className="flex items-center gap-1.5 text-xs text-ink-muted">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A] inline-block" />
-                  <span>Trực tuyến · Đối soát tương thích</span>
+                  <span>Trực tuyến</span>
                 </div>
               </div>
             </div>
@@ -235,14 +254,21 @@ export function AIChatWidget() {
                       : 'w-full bg-white text-ink-primary border border-slate-900/[0.08]'
                   }`}
                 >
-                  {msg.role === 'assistant' ? (
+                  {msg.role === 'user' ? (
+                    <p className="whitespace-pre-wrap leading-relaxed text-xs sm:text-sm">{msg.content}</p>
+                  ) : msg.isError ? (
+                    <RetryNotice
+                      role="alert"
+                      message={msg.content}
+                      onRetry={() => void handleSendMessage(msg.question)}
+                    />
+                  ) : (
                     <ChatAdviceRenderer
                       advice={msg.advice ?? textOnlyAdvice(msg.content)}
                       variant="compact"
-                      onRetry={() => void handleSendMessage(messages[idx - 1]?.content)}
+                      onRetry={() => void handleSendMessage(msg.question)}
+                      onReloadProducts={() => void reloadProducts(msg)}
                     />
-                  ) : (
-                    <p className="whitespace-pre-wrap leading-relaxed text-xs sm:text-sm">{msg.content}</p>
                   )}
                 </div>
                 <span className="text-[11px] font-mono text-ink-muted mt-1 px-1 tabular-nums">{msg.timestamp}</span>
@@ -291,6 +317,7 @@ export function AIChatWidget() {
                 type="text"
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
+                maxLength={2000}
                 placeholder="Hỏi về cấu hình PC, VGA, socket CPU"
                 className="flex-1 h-10 bg-ink-bg border border-slate-900/[0.1] focus:border-smart-blue focus:bg-white focus:outline-none rounded-[8px] px-3 text-sm text-ink-primary placeholder:text-ink-muted transition-colors duration-150 ease-smooth"
                 disabled={isLoading}
@@ -304,13 +331,6 @@ export function AIChatWidget() {
                 <Send className="w-4 h-4" strokeWidth={1.5} />
               </button>
             </form>
-            <div className="flex items-center justify-between text-[11px] text-ink-muted pt-1.5 px-0.5">
-              <span>SmartPC Hardware Advisor</span>
-              <span className="flex items-center gap-1 text-ink-secondary">
-                <ShieldCheck className="w-3.5 h-3.5 text-[#16A34A]" strokeWidth={1.5} />
-                Đối soát Rule Engine
-              </span>
-            </div>
           </div>
         </div>
       )}

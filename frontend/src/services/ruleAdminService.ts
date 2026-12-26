@@ -9,6 +9,7 @@ import {
   DryRunResult,
 } from '../features/admin/rules/types/rule.types';
 import { ApiResponse, PageResponse } from '../features/product-catalog/types/product.types';
+import { isBackendOfflineError } from './mockAuthDb';
 import { MOCK_PRODUCTS } from './mockData';
 
 // Initial mock rules for frontend standalone dev & demo fallback
@@ -218,6 +219,7 @@ export const ruleAdminService = {
       });
       return response.data;
     } catch (error) {
+      if (!isBackendOfflineError(error)) throw error;
       console.warn('[ruleAdminService.getRules] API call failed, using mock rules fallback:', error);
       let filtered = [...inMemoryRules];
 
@@ -273,6 +275,7 @@ export const ruleAdminService = {
       const response = await apiClient.get<ApiResponse<RuleSchemaMetadata>>('/api/v1/admin/rules/metadata');
       return response.data;
     } catch (error) {
+      if (!isBackendOfflineError(error)) throw error;
       console.warn('[ruleAdminService.getMetadataSchema] API call failed, using mock metadata:', error);
       return {
         success: true,
@@ -289,6 +292,7 @@ export const ruleAdminService = {
       const response = await apiClient.get<ApiResponse<CompatRule>>(`/api/v1/admin/rules/${ruleId}`);
       return response.data;
     } catch (error) {
+      if (!isBackendOfflineError(error)) throw error;
       const found = inMemoryRules.find(r => r.rule_id === ruleId);
       if (!found) throw new Error('Không tìm thấy quy tắc tương thích');
       return {
@@ -306,6 +310,7 @@ export const ruleAdminService = {
       const response = await apiClient.post<ApiResponse<CompatRule>>('/api/v1/admin/rules', request);
       return response.data;
     } catch (error) {
+      if (!isBackendOfflineError(error)) throw error;
       console.warn('[ruleAdminService.createRule] API call failed, saving to mock storage:', error);
       const newRule: CompatRule = {
         rule_id: 'r-mock-' + Date.now(),
@@ -338,6 +343,7 @@ export const ruleAdminService = {
       const response = await apiClient.put<ApiResponse<CompatRule>>(`/api/v1/admin/rules/${ruleId}`, request);
       return response.data;
     } catch (error) {
+      if (!isBackendOfflineError(error)) throw error;
       const idx = inMemoryRules.findIndex(r => r.rule_id === ruleId);
       if (idx === -1) throw new Error('Không tìm thấy quy tắc');
       const updated: CompatRule = {
@@ -372,19 +378,18 @@ export const ruleAdminService = {
       });
       return response.data;
     } catch (error) {
-      const idx = inMemoryRules.findIndex(r => r.rule_id === ruleId);
-      if (idx !== -1) {
-        inMemoryRules[idx].is_active = isActive;
-        inMemoryRules[idx].updated_at = new Date().toISOString();
-        return {
-          success: true,
-          status_code: 200,
-          message: 'Cập nhật trạng thái thành công (Mock)',
-          data: inMemoryRules[idx],
-          timestamp: new Date().toISOString(),
-        };
-      }
-      throw error;
+      if (!isBackendOfflineError(error)) throw error;
+      const rule = inMemoryRules.find(r => r.rule_id === ruleId);
+      if (!rule) throw new Error('Không tìm thấy quy tắc');
+      rule.is_active = isActive;
+      rule.updated_at = new Date().toISOString();
+      return {
+        success: true,
+        status_code: 200,
+        message: 'Cập nhật trạng thái thành công (Mock)',
+        data: rule,
+        timestamp: new Date().toISOString(),
+      };
     }
   },
 
@@ -392,6 +397,8 @@ export const ruleAdminService = {
     try {
       await apiClient.delete(`/api/v1/admin/rules/${ruleId}`);
     } catch (error) {
+      if (!isBackendOfflineError(error)) throw error;
+      if (!inMemoryRules.some(r => r.rule_id === ruleId)) throw new Error('Không tìm thấy quy tắc');
       inMemoryRules = inMemoryRules.filter(r => r.rule_id !== ruleId);
     }
   },
@@ -401,9 +408,13 @@ export const ruleAdminService = {
       const response = await apiClient.post<ApiResponse<DryRunResult>>('/api/v1/admin/rules/dry-run', request);
       return response.data;
     } catch (error) {
+      if (!isBackendOfflineError(error)) throw error;
       console.warn('[ruleAdminService.dryRun] API call failed, generating realistic mock dry-run result:', error);
       const rule = request.rule_definition;
       const testItems = request.test_items || [];
+      if (!testItems.some((item) => MOCK_PRODUCTS.some((p) => p.product_id === item.product_id))) {
+        throw new Error('Không tìm thấy linh kiện mẫu');
+      }
       const srcKey = (rule.source_spec_key || '').trim().toLowerCase();
       const tgtKey = (rule.target_spec_key || '').trim().toLowerCase();
       const srcCat = (rule.source_category || '').trim().toUpperCase();

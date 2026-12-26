@@ -16,6 +16,8 @@ import type {
 } from '@/features/pc-builder/types/builder.types';
 import { isBuilderSlotCode } from '@/features/pc-builder/constants/slotConfig';
 import type { ProductSummaryDTO } from '@/features/product-catalog/types/product.types';
+import { extractErrorMessage } from '@/services/authService';
+import { isCanceledError } from '@/services/mockAuthDb';
 import { pcBuilderService } from '@/services/pcBuilderService';
 import { usePCBuilderStore } from '@/stores/usePCBuilderStore';
 import { getProductImageFallback } from '@/utils/productImageFallback';
@@ -135,12 +137,13 @@ export const QuickFixPanel: React.FC<QuickFixPanelProps> = ({
         setErrorMsg(response.message || 'Không thể tạo gợi ý sửa lỗi.');
       }
     } catch (err) {
-      const errObj = err as { code?: string; name?: string } | null;
-      if (errObj?.code === 'ERR_CANCELED' || errObj?.name === 'AbortError') {
+      if (isCanceledError(err)) {
         return;
       }
       setResult(null);
-      setErrorMsg('Đã xảy ra lỗi khi mô phỏng linh kiện thay thế.');
+      setErrorMsg(
+        extractErrorMessage(err, 'Đã xảy ra lỗi khi mô phỏng linh kiện thay thế.')
+      );
     } finally {
       if (abortRef.current === controller) {
         abortRef.current = null;
@@ -233,11 +236,6 @@ export const QuickFixPanel: React.FC<QuickFixPanelProps> = ({
           <span className="text-xs font-extrabold text-smart-navy">
             Gợi ý thay thế tương thích
           </span>
-          {result && (
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
-              {result.evaluation_time_ms}ms
-            </span>
-          )}
         </div>
 
         <button

@@ -19,7 +19,7 @@ import { AIChatWidget } from '@/features/ai-chat/components/AIChatWidget';
 import { aiChatService } from '@/services/aiChatService';
 import { usePCBuilderStore } from '@/stores/usePCBuilderStore';
 import { PCBuilderPage } from '@/features/pc-builder/pages/PCBuilderPage';
-import { RuleDiagnosticsSidebar } from './RuleDiagnosticsSidebar';
+import { RuleDiagnosticsSidebar, buildAIPrompt } from './RuleDiagnosticsSidebar';
 import { SlotViolationBanner } from './SlotViolationBanner';
 
 const makeProduct = (
@@ -426,5 +426,75 @@ describe('RuleDiagnosticsSidebar & SlotViolationBanner (WBS 7.5.3)', () => {
     } finally {
       window.removeEventListener('smartpc:ask-ai-build', listener);
     }
+  });
+
+  it('TC-UC2-67: hiển thị CHECK_PENDING, CHECK_FAILED, unresolved_product_ids (có info) và buildAIPrompt(null)', () => {
+    const onRetry = vi.fn();
+    const { rerender } = render(
+      <RuleDiagnosticsSidebar
+        evaluation={null}
+        selectedItems={[{ product_id: 'cpu-1', quantity: 1, slot_code: 'CPU' }]}
+        gateStatus="CHECK_PENDING"
+        onFocusSlot={vi.fn()}
+      />
+    );
+    expect(screen.getByTestId('diagnostics-pending-state')).toHaveTextContent(
+      'Đang kiểm tra cấu hình'
+    );
+
+    rerender(
+      <RuleDiagnosticsSidebar
+        evaluation={null}
+        selectedItems={[{ product_id: 'cpu-1', quantity: 1, slot_code: 'CPU' }]}
+        gateStatus="CHECK_FAILED"
+        evaluationError="Server đang bảo trì."
+        onRetryEvaluate={onRetry}
+        onFocusSlot={vi.fn()}
+      />
+    );
+    const errBox = screen.getByRole('alert');
+    expect(errBox).toHaveTextContent('Chưa kiểm tra được tương thích');
+    expect(errBox).toHaveTextContent('Server đang bảo trì.');
+    fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+
+    const unresolvedWithInfo: PCBuilderEvaluateResponse = {
+      ...makeDiagnosticsEvaluation(),
+      compatibility: {
+        is_compatible: true,
+        errors: [],
+        warnings: [],
+        info: [
+          {
+            rule_id: 'r-info',
+            rule_name: 'Info',
+            severity: 'INFO',
+            message: 'Lưu ý nhẹ',
+            source_product: null,
+            target_product: null,
+          },
+        ],
+        unresolved_product_ids: ['missing-1'],
+      },
+      gate_status: 'BLOCKED_OUT_OF_STOCK',
+    };
+    rerender(
+      <RuleDiagnosticsSidebar
+        evaluation={unresolvedWithInfo}
+        selectedItems={[{ product_id: 'missing-1', quantity: 1, slot_code: 'CPU' }]}
+        onFocusSlot={vi.fn()}
+      />
+    );
+    expect(screen.getByTestId('diagnostics-unresolved-state')).toHaveTextContent(
+      '1 linh kiện chưa kiểm tra được'
+    );
+    expect(screen.queryByTestId('diagnostics-compatible-state')).not.toBeInTheDocument();
+
+    const prompt = buildAIPrompt(null, [
+      { slot_code: 'CPU', product_id: 'cpu-1', name: 'Core i5', quantity: 1, price: 5_000_000 },
+    ]);
+    expect(prompt).toContain('Chưa kiểm tra được tương thích của cấu hình này.');
+    expect(prompt).not.toContain('0W');
+    expect(prompt).not.toContain('0 LỖI');
   });
 });

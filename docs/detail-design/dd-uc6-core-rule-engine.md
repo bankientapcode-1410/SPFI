@@ -410,6 +410,8 @@ Bố cục màn hình `AdminRuleListPage.tsx` gồm 2 khu vực trực quan:
      * **Bảng Đối chiếu Kết quả Chạy thử (Detailed Comparison Result Box):**
        - Hiển thị phép đối chiếu trực quan thực tế: `[Giá trị Nguồn trích xuất] [TOÁN TỬ] [Giá trị Đích trích xuất] → PASS (Tương thích) / FAIL (Vi phạm)`.
        - Hiển thị câu thông báo lỗi sau khi nội suy biến `{source_name}`, `{source_value}`, `{target_name}`, `{target_value}` và danh sách cảnh báo thiếu specs.
+     * **Khi server trả lỗi:** hiện lý do của server, không hiện PASS / FAIL và không tự tính lại trong trình duyệt.
+3. **Lỗi API trên trang `/admin/rules`:** `ruleAdminService` chỉ dùng dữ liệu giả lập khi backend không chạy; cách báo lỗi khi tải, đổi trạng thái, xóa và chạy thử xem [Sub-DD lỗi API trang quản trị](uc5-product-catalog/dd-uc5-admin-api-errors.md) (dùng chung với UC5).
 
 ---
 
@@ -1208,6 +1210,7 @@ Phân hệ được kiểm chứng thông qua bộ Unit Test & Benchmark Test đ
 | **`TC-RE-21`** | Unit | `RANGE` với cận âm (v1.2) | `evaluate(-3, "-5-10")`, `evaluate(-7, "-10--5")`, `evaluate(11, "-5-10")` | `true`, `true`, `false`. |
 | **`TC-RE-22`** | Unit | Kẹp phân trang (v1.2) | `GET /admin/rules?size=100000&page=-1` | `Pageable` có `size = 100`, `page = 0`. |
 | **`TC-RE-23`** | Unit | `RuleValidator` đối chiếu `_sum_/_max_<field>` (v1.2) | `source_spec_key = "_sum_not_exist"` hoặc `_max_<field kiểu STRING>` | Ném `BusinessException(RULE_UNKNOWN_AGGREGATE_KEY)`. |
+| **`TC-RE-24..27`** | FE | Lỗi API và mất kết nối trên trang `/admin/rules`, khung chạy thử | Xem chi tiết trong Sub-DD `uc5-product-catalog/dd-uc5-admin-api-errors.md` | Lỗi server hiện đúng lý do, giao diện không đổi; dữ liệu giả lập chỉ dùng khi backend không chạy. |
 
 ---
 

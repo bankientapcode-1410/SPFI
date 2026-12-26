@@ -13,21 +13,21 @@ export const VectorSyncBadge: React.FC<VectorSyncBadgeProps> = ({ status, showIc
       return (
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
           {showIcon && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />}
-          <span>SYNCED</span>
+          <span>Đã đồng bộ</span>
         </span>
       );
     case 'PENDING':
       return (
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200 animate-pulse">
           {showIcon && <RefreshCw className="w-3.5 h-3.5 text-amber-600 animate-spin" />}
-          <span>PENDING</span>
+          <span>Chờ đồng bộ</span>
         </span>
       );
     case 'FAILED':
       return (
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
           {showIcon && <AlertCircle className="w-3.5 h-3.5 text-rose-600" />}
-          <span>FAILED</span>
+          <span>Lỗi đồng bộ</span>
         </span>
       );
     default:

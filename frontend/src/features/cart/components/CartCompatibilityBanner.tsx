@@ -105,9 +105,7 @@ export const CartCompatibilityBanner: React.FC<CartCompatibilityBannerProps> = (
     >
       <div className="flex items-center gap-2.5 text-emerald-800 text-xs sm:text-sm font-bold">
         <CheckCircle2 className="w-5 h-5 text-emerald-600 flex-shrink-0" />
-        <span>
-          Các linh kiện đã chọn tương thích phần cứng hoàn toàn theo Rule Engine.
-        </span>
+        <span>Các linh kiện đã chọn tương thích với nhau.</span>
       </div>
     </div>
   );

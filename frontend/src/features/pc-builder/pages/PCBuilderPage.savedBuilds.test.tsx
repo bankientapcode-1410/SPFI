@@ -12,6 +12,7 @@ import type {
 import type { ProductSummaryDTO } from '@/features/product-catalog/types/product.types';
 import { pcBuilderService } from '@/services/pcBuilderService';
 import { savedBuildService } from '@/services/savedBuildService';
+import { serverError } from '@/test/apiErrors';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { usePCBuilderStore } from '@/stores/usePCBuilderStore';
 import {
@@ -451,5 +452,20 @@ describe('PCBuilderPage: bản lưu và mã cấu hình', () => {
     );
     expect(screen.getByTestId('saved-builds-panel')).toHaveTextContent('đăng xuất để xem lại');
     expect(guestNames()).toEqual(['1:Của khách']);
+  });
+
+  it('TC-UC2-70: mở bản lưu nhận 500 giữ nguyên nháp và hiện câu lỗi của server', async () => {
+    setDraft();
+    seedGuest(makeBuild(2, 'Bản lỗi', ['cpu-saved']));
+    vi.spyOn(pcBuilderService, 'resolveShareBuild').mockRejectedValueOnce(
+      serverError(500, 'INTERNAL_SERVER_ERROR', 'Máy chủ không khôi phục được bản lưu.')
+    );
+    renderPage();
+
+    fireEvent.click(screen.getByTestId('saved-build-open-2'));
+    fireEvent.click(screen.getByTestId('replace-draft-now-btn'));
+    const notice = await screen.findByTestId('builder-share-notice');
+    expect(notice).toHaveTextContent('Không thể mở bản lưu “Bản lỗi”. Máy chủ không khôi phục được bản lưu.');
+    expect(draftIds()).toEqual(['cpu-draft']);
   });
 });

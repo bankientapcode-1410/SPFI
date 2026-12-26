@@ -12,7 +12,9 @@ import {
   isPeripheralSlotCode,
 } from '@/features/pc-builder/constants/slotConfig';
 import { BuilderSlotList } from '@/features/pc-builder/components/BuilderSlotList';
+import apiClient from '@/services/apiClient';
 import { MOCK_PRODUCTS } from '@/services/mockData';
+import { NETWORK_ERROR, serverError } from '@/test/apiErrors';
 import {
   evaluateBuildOffline,
   pcBuilderService,
@@ -389,5 +391,145 @@ describe('usePCBuilderStore (WBS 7.5.1 & 7.5.2)', () => {
     expect(resolved.resolved_items).toHaveLength(1);
     expect(resolved.resolved_items[0].slot_code).toBe('SSD_SATA');
     expect(resolved.resolved_items[0].quantity).toBe(3);
+  });
+});
+
+describe('usePCBuilderStore API errors (DD-UC2-API-ERRORS)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    usePCBuilderStore.getState().clearBuild();
+    vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    usePCBuilderStore.getState().clearBuild();
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  const knownCpu = makeProduct({
+    product_id: MOCK_PRODUCTS.find((p) => p.category.category_code === 'CPU')!.product_id,
+    category_code: 'CPU',
+    price: 5_000_000,
+  });
+
+  const unknownCpu = makeProduct({
+    product_id: 'unknown-product-not-in-mock',
+    category_code: 'CPU',
+    price: 6_000_000,
+  });
+
+  it('TC-UC2-62: lỗi 500 hoặc success=false xóa evaluation, evaluatedSignature và đặt evaluationError', async () => {
+    usePCBuilderStore.getState().selectProduct('CPU', knownCpu);
+    usePCBuilderStore.getState().setEvaluation(makeEvalResponse(5_000_000, 'READY').data);
+
+    vi.spyOn(apiClient, 'post').mockRejectedValueOnce(
+      serverError(500, 'INTERNAL_SERVER_ERROR', 'Lỗi đánh giá từ server.')
+    );
+    await usePCBuilderStore.getState().triggerEvaluate({ immediate: true });
+
+    let state = usePCBuilderStore.getState();
+    expect(state.evaluation).toBeNull();
+    expect(state.evaluatedSignature).toBeNull();
+    expect(state.evaluationError).toBe('Lỗi đánh giá từ server.');
+    expect(state.isEvaluating).toBe(false);
+    expect(state.coreSlots.CPU).toHaveLength(1);
+
+    vi.spyOn(apiClient, 'post').mockResolvedValueOnce({
+      data: { success: false, status_code: 200, message: 'Không thể tính tương thích.', data: null },
+    });
+    await usePCBuilderStore.getState().triggerEvaluate({ immediate: true });
+
+    state = usePCBuilderStore.getState();
+    expect(state.evaluation).toBeNull();
+    expect(state.evaluatedSignature).toBeNull();
+    expect(state.evaluationError).toBe('Không thể tính tương thích.');
+    expect(state.isEvaluating).toBe(false);
+  });
+
+  it('TC-UC2-63: mất kết nối trả mock với linh kiện mẫu, báo lỗi với linh kiện ngoài mock', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      vi.spyOn(apiClient, 'post').mockRejectedValue(NETWORK_ERROR);
+
+      usePCBuilderStore.getState().selectProduct('CPU', knownCpu);
+      await usePCBuilderStore.getState().triggerEvaluate({ immediate: true });
+      let state = usePCBuilderStore.getState();
+      expect(state.evaluation?.is_offline_mock).toBe(true);
+      expect(state.evaluationError).toBeNull();
+
+      usePCBuilderStore.getState().selectProduct('CPU', unknownCpu);
+      await usePCBuilderStore.getState().triggerEvaluate({ immediate: true });
+      state = usePCBuilderStore.getState();
+      expect(state.evaluation).toBeNull();
+      expect(state.evaluatedSignature).toBeNull();
+      expect(state.evaluationError).toBe(
+        'Không kết nối được máy chủ nên chưa kiểm tra được cấu hình này.'
+      );
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('TC-UC2-64: bỏ qua cancel/stale error; đổi linh kiện xóa ngay evaluationError; không lưu vào localStorage', async () => {
+    usePCBuilderStore.getState().selectProduct('CPU', knownCpu);
+    const okEval = makeEvalResponse(5_000_000, 'OK').data;
+    usePCBuilderStore.getState().setEvaluation(okEval);
+
+    // Cancel error không ghi đè evaluation đang có
+    vi.spyOn(apiClient, 'post').mockRejectedValueOnce(
+      Object.assign(new Error('canceled'), { code: 'ERR_CANCELED' })
+    );
+    await usePCBuilderStore.getState().triggerEvaluate({ immediate: true });
+    expect(usePCBuilderStore.getState().evaluation).toEqual(okEval);
+    expect(usePCBuilderStore.getState().evaluationError).toBeNull();
+
+    // Đặt trạng thái lỗi rồi đổi linh kiện -> xóa ngay evaluationError (không chờ 150ms)
+    usePCBuilderStore.setState({ evaluation: null, evaluatedSignature: null, evaluationError: 'Lỗi cũ' });
+    usePCBuilderStore.getState().selectProduct('CPU', unknownCpu);
+    expect(usePCBuilderStore.getState().evaluationError).toBeNull();
+
+    // Stale error về sau request mới -> không ghi đè
+    let rejectFirst!: (reason?: unknown) => void;
+    let resolveSecond!: (value: unknown) => void;
+    const p1 = new Promise((_, reject) => {
+      rejectFirst = reject;
+    });
+    const p2 = new Promise((resolve) => {
+      resolveSecond = resolve;
+    });
+    const postSpy = vi.spyOn(apiClient, 'post');
+    postSpy.mockReturnValueOnce(p1 as ReturnType<typeof apiClient.post>);
+    postSpy.mockReturnValueOnce(p2 as ReturnType<typeof apiClient.post>);
+
+    const call1 = usePCBuilderStore.getState().triggerEvaluate({ immediate: true });
+    const call2 = usePCBuilderStore.getState().triggerEvaluate({ immediate: true });
+
+    resolveSecond({ data: makeEvalResponse(6_000_000, 'SECOND_OK') });
+    await call2;
+    rejectFirst(serverError(500, 'INTERNAL_SERVER_ERROR', 'Lỗi cũ đến muộn.'));
+    await call1;
+
+    expect(usePCBuilderStore.getState().evaluation?.telemetry.balance_label).toBe('SECOND_OK');
+    expect(usePCBuilderStore.getState().evaluationError).toBeNull();
+
+    // Persist localStorage không chứa evaluationError hay evaluatedSignature
+    const persisted = JSON.parse(localStorage.getItem(PC_BUILDER_STORAGE_KEY) || '{}');
+    expect(persisted?.state?.evaluationError).toBeUndefined();
+    expect(persisted?.state?.evaluatedSignature).toBeUndefined();
+
+    // loadFromResolved / clearBuild reset evaluationError
+    usePCBuilderStore.setState({ evaluationError: 'Lỗi trước' });
+    usePCBuilderStore.getState().loadFromResolved(
+      [{ slot_code: 'CPU', quantity: 1, product: knownCpu }],
+      okEval
+    );
+    expect(usePCBuilderStore.getState().evaluationError).toBeNull();
+    expect(usePCBuilderStore.getState().evaluatedSignature).toBe(`${knownCpu.product_id}:1`);
+
+    usePCBuilderStore.setState({ evaluationError: 'Lỗi trước' });
+    usePCBuilderStore.getState().clearBuild();
+    expect(usePCBuilderStore.getState().evaluationError).toBeNull();
+    expect(usePCBuilderStore.getState().evaluatedSignature).toBeNull();
   });
 });

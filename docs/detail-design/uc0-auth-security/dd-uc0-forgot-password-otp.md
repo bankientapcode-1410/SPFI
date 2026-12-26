@@ -29,7 +29,7 @@
 ### 1.1. Ngoài phạm vi
 * Quy tắc mã không đổi: 6 chữ số, hiệu lực 15 phút, sai tối đa 5 lần. Hợp đồng request/response không đổi.
 * Demo offline (backend tắt) giữ nguyên, vẫn hiện mã trên màn hình vì không có nơi gửi email.
-* Email Quên mật khẩu vẫn là văn bản thuần.
+* Email Quên mật khẩu gửi dạng HTML theo chuẩn chung [dd-email-html-template-standard.md](../dd-email-html-template-standard.md) (cập nhật 2026-12-26).
 
 ---
 

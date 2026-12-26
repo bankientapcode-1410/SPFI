@@ -47,7 +47,7 @@ public class UpgradeAdviceAiNarrator {
 
     private static final String SYSTEM_PROMPT = """
             Bạn là chuyên gia tư vấn nâng cấp phần cứng của SmartPC.
-            Mọi phương án nâng cấp đưa vào đã được Rule Engine kiểm chứng tương thích và tồn kho.
+            Mọi phương án nâng cấp đưa vào đã được hệ thống kiểm chứng tương thích và tồn kho.
             NHIỆM VỤ: Chỉ giải thích bằng tiếng Việt ngắn gọn, dễ hiểu, DỰA TRÊN ĐÚNG DỮ LIỆU ĐÃ CUNG CẤP.
             TUYỆT ĐỐI không tự bịa mã sản phẩm, không thay đổi giá tiền, không đề xuất linh kiện ngoài danh sách.
             BẮT BUỘC trả về DUY NHẤT 1 đối tượng JSON hợp lệ theo mẫu:
@@ -214,7 +214,7 @@ public class UpgradeAdviceAiNarrator {
         }
 
         if (options != null && !options.isEmpty()) {
-            sb.append("Các phương án ĐÃ được Rule Engine xác thực:\n");
+            sb.append("Các phương án ĐÃ được hệ thống xác thực:\n");
             for (UpgradeOptionDTO opt : options) {
                 String parts = opt.getActions().stream()
                         .map(a -> a.getActionType() + " " + a.getSlotCode() + ": "
@@ -242,7 +242,7 @@ public class UpgradeAdviceAiNarrator {
         UpgradeGoal goal = UpgradeGoal.fromNullable(request.getGoal());
         String summary = switch (outcomeStatus) {
             case UPGRADE_AVAILABLE -> String.format(
-                    "%s (mức ước tính %.0f%%). Với ngân sách %s cho nhu cầu %s, hệ thống đã kiểm chứng %d phương án tương thích qua Rule Engine.",
+                    "%s (mức ước tính %.0f%%). Với ngân sách %s cho nhu cầu %s, hệ thống đã kiểm chứng %d phương án tương thích.",
                     analysis.getHeadline(),
                     analysis.getBottleneckPercent() != null ? analysis.getBottleneckPercent() : 0.0,
                     formatVnd(request.getBudgetVnd()),

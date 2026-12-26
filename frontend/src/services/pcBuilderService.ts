@@ -1,5 +1,6 @@
 import axios from 'axios';
 import apiClient from './apiClient';
+import { isBackendOfflineError, isCanceledError } from './mockAuthDb';
 import { MOCK_PRODUCTS } from './mockData';
 import type {
   AdminProductDTO,
@@ -692,6 +693,35 @@ export function searchSlotCandidatesOffline(
   };
 }
 
+async function postWithOfflineFallback<T>(
+  url: string,
+  body: unknown,
+  signal: AbortSignal | undefined,
+  warnMessage: string,
+  offlineMessage: string,
+  offlineFn: () => T
+): Promise<ApiResponse<T>> {
+  try {
+    const response = await apiClient.post<ApiResponse<T>>(url, body, { signal });
+    return response.data;
+  } catch (error) {
+    if (isCanceledError(error)) {
+      throw error;
+    }
+    if (!isBackendOfflineError(error)) {
+      throw error;
+    }
+    console.warn(warnMessage, error);
+    return {
+      success: true,
+      status_code: 200,
+      message: offlineMessage,
+      data: offlineFn(),
+      timestamp: new Date().toISOString(),
+    };
+  }
+}
+
 export const pcBuilderService = {
   /**
    * POST /api/v1/pc-builder/slots/{categoryCode}/candidates
@@ -702,39 +732,14 @@ export const pcBuilderService = {
     request: SlotCandidateSearchRequest = {},
     signal?: AbortSignal
   ): Promise<ApiResponse<PageResponse<CandidateProductDTO>>> {
-    try {
-      const response = await apiClient.post<ApiResponse<PageResponse<CandidateProductDTO>>>(
-        `/api/v1/pc-builder/slots/${encodeURIComponent(categoryCode)}/candidates`,
-        request,
-        { signal }
-      );
-      return response.data;
-    } catch (error) {
-      if (
-        axios.isCancel(error) ||
-        (error as { code?: string; name?: string })?.code === 'ERR_CANCELED' ||
-        (error as { name?: string })?.name === 'AbortError'
-      ) {
-        throw error;
-      }
-
-      if (axios.isAxiosError(error) && error.response && error.response.status >= 400 && error.response.status < 500) {
-        throw error;
-      }
-
-      console.warn(
-        `[pcBuilderService.searchSlotCandidates] Backend unavailable for ${categoryCode}, using offline mock candidates:`,
-        error
-      );
-      const offlinePage = searchSlotCandidatesOffline(categoryCode, request);
-      return {
-        success: true,
-        status_code: 200,
-        message: 'Lấy danh sách linh kiện ứng viên thành công (Offline Mock)',
-        data: offlinePage,
-        timestamp: new Date().toISOString(),
-      };
-    }
+    return postWithOfflineFallback(
+      `/api/v1/pc-builder/slots/${encodeURIComponent(categoryCode)}/candidates`,
+      request,
+      signal,
+      `[pcBuilderService.searchSlotCandidates] Backend unavailable for ${categoryCode}, using offline mock candidates:`,
+      'Lấy danh sách linh kiện ứng viên thành công (Offline Mock)',
+      () => searchSlotCandidatesOffline(categoryCode, request)
+    );
   },
 
   /**
@@ -745,36 +750,20 @@ export const pcBuilderService = {
     request: PCBuilderEvaluateRequest,
     signal?: AbortSignal
   ): Promise<ApiResponse<PCBuilderEvaluateResponse>> {
-    try {
-      const response = await apiClient.post<ApiResponse<PCBuilderEvaluateResponse>>(
-        '/api/v1/pc-builder/evaluate',
-        request,
-        { signal }
-      );
-      return response.data;
-    } catch (error) {
-      if (
-        axios.isCancel(error) ||
-        (error as { code?: string; name?: string })?.code === 'ERR_CANCELED' ||
-        (error as { name?: string })?.name === 'AbortError'
-      ) {
-        throw error;
+    return postWithOfflineFallback(
+      '/api/v1/pc-builder/evaluate',
+      request,
+      signal,
+      '[pcBuilderService.evaluateBuild] Backend unavailable, using offline mock evaluator:',
+      'Đánh giá cấu hình PC thành công (Offline Mock)',
+      () => {
+        const offlineData = evaluateBuildOffline(request.items || []);
+        if ((offlineData.compatibility.unresolved_product_ids?.length ?? 0) > 0) {
+          throw new Error('Không kết nối được máy chủ nên chưa kiểm tra được cấu hình này.');
+        }
+        return offlineData;
       }
-
-      if (axios.isAxiosError(error) && error.response && error.response.status >= 400 && error.response.status < 500) {
-        throw error;
-      }
-
-      console.warn('[pcBuilderService.evaluateBuild] Backend unavailable, using offline mock evaluator:', error);
-      const offlineData = evaluateBuildOffline(request.items || []);
-      return {
-        success: true,
-        status_code: 200,
-        message: 'Đánh giá cấu hình PC thành công (Offline Mock)',
-        data: offlineData,
-        timestamp: new Date().toISOString(),
-      };
-    }
+    );
   },
 
   /**
@@ -785,36 +774,14 @@ export const pcBuilderService = {
     request: QuickFixRequest,
     signal?: AbortSignal
   ): Promise<ApiResponse<QuickFixResponse>> {
-    try {
-      const response = await apiClient.post<ApiResponse<QuickFixResponse>>(
-        '/api/v1/pc-builder/quick-fix',
-        request,
-        { signal }
-      );
-      return response.data;
-    } catch (error) {
-      if (
-        axios.isCancel(error) ||
-        (error as { code?: string; name?: string })?.code === 'ERR_CANCELED' ||
-        (error as { name?: string })?.name === 'AbortError'
-      ) {
-        throw error;
-      }
-
-      if (axios.isAxiosError(error) && error.response && error.response.status >= 400 && error.response.status < 500) {
-        throw error;
-      }
-
-      console.warn('[pcBuilderService.getQuickFix] Backend unavailable, using offline quick-fix simulator:', error);
-      const offlineData = getQuickFixOffline(request);
-      return {
-        success: true,
-        status_code: 200,
-        message: 'Tạo gợi ý thay thế linh kiện thành công (Offline Mock)',
-        data: offlineData,
-        timestamp: new Date().toISOString(),
-      };
-    }
+    return postWithOfflineFallback(
+      '/api/v1/pc-builder/quick-fix',
+      request,
+      signal,
+      '[pcBuilderService.getQuickFix] Backend unavailable, using offline quick-fix simulator:',
+      'Tạo gợi ý thay thế linh kiện thành công (Offline Mock)',
+      () => getQuickFixOffline(request)
+    );
   },
 
   /**
@@ -825,36 +792,14 @@ export const pcBuilderService = {
     request: AddBuildToCartRequest,
     signal?: AbortSignal
   ): Promise<ApiResponse<AddBuildToCartResponseDTO>> {
-    try {
-      const response = await apiClient.post<ApiResponse<AddBuildToCartResponseDTO>>(
-        '/api/v1/pc-builder/add-to-cart',
-        request,
-        { signal }
-      );
-      return response.data;
-    } catch (error) {
-      if (
-        axios.isCancel(error) ||
-        (error as { code?: string; name?: string })?.code === 'ERR_CANCELED' ||
-        (error as { name?: string })?.name === 'AbortError'
-      ) {
-        throw error;
-      }
-
-      if (axios.isAxiosError(error) && error.response && error.response.status >= 400 && error.response.status < 500) {
-        throw error;
-      }
-
-      console.warn('[pcBuilderService.addBuildToCart] Backend unavailable, using offline cart gatekeeper:', error);
-      const offlineData = addBuildToCartOffline(request);
-      return {
-        success: true,
-        status_code: 200,
-        message: 'Đã xác thực và thêm cấu hình PC vào giỏ hàng (Offline Mock)',
-        data: offlineData,
-        timestamp: new Date().toISOString(),
-      };
-    }
+    return postWithOfflineFallback(
+      '/api/v1/pc-builder/add-to-cart',
+      request,
+      signal,
+      '[pcBuilderService.addBuildToCart] Backend unavailable, using offline cart gatekeeper:',
+      'Đã xác thực và thêm cấu hình PC vào giỏ hàng (Offline Mock)',
+      () => addBuildToCartOffline(request)
+    );
   },
 
   /**
@@ -865,36 +810,14 @@ export const pcBuilderService = {
     request: ResolveBuildRequest,
     signal?: AbortSignal
   ): Promise<ApiResponse<ResolveBuildResponseDTO>> {
-    try {
-      const response = await apiClient.post<ApiResponse<ResolveBuildResponseDTO>>(
-        '/api/v1/pc-builder/resolve',
-        request,
-        { signal }
-      );
-      return response.data;
-    } catch (error) {
-      if (
-        axios.isCancel(error) ||
-        (error as { code?: string; name?: string })?.code === 'ERR_CANCELED' ||
-        (error as { name?: string })?.name === 'AbortError'
-      ) {
-        throw error;
-      }
-
-      if (axios.isAxiosError(error) && error.response && error.response.status >= 400 && error.response.status < 500) {
-        throw error;
-      }
-
-      console.warn('[pcBuilderService.resolveShareBuild] Backend unavailable, using offline share resolver:', error);
-      const offlineData = resolveShareBuildOffline(request);
-      return {
-        success: true,
-        status_code: 200,
-        message: 'Khôi phục cấu hình PC chia sẻ thành công (Offline Mock)',
-        data: offlineData,
-        timestamp: new Date().toISOString(),
-      };
-    }
+    return postWithOfflineFallback(
+      '/api/v1/pc-builder/resolve',
+      request,
+      signal,
+      '[pcBuilderService.resolveShareBuild] Backend unavailable, using offline share resolver:',
+      'Khôi phục cấu hình PC chia sẻ thành công (Offline Mock)',
+      () => resolveShareBuildOffline(request)
+    );
   },
 
   /**
@@ -905,39 +828,14 @@ export const pcBuilderService = {
     request: UpgradeSuggestionRequest,
     signal?: AbortSignal
   ): Promise<ApiResponse<UpgradeSuggestionResponse>> {
-    try {
-      const response = await apiClient.post<ApiResponse<UpgradeSuggestionResponse>>(
-        '/api/v1/pc-builder/upgrade-suggestions',
-        request,
-        { signal }
-      );
-      return response.data;
-    } catch (error) {
-      if (
-        axios.isCancel(error) ||
-        (error as { code?: string; name?: string })?.code === 'ERR_CANCELED' ||
-        (error as { name?: string })?.name === 'AbortError'
-      ) {
-        throw error;
-      }
-
-      if (axios.isAxiosError(error) && error.response && error.response.status >= 400 && error.response.status < 500) {
-        throw error;
-      }
-
-      console.warn(
-        '[pcBuilderService.getUpgradeSuggestions] Backend unavailable, using offline upgrade analyzer:',
-        error
-      );
-      const offlineData = analyzeAndSuggestUpgradesOffline(request, evaluateBuildOffline);
-      return {
-        success: true,
-        status_code: 200,
-        message: 'Phân tích điểm nghẽn và đề xuất nâng cấp thành công (Offline Mock)',
-        data: offlineData,
-        timestamp: new Date().toISOString(),
-      };
-    }
+    return postWithOfflineFallback(
+      '/api/v1/pc-builder/upgrade-suggestions',
+      request,
+      signal,
+      '[pcBuilderService.getUpgradeSuggestions] Backend unavailable, using offline upgrade analyzer:',
+      'Phân tích điểm nghẽn và đề xuất nâng cấp thành công (Offline Mock)',
+      () => analyzeAndSuggestUpgradesOffline(request, evaluateBuildOffline)
+    );
   },
 };
 

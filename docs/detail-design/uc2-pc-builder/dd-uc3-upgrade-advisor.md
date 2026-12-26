@@ -7,7 +7,9 @@
 > * **Owned Files (Frontend):** `features/pc-builder/components/{UpgradeAdvisorModal,BottleneckSummaryPanel,UpgradeOptionCard}.tsx`, `features/pc-builder/utils/upgradeOfflineAnalyzer.ts`
 > * **File dùng chung được phép sửa (Write Lock Master §3.1):** `ErrorCode.java` (`BUILDER_UPGRADE_BUDGET_INVALID`), `PCBuilderController.java` (`/upgrade-suggestions`), `builder.types.ts`, `pcBuilderService.ts`, `PCBuilderPage.tsx`, `RuleDiagnosticsSidebar.tsx`
 > * **Shared / Read-only Dependencies:** `PCBuilderEvaluationService`, `PCBuilderRequestValidator`, `CompatibilityService` (`UC6`), `AggregateCalculator` (`UC6`), `ProductRepository` & `ProductMapper` (`UC5`), `LlmClient` (`UC1`), `usePCBuilderStore`, `useCartStore` (`UC4`)
-> * **Test Target:** `BuildBottleneckAnalyzerTest`, `PCBuilderUpgradeServiceTest`, `UpgradeAdviceAiNarratorTest`, `UpgradeAdvisorModal.test.tsx`, `upgradeOfflineAnalyzer.test.ts` (`TC-UC3-01` $\rightarrow$ `TC-UC3-15`)
+> * **Test Target:** `BuildBottleneckAnalyzerTest`, `PCBuilderUpgradeServiceTest`, `UpgradeAdviceAiNarratorTest`, `UpgradeAdvisorModal.test.tsx`, `upgradeOfflineAnalyzer.test.ts` (`TC-UC3-01` $\rightarrow$ `TC-UC3-15`, `TC-UC3-17`)
+> * **Trạng thái:** Đã triển khai. Riêng phần thay DeepSeek bằng FPT AI Factory (Mục 3.4, `TC-UC3-17`): **TẠM HOÃN, chưa code** (User chốt 2026-12-26: chỉ dùng Gemini). Code hiện tại vẫn để `deepseek-flash` (6s) ở vị trí cuối, bị bỏ qua khi `DEEPSEEK_API_KEY` trống
+> * **DD Check:** PASS (2026-12-26), chỉ cho phần đổi sang FPT — đã đối chiếu: `sdd.md`, `dd-uc2-pc-builder`, `dd-uc1-ai-chat`, code Backend
 
 ---
 
@@ -17,7 +19,7 @@ Hoàn thiện phần còn lại của **UC3** trực tiếp bên trong **PC Buil
 
 1. **Phân tích Điểm nghẽn (Bottleneck) & Phân khúc Linh kiện:** Chấm điểm từng linh kiện (`benchmark_score`), tính chỉ số cân bằng, tải nguồn PSU, tiềm năng nâng cấp nền tảng (`0..100`) và xác định chính xác nút thắt cổ chai (`GPU_BOUND`, `CPU_BOUND`, `RAM_LIMITED`, `STORAGE_LIMITED`, `PSU_HEADROOM_LOW`, `MISSING_GPU`, `BALANCED`).
 2. **Đề xuất Nâng cấp Xác thực bởi Rule Engine (Zero-Code):** Tìm linh kiện nâng cấp trong kho hàng (`is_active = true`, `stock_quantity > 0`) phù hợp ngân sách, chạy **mô phỏng trực tiếp qua `CompatibilityService` (`UC6`)** cho từng phương án; tự động ghép **combo đi kèm PSU** (nếu nguồn cũ không đủ tải) hoặc **combo nền tảng CPU + Mainboard (+ RAM)** (nếu đổi socket/chuẩn RAM).
-3. **Suy luận & Giải thích từ AI (Gemini $\rightarrow$ DeepSeek $\rightarrow$ Fallback):** Tái sử dụng `LlmClient` (`UC1`) với giới hạn cứng **12 giây** để sinh chẩn đoán tổng quan và giải thích lý do đề xuất từng phương án chỉ từ danh sách đã xác thực (không bịa sản phẩm); tự động chuyển sang giải thích kỹ thuật nội bộ khi không có API key hoặc timeout (`ai_fallback = true`).
+3. **Suy luận & Giải thích từ AI (Gemini $\rightarrow$ FPT AI Factory $\rightarrow$ Fallback):** Tái sử dụng `LlmClient` (`UC1`) với giới hạn cứng **12 giây** để sinh chẩn đoán tổng quan và giải thích lý do đề xuất từng phương án chỉ từ danh sách đã xác thực (không bịa sản phẩm); tự động chuyển sang giải thích kỹ thuật nội bộ khi không có API key hoặc timeout (`ai_fallback = true`).
 4. **Thao tác 1 chạm:** Áp dụng phương án lên bản nháp PC Builder, hoặc **thêm riêng các món nâng cấp vào Giỏ hàng** (đúng luồng UC3 bước 8).
 
 **Ngoài phạm vi:** Không tạo bảng DB mới, không tạo trang `/profile` riêng, không ép đăng nhập (tuân thủ `Guest-First` của `UC2` & `UC9`).
@@ -54,7 +56,7 @@ classDiagram
     PCBuilderUpgradeService --> CompatibilityService : UC6 Zero-Code
     PCBuilderUpgradeService --> ProductRepository : UC5 Catalog
     PCBuilderUpgradeService --> UpgradeAdviceAiNarrator
-    UpgradeAdviceAiNarrator --> LlmClient : UC1 Gemini/DeepSeek
+    UpgradeAdviceAiNarrator --> LlmClient : UC1 Gemini/FPT
 ```
 
 ### 2.2. Sequence Diagram
@@ -144,7 +146,7 @@ Sử dụng `benchmark_score` (`0..100`) và `specs` của linh kiện hiện c�
 
 ### 3.4. Lớp Suy luận AI (`UpgradeAdviceAiNarrator`)
 * Tái sử dụng `LlmClient` (chỉ phụ thuộc `LlmClient`, không tạo vòng phụ thuộc với `GeminiChatService`).
-* Chuỗi model nhanh: `gemini-3.5-flash-lite` (5s) $\rightarrow$ `gemini-3.1-flash-lite` (5s) $\rightarrow$ `deepseek-flash` (6s); giới hạn tổng **12 giây**; Caffeine cache 5 phút theo chữ ký `(build_signature, budget_vnd, goal, goal_note)`.
+* Chuỗi model nhanh: `gemini-3.5-flash-lite` (5s) $\rightarrow$ `gemini-3.1-flash-lite` (5s) $\rightarrow$ FPT AI Factory (10s, model lấy từ `LlmClient.fptModel()`, cấu hình ở [dd-uc1-ai-chat.md](../dd-uc1-ai-chat.md) Mục 4.5); giới hạn tổng **12 giây** không đổi, nên FPT chỉ đủ giờ khi các model Gemini lỗi ngay chứ không treo; Caffeine cache 5 phút theo chữ ký `(build_signature, budget_vnd, goal, goal_note)`.
 * Prompt yêu cầu trả về **duy nhất 1 khối JSON** (`summary`, `option_explanations`, `guidance`), ràng buộc AI chỉ giải thích đúng các `option_id` và tên sản phẩm đã được Rule Engine xác thực.
 * Khi thiếu API key, timeout, lỗi HTTP hoặc JSON không hợp lệ $\rightarrow$ `ai_fallback = true` và trả văn bản giải thích kỹ thuật tiếng Việt sinh từ dữ liệu thực (`BuildBottleneckAnalyzer` + `CompatibilityResult`), **không bao giờ trả 500**.
 
@@ -251,19 +253,19 @@ Sử dụng `benchmark_score` (`0..100`) và `specs` của linh kiện hiện c�
 * **Điểm mở (`PCBuilderPage.tsx` & `RuleDiagnosticsSidebar.tsx`):** Nút **`Tư vấn nâng cấp`** (icon `TrendingUp` / `Sparkles`), bật khi cấu hình có $\ge 1$ linh kiện; mở `UpgradeAdvisorModal`.
 * **`UpgradeAdvisorModal.tsx`:**
   1. **Thanh nhập liệu:** Chọn ngân sách (input số + chip nhanh `3tr`, `5tr`, `10tr`, `15tr`, `25tr`), chọn 4 mục tiêu (`Gaming`, `Đồ họa / Render`, `Streaming`, `Văn phòng & Đa nhiệm`), ô ghi chú nhu cầu tùy chọn, nút **"Phân tích & Đề xuất"**.
-  2. **`BottleneckSummaryPanel.tsx`:** 4 thẻ KPI (Chỉ số cân bằng, Điểm nghẽn hiện tại, Tải nguồn ước tính, Tiềm năng nâng cấp), thanh phân khúc từng linh kiện (đánh dấu đỏ linh kiện nghẽn), và hộp chẩn đoán AI (gắn nhãn `Chế độ phân tích nội bộ` khi `ai_fallback = true`).
+  2. **`BottleneckSummaryPanel.tsx`:** 4 thẻ KPI (Chỉ số cân bằng, Điểm nghẽn hiện tại, Tải nguồn ước tính, Tiềm năng nâng cấp), thanh phân khúc từng linh kiện (đánh dấu đỏ linh kiện nghẽn), và hộp chẩn đoán (`ai_fallback` và `evaluation_time_ms` chỉ có trong API, không hiển thị).
   3. **Khu vực kết quả theo `outcome_status`:**
-     * `UPGRADE_AVAILABLE`: Lưới thẻ `UpgradeOptionCard` có badge **`Rule Engine Verified`**, liệt kê các món `THAY THẾ` / `BỔ SUNG` (kèm tag `Combo đi kèm PSU` / `Combo nền tảng` khi `is_combo = true`), so sánh Trước $\rightarrow$ Sau, giải thích AI, và 2 nút:
+     * `UPGRADE_AVAILABLE`: Lưới thẻ `UpgradeOptionCard` có badge **`Đã kiểm tra tương thích`**, liệt kê các món `THAY THẾ` / `BỔ SUNG` (kèm tag `Combo đi kèm PSU` / `Combo nền tảng` khi `is_combo = true`), so sánh Trước $\rightarrow$ Sau, giải thích AI, và 2 nút:
        * **`Áp dụng vào PC Builder`:** Cập nhật thẳng bản nháp (`selectProduct` / `replaceSlotProduct`), đóng modal và hiển thị toast xác nhận.
        * **`Thêm món nâng cấp vào Giỏ hàng`:** Đưa đúng các `recommended_product` của phương án đó vào `useCartStore` (`addBuildBundle` + `syncBuildBundle`) và mở `AddToCartSuccessModal`.
      * `BUDGET_TOO_LOW`: Khung cảnh báo vàng kèm số tiền cần tích lũy thêm + nút bấm nhanh **"Thử với mức tối thiểu X₫"**.
      * `ALREADY_BALANCED`: Khung xanh thông báo cấu hình đã cân bằng tối ưu.
      * `PLATFORM_END_OF_LIFE`: Khung cảnh báo đề xuất nâng cấp trọn bộ / bắt đầu cấu hình mới + nút **"Xóa nháp để build mới"**.
-* **Offline Fallback (`upgradeOfflineAnalyzer.ts`):** Khi Backend không chạy ở Local Dev, `pcBuilderService.getUpgradeSuggestions(...)` tự động phân tích điểm nghẽn và chạy mô phỏng trên `MOCK_PRODUCTS` + `evaluateBuildOffline(...)` để giao diện vẫn hoạt động đầy đủ.
+* **Offline Fallback (`upgradeOfflineAnalyzer.ts`):** Khi Backend không chạy ở Local Dev, `pcBuilderService.getUpgradeSuggestions(...)` tự động phân tích điểm nghẽn và chạy mô phỏng trên `MOCK_PRODUCTS` + `evaluateBuildOffline(...)` để giao diện vẫn hoạt động đầy đủ. Server trả lỗi thì hiện câu lỗi và xóa phương án của lần phân tích trước ([dd-uc2-api-errors.md](dd-uc2-api-errors.md) Mục 4.3, `TC-UC3-16`).
 
 ---
 
-## 6. Kịch bản Kiểm thử (`TC-UC3-01` $\rightarrow$ `TC-UC3-15`)
+## 6. Kịch bản Kiểm thử (`TC-UC3-01` $\rightarrow$ `TC-UC3-15`, `TC-UC3-17`)
 
 | Mã TC | Lớp test | Kịch bản kiểm thử | Kết quả kỳ vọng |
 | :--- | :--- | :--- | :--- |
@@ -279,6 +281,7 @@ Sử dụng `benchmark_score` (`0..100`) và `specs` của linh kiện hiện c�
 | `TC-UC3-10` | `PCBuilderUpgradeServiceTest` | Nền tảng cũ hết CPU tương thích, combo nền tảng vượt ngân sách (Ngoại lệ 3b) | `PLATFORM_END_OF_LIFE`, có thông điệp gợi ý build mới / mức ngân sách combo |
 | `TC-UC3-11` | `PCBuilderUpgradeServiceTest` | Đầu vào rỗng hoặc `budget_vnd < 500.000` | Ném `BUILDER_EMPTY_CONFIG` (400) hoặc `BUILDER_UPGRADE_BUDGET_INVALID` (400) |
 | `TC-UC3-12` | `UpgradeAdviceAiNarratorTest` | LLM trả JSON hợp lệ vs LLM không có key / timeout | Trường hợp 1: `ai_fallback = false`, điền đúng explanation; Trường hợp 2: `ai_fallback = true`, có lời giải thích dự phòng không crash |
-| `TC-UC3-13` | `UpgradeAdvisorModal.test.tsx` | Nhập ngân sách & mục tiêu $\rightarrow$ hiển thị KPI nghẽn & thẻ phương án | Render đúng KPI, badge `Rule Engine Verified`, bảng so sánh Trước/Sau |
+| `TC-UC3-13` | `UpgradeAdvisorModal.test.tsx` | Nhập ngân sách & mục tiêu $\rightarrow$ hiển thị KPI nghẽn & thẻ phương án | Render đúng KPI, badge `Đã kiểm tra tương thích`, bảng so sánh Trước/Sau |
 | `TC-UC3-14` | `UpgradeAdvisorModal.test.tsx` | Bấm **"Áp dụng vào PC Builder"** & **"Thêm món nâng cấp vào Giỏ hàng"** | Cập nhật đúng slot trong `usePCBuilderStore` và thêm đúng món nâng cấp vào `useCartStore` |
 | `TC-UC3-15` | `UpgradeAdvisorModal.test.tsx` + `upgradeOfflineAnalyzer.test.ts` | Render trạng thái `BUDGET_TOO_LOW`, `ALREADY_BALANCED`, `PLATFORM_END_OF_LIFE` và luồng offline fallback | Hiển thị đúng banner, nút thử mức tối thiểu hoạt động, offline analyzer trả kết quả hợp lệ |
+| `TC-UC3-17` | `UpgradeAdviceAiNarratorTest` | Hai model Gemini lỗi `503`, FPT trả JSON hợp lệ; sau đó FPT cũng lỗi | Lần đầu: gọi FPT với đúng model của `fptModel()`, `ai_fallback = false`; lần sau: `ai_fallback = true`, không ném lỗi |

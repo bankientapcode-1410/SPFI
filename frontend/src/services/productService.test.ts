@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import apiClient from './apiClient';
 import { detectExplicitCategories, productService } from './productService';
 import { MOCK_CATEGORY_TREE, MOCK_PRODUCTS, MOCK_SPECS_SCHEMA } from './mockData';
+import { OFFLINE_ERRORS, serverError } from '@/test/apiErrors';
 
 describe('TC-PROD-33: SSD_SATA Catalog, Schema & Search Intent Coverage', () => {
   it('routes storage search queries cleanly between SSD_M2, SSD_SATA, and both', () => {
@@ -63,5 +64,62 @@ describe('TC-PROD-33: SSD_SATA Catalog, Schema & Search Intent Coverage', () => 
     expect(codes).toEqual(expect.arrayContaining(['brand', 'interface_type', 'capacity_gb', 'price_ranges']));
     const capGroup = res.data!.find((g) => g.code === 'capacity_gb')!;
     expect(capGroup.options.map((o) => o.value)).toEqual(['240', '480', '500', '1000', '2000']);
+  });
+});
+
+describe('productService read API errors (DD-UC5-CATALOG-API-ERRORS)', () => {
+  const KNOWN_ID = MOCK_PRODUCTS[0].product_id;
+  const UNKNOWN_ID = 'khong-ton-tai-id';
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('TC-PROD-38: 3 hàm đọc ném nguyên lỗi khi server trả 400, 404, 500 JSON', async () => {
+    const errors = [
+      serverError(400, 'PARAM_INVALID', 'Bộ lọc không hợp lệ'),
+      serverError(404, 'PROD_NOT_FOUND', 'Không tìm thấy sản phẩm'),
+      serverError(500, 'INTERNAL_SERVER_ERROR', 'Lỗi máy chủ nội bộ'),
+    ];
+
+    for (const err of errors) {
+      vi.spyOn(apiClient, 'get').mockRejectedValueOnce(err);
+      await expect(productService.getProducts({ page: 0, size: 12 })).rejects.toBe(err);
+
+      vi.spyOn(apiClient, 'get').mockRejectedValueOnce(err);
+      await expect(productService.getProductById(KNOWN_ID)).rejects.toBe(err);
+
+      vi.spyOn(apiClient, 'get').mockRejectedValueOnce(err);
+      await expect(productService.getFacets('CPU')).rejects.toBe(err);
+    }
+  });
+
+  it('TC-PROD-39: 3 hàm đọc dùng dữ liệu giả lập khi mất kết nối; ID lạ thì ném lỗi', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      for (const [, offlineErr] of OFFLINE_ERRORS) {
+        vi.spyOn(apiClient, 'get').mockRejectedValueOnce(offlineErr);
+        const listRes = await productService.getProducts({ page: 0, size: 12 });
+        expect(listRes.success).toBe(true);
+        expect(listRes.data.content.length).toBeGreaterThan(0);
+
+        vi.spyOn(apiClient, 'get').mockRejectedValueOnce(offlineErr);
+        const detailRes = await productService.getProductById(KNOWN_ID);
+        expect(detailRes.success).toBe(true);
+        expect(detailRes.data.product_id).toBe(KNOWN_ID);
+
+        vi.spyOn(apiClient, 'get').mockRejectedValueOnce(offlineErr);
+        const facetsRes = await productService.getFacets('CPU');
+        expect(facetsRes.success).toBe(true);
+        expect(facetsRes.data.length).toBeGreaterThan(0);
+      }
+
+      vi.spyOn(apiClient, 'get').mockRejectedValueOnce(OFFLINE_ERRORS[0][1]);
+      await expect(productService.getProductById(UNKNOWN_ID)).rejects.toThrow(
+        'Sản phẩm không tồn tại'
+      );
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 });

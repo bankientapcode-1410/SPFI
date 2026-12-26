@@ -1,6 +1,7 @@
-import axios from 'axios';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
+import { extractErrorMessage } from '@/services/authService';
+import { isCanceledError } from '@/services/mockAuthDb';
 import type { ProductSummaryDTO } from '@/features/product-catalog/types/product.types';
 import type {
   AllBuilderSlotCode,
@@ -68,12 +69,6 @@ function collectDistinctProductIds(
   return ids;
 }
 
-function isAbortError(error: unknown): boolean {
-  if (axios.isCancel(error)) return true;
-  const errObj = error as { code?: string; name?: string } | null;
-  return errObj?.code === 'ERR_CANCELED' || errObj?.name === 'AbortError';
-}
-
 export interface ResolvedBuilderSlotItem {
   slot_code: string;
   quantity: number;
@@ -112,6 +107,8 @@ export interface PCBuilderStoreState {
   peripherals: Record<PeripheralSlotCode, SelectedSlotItem[]>;
   evaluation: PCBuilderEvaluateResponse | null;
   isEvaluating: boolean;
+  evaluationError: string | null;
+  evaluatedSignature: string | null;
   evaluationSeq: number;
   highlightedSlotCode: string | null;
   acknowledgedWarnings: boolean;
@@ -155,6 +152,8 @@ export function hasUnsavedDraft(state: PCBuilderStoreState): boolean {
 export const usePCBuilderStore = create<PCBuilderStoreState>()(
   persist(
     (set, get) => {
+      const DEFAULT_EVAL_ERROR = 'Không kiểm tra được tương thích. Vui lòng thử lại.';
+
       const executeEvaluate = async () => {
         const items = get().getSelectedItemsInput();
         abortInFlightEvaluation();
@@ -164,6 +163,8 @@ export const usePCBuilderStore = create<PCBuilderStoreState>()(
           set({
             evaluationSeq: nextSeq,
             evaluation: null,
+            evaluatedSignature: null,
+            evaluationError: null,
             isEvaluating: false,
           });
           return;
@@ -174,6 +175,7 @@ export const usePCBuilderStore = create<PCBuilderStoreState>()(
         set({
           evaluationSeq: nextSeq,
           isEvaluating: true,
+          evaluationError: null,
         });
 
         try {
@@ -187,17 +189,29 @@ export const usePCBuilderStore = create<PCBuilderStoreState>()(
           if (response.success && response.data) {
             set({
               evaluation: response.data,
+              evaluatedSignature: getBuildSignature(items),
+              evaluationError: null,
               isEvaluating: false,
             });
           } else {
-            set({ isEvaluating: false });
+            set({
+              evaluation: null,
+              evaluatedSignature: null,
+              evaluationError: response.message?.trim() || DEFAULT_EVAL_ERROR,
+              isEvaluating: false,
+            });
           }
         } catch (error) {
           if (nextSeq !== get().evaluationSeq) {
             return;
           }
-          if (!isAbortError(error)) {
-            set({ isEvaluating: false });
+          if (!isCanceledError(error)) {
+            set({
+              evaluation: null,
+              evaluatedSignature: null,
+              evaluationError: extractErrorMessage(error, DEFAULT_EVAL_ERROR),
+              isEvaluating: false,
+            });
           }
         } finally {
           if (activeAbortController === controller) {
@@ -211,6 +225,8 @@ export const usePCBuilderStore = create<PCBuilderStoreState>()(
         peripherals: createEmptyPeripherals(),
         evaluation: null,
         isEvaluating: false,
+        evaluationError: null,
+        evaluatedSignature: null,
         evaluationSeq: 0,
         highlightedSlotCode: null,
         acknowledgedWarnings: false,
@@ -287,12 +303,14 @@ export const usePCBuilderStore = create<PCBuilderStoreState>()(
           if (isCore) {
             set({
               coreSlots: { ...coreSlots, [slotCode]: nextItems },
+              evaluationError: null,
               acknowledgedWarnings: false,
               slotNotice: null,
             });
           } else if (isPeripheralSlotCode(slotCode)) {
             set({
               peripherals: { ...peripherals, [slotCode]: nextItems },
+              evaluationError: null,
               acknowledgedWarnings: false,
               slotNotice: null,
             });
@@ -309,6 +327,7 @@ export const usePCBuilderStore = create<PCBuilderStoreState>()(
             );
             set({
               coreSlots: { ...coreSlots, [slotCode]: nextItems },
+              evaluationError: null,
               acknowledgedWarnings: false,
               slotNotice: null,
             });
@@ -319,6 +338,7 @@ export const usePCBuilderStore = create<PCBuilderStoreState>()(
             );
             set({
               peripherals: { ...peripherals, [slotCode]: nextItems },
+              evaluationError: null,
               acknowledgedWarnings: false,
               slotNotice: null,
             });
@@ -386,12 +406,14 @@ export const usePCBuilderStore = create<PCBuilderStoreState>()(
           if (isCore) {
             set({
               coreSlots: { ...coreSlots, [slotCode]: nextItems },
+              evaluationError: null,
               acknowledgedWarnings: false,
               slotNotice: null,
             });
           } else if (isPeripheralSlotCode(slotCode)) {
             set({
               peripherals: { ...peripherals, [slotCode]: nextItems },
+              evaluationError: null,
               acknowledgedWarnings: false,
               slotNotice: null,
             });
@@ -474,12 +496,14 @@ export const usePCBuilderStore = create<PCBuilderStoreState>()(
           if (isCore) {
             set({
               coreSlots: { ...coreSlots, [slotCode]: nextItems },
+              evaluationError: null,
               acknowledgedWarnings: false,
               slotNotice: null,
             });
           } else if (isPeripheralSlotCode(slotCode)) {
             set({
               peripherals: { ...peripherals, [slotCode]: nextItems },
+              evaluationError: null,
               acknowledgedWarnings: false,
               slotNotice: null,
             });
@@ -576,10 +600,36 @@ export const usePCBuilderStore = create<PCBuilderStoreState>()(
             }
           }
 
+          const loadedItems: BuildItemInput[] = [];
+          for (const code of CORE_SLOT_CODES) {
+            for (const it of nextCoreSlots[code] || []) {
+              if (it?.product?.product_id && it.quantity > 0) {
+                loadedItems.push({
+                  product_id: it.product.product_id,
+                  quantity: it.quantity,
+                  slot_code: code,
+                });
+              }
+            }
+          }
+          for (const code of PERIPHERAL_SLOT_CODES) {
+            for (const it of nextPeripherals[code] || []) {
+              if (it?.product?.product_id && it.quantity > 0) {
+                loadedItems.push({
+                  product_id: it.product.product_id,
+                  quantity: it.quantity,
+                  slot_code: code,
+                });
+              }
+            }
+          }
+
           set({
             coreSlots: nextCoreSlots,
             peripherals: nextPeripherals,
             evaluation: evaluation ?? null,
+            evaluatedSignature: evaluation ? getBuildSignature(loadedItems) : null,
+            evaluationError: null,
             isEvaluating: false,
             evaluationSeq: nextSeq,
             highlightedSlotCode: null,
@@ -606,6 +656,8 @@ export const usePCBuilderStore = create<PCBuilderStoreState>()(
             coreSlots: createEmptyCoreSlots(),
             peripherals: createEmptyPeripherals(),
             evaluation: null,
+            evaluatedSignature: null,
+            evaluationError: null,
             isEvaluating: false,
             evaluationSeq: nextSeq,
             highlightedSlotCode: null,
@@ -622,7 +674,13 @@ export const usePCBuilderStore = create<PCBuilderStoreState>()(
         },
 
         setEvaluation: (evaluation) => {
-          set({ evaluation });
+          set({
+            evaluation,
+            evaluationError: null,
+            evaluatedSignature: evaluation
+              ? getBuildSignature(get().getSelectedItemsInput())
+              : null,
+          });
         },
 
         setHighlightedSlot: (slotCode) => {

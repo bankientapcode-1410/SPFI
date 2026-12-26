@@ -15,7 +15,6 @@ export interface BottleneckSummaryPanelProps {
   analysis: BottleneckAnalysisDTO;
   aiSummary: string;
   aiGuidance: string | null;
-  aiFallback: boolean;
 }
 
 const SLOT_LABELS: Record<string, string> = {
@@ -34,7 +33,6 @@ export const BottleneckSummaryPanel: React.FC<BottleneckSummaryPanelProps> = ({
   analysis,
   aiSummary,
   aiGuidance,
-  aiFallback,
 }) => {
   const isHigh = analysis.bottleneck_severity === 'HIGH';
   const isMedium = analysis.bottleneck_severity === 'MEDIUM';
@@ -230,26 +228,16 @@ export const BottleneckSummaryPanel: React.FC<BottleneckSummaryPanelProps> = ({
           </div>
         </div>
 
-        {/* AI & Rule Engine Diagnosis Box */}
+        {/* Diagnosis Box */}
         <div className="lg:col-span-5 rounded-xl border border-blue-200 bg-blue-50/40 p-4 flex flex-col justify-between gap-3">
           <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <div className="flex items-center gap-2">
-                <span className="w-7 h-7 rounded-lg bg-smart-blue text-white flex items-center justify-center flex-shrink-0">
-                  <Bot className="w-4 h-4" />
-                </span>
-                <h3 className="text-xs font-extrabold uppercase tracking-wider text-smart-navy">
-                  Chẩn đoán &amp; Khuyến nghị
-                </h3>
-              </div>
-              {aiFallback && (
-                <span
-                  data-testid="upgrade-ai-fallback-badge"
-                  className="px-2 py-0.5 rounded-full bg-slate-200/80 text-slate-700 text-[10px] font-bold"
-                >
-                  Phân tích kỹ thuật nội bộ
-                </span>
-              )}
+            <div className="flex items-center gap-2">
+              <span className="w-7 h-7 rounded-lg bg-smart-blue text-white flex items-center justify-center flex-shrink-0">
+                <Bot className="w-4 h-4" />
+              </span>
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-smart-navy">
+                Chẩn đoán &amp; Khuyến nghị
+              </h3>
             </div>
 
             <p className="text-sm font-extrabold text-smart-navy leading-snug">
@@ -261,11 +249,6 @@ export const BottleneckSummaryPanel: React.FC<BottleneckSummaryPanelProps> = ({
                 <strong className="text-smart-blue">Gợi ý:</strong> {aiGuidance}
               </div>
             )}
-          </div>
-
-          <div className="pt-2 border-t border-blue-100 flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700">
-            <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0" />
-            <span>Mọi đề xuất đều kiểm chứng tương thích qua Rule Engine</span>
           </div>
         </div>
       </div>

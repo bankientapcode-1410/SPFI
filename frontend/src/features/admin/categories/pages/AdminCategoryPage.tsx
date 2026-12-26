@@ -11,7 +11,9 @@ import {
   Folder,
   Layers,
 } from 'lucide-react';
+import { LoadErrorNotice } from '@/components/LoadErrorNotice';
 import { CategoryTreeDTO } from '../../../product-catalog/types/product.types';
+import { extractErrorMessage } from '../../../../services/authService';
 import { categoryService } from '../../../../services/categoryService';
 import { productAdminService } from '../../../../services/productAdminService';
 import { CategoryTreeEditor } from '../components/CategoryTreeEditor';
@@ -19,6 +21,7 @@ import { CategoryTreeEditor } from '../components/CategoryTreeEditor';
 export const AdminCategoryPage: React.FC = () => {
   const [categories, setCategories] = useState<CategoryTreeDTO[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
 
   // Modal State
@@ -27,6 +30,7 @@ export const AdminCategoryPage: React.FC = () => {
 
   const loadTree = async () => {
     setIsLoading(true);
+    setLoadError(null);
     try {
       const res = await categoryService.getCategoryTree();
       if (res.success && res.data) {
@@ -37,9 +41,13 @@ export const AdminCategoryPage: React.FC = () => {
           exp[r.category_id] = true;
         });
         setExpandedIds(exp);
+      } else {
+        setCategories([]);
+        setLoadError(res.message || 'Không tải được cây danh mục');
       }
     } catch (err) {
-      console.error('Failed to load category tree:', err);
+      setCategories([]);
+      setLoadError(extractErrorMessage(err, 'Không tải được cây danh mục'));
     } finally {
       setIsLoading(false);
     }
@@ -55,7 +63,7 @@ export const AdminCategoryPage: React.FC = () => {
 
   const handleDelete = async (category: CategoryTreeDTO) => {
     if (category.children && category.children.length > 0) {
-      alert('Không thể xóa danh mục còn chứa danh mục con (C5)!');
+      alert('Không thể xóa danh mục còn chứa danh mục con!');
       return;
     }
 
@@ -68,17 +76,11 @@ export const AdminCategoryPage: React.FC = () => {
     }
 
     try {
-      const res = await productAdminService.deleteCategory(category.category_id);
-      if (res.success || res.status_code === 204) {
-        alert('Đã xóa danh mục thành công!');
-        loadTree();
-      } else {
-        alert(res.message || 'Xóa danh mục thất bại');
-      }
-    } catch (err: any) {
-      alert(
-        err?.response?.data?.message || err?.message || 'Không thể xóa danh mục đang có sản phẩm hoặc luật tương thích'
-      );
+      await productAdminService.deleteCategory(category.category_id);
+      alert('Đã xóa danh mục thành công!');
+      loadTree();
+    } catch (err) {
+      alert(extractErrorMessage(err, 'Không thể xóa danh mục đang có sản phẩm hoặc luật tương thích'));
     }
   };
 
@@ -86,22 +88,18 @@ export const AdminCategoryPage: React.FC = () => {
     <div className="max-w-6xl mx-auto px-4 py-8 space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-smart-navy flex items-center gap-2">
-            <FolderTree className="w-6 h-6 text-smart-blue" />
-            <span>Quản trị Cây Danh Mục (2 Cấp Phân Cấp)</span>
-          </h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Cấu trúc Adjacency List (Nhóm cấp 1 &rarr; Danh mục lá cấp 2). Mã category_code được tham chiếu bởi Hardware Rule Engine
-          </p>
-        </div>
+        <h1 className="text-2xl font-black text-smart-navy flex items-center gap-2">
+          <FolderTree className="w-6 h-6 text-smart-blue" />
+          <span>Quản trị Cây Danh Mục (2 Cấp)</span>
+        </h1>
 
         <button
+          disabled={Boolean(loadError)}
           onClick={() => {
             setEditingCategory(null);
             setIsModalOpen(true);
           }}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs md:text-sm font-bold bg-smart-blue hover:bg-blue-700 text-white shadow-lg shadow-blue-500/20 transition active:scale-95"
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs md:text-sm font-bold bg-smart-blue hover:bg-blue-700 text-white shadow-lg shadow-blue-500/20 transition active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <Plus className="w-4 h-4 stroke-[3]" />
           <span>Thêm danh mục mới</span>
@@ -112,7 +110,9 @@ export const AdminCategoryPage: React.FC = () => {
       <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 space-y-4">
         <div className="flex items-center justify-between pb-3 border-b border-slate-100 text-xs text-slate-500">
           <span>Danh sách phân cấp theo Nhóm &rarr; Danh mục lá</span>
-          <span className="font-semibold text-smart-blue">{categories.length} Nhóm chính</span>
+          <span className="font-semibold text-smart-blue">
+            {loadError ? '—' : `${categories.length} Nhóm chính`}
+          </span>
         </div>
 
         {isLoading ? (
@@ -120,6 +120,12 @@ export const AdminCategoryPage: React.FC = () => {
             <div className="w-6 h-6 border-2 border-smart-blue border-t-transparent rounded-full animate-spin" />
             <span>Đang tải cây danh mục...</span>
           </div>
+        ) : loadError ? (
+          <LoadErrorNotice
+            variant="card"
+            message={loadError}
+            onRetry={() => void loadTree()}
+          />
         ) : (
           <div className="space-y-3">
             {categories.map((root) => {
@@ -205,12 +211,12 @@ export const AdminCategoryPage: React.FC = () => {
                             {child.has_schema ? (
                               <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full ml-2">
                                 <ShieldCheck className="w-3 h-3 text-emerald-600" />
-                                <span>Có Schema Specs</span>
+                                <span>Có biểu mẫu thông số</span>
                               </span>
                             ) : (
                               <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full ml-2">
                                 <AlertCircle className="w-3 h-3 text-amber-600" />
-                                <span>Chưa có Schema Specs</span>
+                                <span>Chưa có biểu mẫu thông số</span>
                               </span>
                             )}
                           </div>

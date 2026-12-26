@@ -432,10 +432,6 @@ function Header() {
             </div>
 
             <div className="hidden xl:flex items-center gap-4 flex-shrink-0 text-xs text-ink-muted">
-              <span className="inline-flex items-center gap-1.5 font-mono text-ink-secondary">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A]" />
-                AI Compatibility Engine V4.2 Sẵn sàng
-              </span>
               <span className="inline-flex items-center gap-1.5">
                 <ShieldCheck className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
                 Bảo hành 36T 1 đổi 1 tận nơi
@@ -464,7 +460,7 @@ function Footer() {
               </span>
             </div>
             <p className="text-ink-muted leading-relaxed">
-              Nền tảng cấu hình và phân phối linh kiện PC chính hãng tại Việt Nam, tích hợp kiểm tra tương thích phần cứng tự động.
+              Phân phối linh kiện PC chính hãng tại Việt Nam.
             </p>
             <div className="space-y-1.5 text-ink-secondary pt-1">
               <div className="flex items-center gap-2">
@@ -491,7 +487,7 @@ function Footer() {
               </li>
               <li>
                 <Link to="/builder" className="hover:text-ink-primary transition-colors duration-150 ease-smooth">
-                  Công cụ Build PC &amp; Rule Engine
+                  PC Builder
                 </Link>
               </li>
               <li>
@@ -533,9 +529,8 @@ function Footer() {
           </div>
         </div>
 
-        <div className="pt-6 border-t border-slate-900/[0.06] flex flex-col sm:flex-row items-center justify-between gap-4 text-ink-muted">
-          <span>© 2026 SmartPC Vietnam. Phân phối linh kiện PC chính hãng.</span>
-          <span className="font-mono text-xs">MySQL 8.0 JSON Specs · Compatibility Rule Engine</span>
+        <div className="pt-6 border-t border-slate-900/[0.06] text-center sm:text-left text-ink-muted">
+          © 2026 SmartPC Vietnam. Phân phối linh kiện PC chính hãng.
         </div>
       </div>
     </footer>

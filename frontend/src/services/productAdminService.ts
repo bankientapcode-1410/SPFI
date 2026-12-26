@@ -11,11 +11,18 @@ import {
   PageResponse,
   CategoryTreeDTO,
 } from '../features/product-catalog/types/product.types';
+import { isBackendOfflineError } from './mockAuthDb';
 import { MOCK_PRODUCTS, MOCK_CATEGORY_TREE } from './mockData';
 
 // In-memory editable copy for local mock fallback
 let inMemoryProducts: AdminProductDTO[] = [...MOCK_PRODUCTS];
 let inMemoryCategories: CategoryTreeDTO[] = JSON.parse(JSON.stringify(MOCK_CATEGORY_TREE));
+
+function findMockProduct(id: string): AdminProductDTO {
+  const product = inMemoryProducts.find((p) => p.product_id === id);
+  if (!product) throw new Error('Không tìm thấy sản phẩm');
+  return product;
+}
 
 export const productAdminService = {
   /**
@@ -38,6 +45,7 @@ export const productAdminService = {
       });
       return response.data;
     } catch (error) {
+      if (!isBackendOfflineError(error)) throw error;
       console.warn('[productAdminService.getAdminProducts] API call failed, using fallback mock list:', error);
       let items = [...inMemoryProducts];
 
@@ -98,6 +106,7 @@ export const productAdminService = {
       const response = await apiClient.post<ApiResponse<AdminProductDTO>>('/api/v1/admin/products', payload);
       return response.data;
     } catch (error) {
+      if (!isBackendOfflineError(error)) throw error;
       console.warn('[productAdminService.createProduct] API call failed, using in-memory mock:', error);
       const newProduct: AdminProductDTO = {
         product_id: `prod-${Date.now()}`,
@@ -141,6 +150,7 @@ export const productAdminService = {
       const response = await apiClient.put<ApiResponse<AdminProductDTO>>(`/api/v1/admin/products/${id}`, payload);
       return response.data;
     } catch (error) {
+      if (!isBackendOfflineError(error)) throw error;
       console.warn(`[productAdminService.updateProduct] API call failed for ${id}, updating mock in-memory:`, error);
       const index = inMemoryProducts.findIndex((p) => p.product_id === id);
       if (index === -1) {
@@ -185,11 +195,9 @@ export const productAdminService = {
       });
       return response.data;
     } catch (error) {
+      if (!isBackendOfflineError(error)) throw error;
       console.warn(`[productAdminService.updateProductStatus] API failed for ${id}, using in-memory mock:`, error);
-      const product = inMemoryProducts.find((p) => p.product_id === id);
-      if (product) {
-        product.is_active = isActive;
-      }
+      findMockProduct(id).is_active = isActive;
       return {
         success: true,
         status_code: 200,
@@ -203,23 +211,15 @@ export const productAdminService = {
    * DELETE /api/v1/admin/products/{id}
    * Soft delete sản phẩm
    */
-  async deleteProduct(id: string): Promise<ApiResponse<void>> {
+  async deleteProduct(id: string): Promise<void> {
     try {
-      const response = await apiClient.delete<ApiResponse<void>>(`/api/v1/admin/products/${id}`);
-      return response.data;
+      await apiClient.delete(`/api/v1/admin/products/${id}`);
     } catch (error) {
+      if (!isBackendOfflineError(error)) throw error;
       console.warn(`[productAdminService.deleteProduct] API failed for ${id}, soft deleting in-memory:`, error);
-      const product = inMemoryProducts.find((p) => p.product_id === id);
-      if (product) {
-        product.deleted_at = new Date().toISOString();
-        product.is_active = false;
-      }
-      return {
-        success: true,
-        status_code: 204,
-        message: 'Đã xóa sản phẩm (soft delete)',
-        data: undefined as any,
-      };
+      const product = findMockProduct(id);
+      product.deleted_at = new Date().toISOString();
+      product.is_active = false;
     }
   },
 
@@ -234,11 +234,9 @@ export const productAdminService = {
       );
       return response.data;
     } catch (error) {
+      if (!isBackendOfflineError(error)) throw error;
       console.warn(`[productAdminService.triggerSyncVector] API failed for ${id}, using mock sync:`, error);
-      const product = inMemoryProducts.find((p) => p.product_id === id);
-      if (product) {
-        product.sync_status = 'SYNCED';
-      }
+      findMockProduct(id).sync_status = 'SYNCED';
       return {
         success: true,
         status_code: 200,
@@ -266,21 +264,24 @@ export const productAdminService = {
       );
       return response.data;
     } catch (error) {
+      if (!isBackendOfflineError(error)) throw error;
       console.warn('[productAdminService.triggerBatchSyncVectors] API failed, using mock batch response:', error);
-      // Mark products as SYNCED
-      productIds.forEach((id) => {
-        const prod = inMemoryProducts.find((p) => p.product_id === id);
-        if (prod) prod.sync_status = 'SYNCED';
+      const accepted = inMemoryProducts.filter((p) => productIds.includes(p.product_id));
+      accepted.forEach((p) => {
+        p.sync_status = 'SYNCED';
       });
+      const rejected = productIds
+        .filter((id) => !accepted.some((p) => p.product_id === id))
+        .map((id) => ({ product_id: id, reason: 'PROD_NOT_FOUND' }));
 
       return {
         success: true,
         status_code: 202,
-        message: `Đã tiếp nhận yêu cầu đồng bộ lại ${productIds.length} sản phẩm`,
+        message: `Đã tiếp nhận yêu cầu đồng bộ lại ${accepted.length} sản phẩm`,
         data: {
           job_id: `job-${Date.now()}`,
-          accepted: productIds.length,
-          rejected: [],
+          accepted: accepted.length,
+          rejected,
         },
       };
     }
@@ -295,6 +296,7 @@ export const productAdminService = {
       const response = await apiClient.post<ApiResponse<CategoryTreeDTO>>('/api/v1/admin/categories', payload);
       return response.data;
     } catch (error) {
+      if (!isBackendOfflineError(error)) throw error;
       console.warn('[productAdminService.createCategory] API failed, using in-memory mock:', error);
       const newCat: CategoryTreeDTO = {
         category_id: `cat-${Date.now()}`,
@@ -335,6 +337,7 @@ export const productAdminService = {
       const response = await apiClient.put<ApiResponse<CategoryTreeDTO>>(`/api/v1/admin/categories/${id}`, payload);
       return response.data;
     } catch (error) {
+      if (!isBackendOfflineError(error)) throw error;
       console.warn(`[productAdminService.updateCategory] API failed for ${id}, using mock:`, error);
       let targetNode: CategoryTreeDTO | null = null;
 
@@ -351,13 +354,15 @@ export const productAdminService = {
         return false;
       };
 
-      findAndEdit(inMemoryCategories);
+      if (!findAndEdit(inMemoryCategories) || !targetNode) {
+        throw new Error('Không tìm thấy danh mục');
+      }
 
       return {
         success: true,
         status_code: 200,
         message: 'Cập nhật danh mục thành công',
-        data: targetNode || ({} as any),
+        data: targetNode,
       };
     }
   },
@@ -366,24 +371,20 @@ export const productAdminService = {
    * DELETE /api/v1/admin/categories/{id}
    * Xóa danh mục rỗng
    */
-  async deleteCategory(id: string): Promise<ApiResponse<void>> {
+  async deleteCategory(id: string): Promise<void> {
     try {
-      const response = await apiClient.delete<ApiResponse<void>>(`/api/v1/admin/categories/${id}`);
-      return response.data;
+      await apiClient.delete(`/api/v1/admin/categories/${id}`);
     } catch (error) {
+      if (!isBackendOfflineError(error)) throw error;
       console.warn(`[productAdminService.deleteCategory] API failed for ${id}, using mock:`, error);
-      // Remove from inMemoryCategories
+      const exists = inMemoryCategories.some(
+        (c) => c.category_id === id || c.children.some((child) => child.category_id === id)
+      );
+      if (!exists) throw new Error('Không tìm thấy danh mục');
       inMemoryCategories = inMemoryCategories.filter((c) => c.category_id !== id);
       inMemoryCategories.forEach((parent) => {
         parent.children = parent.children.filter((child) => child.category_id !== id);
       });
-
-      return {
-        success: true,
-        status_code: 204,
-        message: 'Đã xóa danh mục thành công',
-        data: undefined as any,
-      };
     }
   },
 };

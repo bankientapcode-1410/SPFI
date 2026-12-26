@@ -2,10 +2,13 @@
 ## Phân hệ: Chat Tư Vấn Phần Cứng Với AI (UC1 & WBS 7.3)
 
 * **Mã tài liệu:** `DD-UC1-AI-CHAT`
-* **Phiên bản:** `v1.1` (2026-12-24): sửa câu trả lời bị cắt, giảm thời gian chờ, kiểm tra cấu hình ở server, chat popup hiển thị giống trang tìm kiếm AI, DeepSeek làm lớp dự phòng.
+* **Phiên bản:** `v1.3` (2026-12-26): FPT AI Factory thay DeepSeek làm lớp dự phòng (Mục 4.5). **Trạng thái v1.3:** TẠM HOÃN, chưa code (User chốt 2026-12-26: chỉ dùng Gemini, vì FPT hay treo). Code hiện tại xem ghi chú ở Mục 4.5.
+  * `v1.2` (2026-12-26): thẻ sản phẩm và "Sản phẩm đề xuất khác" lấy từ API, server lỗi thì hiện câu lỗi (Mục 4.8). Đã triển khai (2026-12-26), chỉ sửa Frontend.
+  * `v1.1` (2026-12-24): sửa câu trả lời bị cắt, giảm thời gian chờ, kiểm tra cấu hình ở server, chat popup hiển thị giống trang tìm kiếm AI, DeepSeek làm lớp dự phòng.
 * **Phân hệ (Package):** `com.smartpc.modules.ai` (Backend) & `src/features/ai-chat` (Frontend)
 * **Liên kết Use-Case:** `UC1` (Chat với AI & Tư vấn cấu hình phần cứng thông minh).
 * **Liên kết WBS:** `7.3 Tìm kiếm Ngữ nghĩa & AI Chat (UC1)` (`7.3.1` $\rightarrow$ `7.3.4`).
+* **DD Check:** PASS (2026-12-26, v1.3) — đã đối chiếu: `sdd.md`, `dd-uc2-pc-builder`, `dd-uc3-upgrade-advisor`, code Backend, cấu hình, API của FPT. v1.2: PASS (2026-12-26) — `sdd.md`, `dd-uc5-catalog-api-errors`, `dd-uc5-admin-api-errors`, `dd-frontend-ui-standards`, code Frontend / Backend, API đang chạy
 
 ---
 
@@ -18,7 +21,7 @@ Phân hệ **Chat AI Tư vấn Phần cứng** là tính năng tương tác hộ
 ### 1.1. Mục tiêu Kỹ thuật & Nghiệp vụ
 1. **Trả lời nhanh và trọn vẹn:** Mục tiêu trung vị $\le$ 6 giây cho câu hỏi build PC, giới hạn cứng 25 giây ở server. Không trả câu bị cắt như một câu hoàn chỉnh. Chuỗi model và cách xử lý lỗi ở Mục 4.5.
 2. **Kho Hàng Ràng Buộc (Inventory-Grounded System Prompt):** Đưa danh sách sản phẩm thực tế (Tên, Hãng, Giá niêm yết, Tồn kho, Thông số chính) vào ngữ cảnh hệ thống. Ép buộc LLM chỉ tư vấn các mã hàng đang mở bán tại SmartPC và khéo léo điều hướng sang sản phẩm tương đương nếu khách hỏi mặt hàng chưa có.
-3. **Cơ chế Fallback an toàn (Graceful Degradation):** Nếu hết giới hạn 25 giây, chưa cấu hình `GEMINI_API_KEY`, API gặp lỗi mạng hoặc vượt hạn mức (quota limit), hệ thống tự động phản hồi câu tư vấn gợi ý sẵn có từ kho hàng, tuyệt đối không làm crash ứng dụng hay trả về mã lỗi 500 cho người dùng.
+3. **Cơ chế Fallback an toàn (Graceful Degradation):** Nếu hết giới hạn 25 giây, chưa cấu hình `GEMINI_API_KEY` và `FPT_API_KEY`, API gặp lỗi mạng hoặc vượt hạn mức (quota limit), hệ thống tự động phản hồi câu tư vấn gợi ý sẵn có từ kho hàng, không trả lỗi 500 vì AI hỏng. Lỗi khác ở server (VD: mất CSDL) vẫn là lỗi, và giao diện hiện câu lỗi (Mục 4.8).
 4. **Giao diện trực quan (Floating Chat Widget):** Người dùng có thể bật/tắt hộp thoại chat ở bất kỳ trang nào (Storefront, Chi tiết SP, PC Builder), hỗ trợ các câu hỏi mẫu gợi ý (Quick Suggestion Chips). Câu trả lời dùng chung bộ hiển thị với trang `/ai-search` (Mục 4.7).
 
 ### 1.2. Cấu trúc Package & Thư mục
@@ -29,7 +32,7 @@ backend/src/main/java/com/smartpc/modules/ai/
 │   └── AIChatController.java              # REST API: POST /api/v1/ai/chat
 ├── service/
 │   ├── GeminiChatService.java             # Điều phối: chuỗi model, cooldown, cache, sửa cấu hình, fallback
-│   ├── LlmClient.java                     # Gọi HTTP tới Gemini / DeepSeek, timeout tổng, đọc kết quả
+│   ├── LlmClient.java                     # Gọi HTTP tới Gemini / FPT AI Factory, timeout tổng, đọc kết quả
 │   ├── BuildFeasibilityCalculator.java    # Tính bộ PC rẻ nhất từ kho để đưa vào prompt (Mục 4.6)
 │   └── BuildAdviceValidator.java          # Kiểm tra ngân sách, card màn hình, tương thích (Mục 4.6)
 └── dto/
@@ -42,15 +45,17 @@ frontend/src/
 │   ├── components/
 │   │   ├── AIChatWidget.tsx               # Floating Chat Launcher & Chat Box Popup
 │   │   ├── ChatAdviceRenderer.tsx         # Hiển thị câu tư vấn + thẻ sản phẩm (dùng chung, variant page/compact)
-│   │   └── ChatProductCard.tsx            # Thẻ sản phẩm trong câu tư vấn
+│   │   ├── ChatProductCard.tsx            # Thẻ sản phẩm trong câu tư vấn
+│   │   └── RetryNotice.tsx                # Dòng thông báo kèm nút "Thử lại" (dùng chung cho các lỗi ở Mục 4.8)
 │   ├── pages/
 │   │   └── AISearchPage.tsx               # Trang /ai-search
 │   ├── utils/
-│   │   └── resolveChatAdvice.ts           # ChatResponse -> nội dung sạch + sản phẩm (dùng chung)
+│   │   └── resolveChatAdvice.ts           # ChatResponse -> nội dung + sản phẩm lấy từ API (dùng chung)
 │   └── types/
 │       └── chat.types.ts                  # TypeScript interfaces cho hội thoại
 └── services/
-    └── aiChatService.ts                   # Axios client gọi /api/v1/ai/chat kèm Mock Fallback
+    ├── aiChatService.ts                   # Gọi /api/v1/ai/chat; câu tư vấn mẫu khi backend không chạy
+    └── productService.ts                  # getRecommendedProducts, getOtherRecommendedProducts (Mục 4.8)
 ```
 
 ---
@@ -75,6 +80,7 @@ classDiagram
 
     class LlmClient {
         +isConfigured(Provider provider) boolean
+        +fptModel() String
         +call(ModelOption option, String system, List~Turn~ turns, Duration timeout) ModelReply
     }
 
@@ -122,7 +128,8 @@ sequenceDiagram
     participant Widget as AIChatWidget (React)
     participant Ctrl as AIChatController (Spring Boot)
     participant Svc as GeminiChatService
-    participant Gemini as Gemini / DeepSeek API
+    participant Gemini as Gemini / FPT API
+    participant Prod as ProductController
 
     User->>Widget: Nhập câu hỏi (hoặc bấm Quick Chip)
     Widget->>Ctrl: POST /api/v1/ai/chat { message, history }
@@ -130,7 +137,7 @@ sequenceDiagram
 
     alt Có ít nhất một API key
         loop Từng model không cooldown, còn thời gian trong 25s
-            Svc->>Gemini: Gọi model (8192 token đầu ra)
+            Svc->>Gemini: Gọi model (8192 token đầu ra, FPT 900)
             alt Trả lời hoàn tất
                 Gemini-->>Svc: Câu trả lời đầy đủ
             else Bị cắt / lỗi HTTP / timeout
@@ -139,16 +146,21 @@ sequenceDiagram
         end
         Svc->>Svc: BuildAdviceValidator.validate()
         opt Cấu hình sai và mới dùng <= 8s
-            Svc->>Gemini: Gọi lại 1 lần kèm lỗi cần sửa
+            Svc->>Gemini: Gọi lại Gemini 1 lần kèm lỗi cần sửa
         end
         Svc-->>Ctrl: ChatResponse { reply, recommended_product_ids, warnings }
         Ctrl-->>Widget: 200 OK
+        Widget->>Prod: GET /api/v1/products/{id} cho từng mã
+        Prod-->>Widget: Giá, tồn kho hiện tại (404 thì bỏ thẻ)
         Widget-->>User: Câu tư vấn + thẻ sản phẩm
     else Chưa cấu hình API key nào (Chế độ Local Dev)
         Svc->>Svc: generateFallbackResponse(userMessage)
         Svc-->>Ctrl: ChatResponse { reply: localMockText, isFallback: true }
         Ctrl-->>Widget: 200 OK
         Widget-->>User: Hiển thị câu trả lời mẫu thông minh
+    else Server trả lỗi hoặc quá 30 giây
+        Ctrl-->>Widget: 4xx / 5xx có JSON
+        Widget-->>User: Câu lỗi + nút "Thử lại"
     end
 ```
 
@@ -157,7 +169,7 @@ sequenceDiagram
 ## 4. Thiết kế Chi tiết Logic & Prompt Engineering (Store Catalog Grounding)
 
 ### 4.1. Cơ chế Đưa Kho hàng vào Ngữ cảnh (Inventory Grounding)
-Nhằm đảm bảo AI **chỉ tập trung tư vấn những mặt hàng website đang kinh doanh và có sẵn trong kho**, hệ thống trích xuất thông tin các sản phẩm active (`ProductRepository.findByIsActiveTrueAndDeletedAtIsNull()` hoặc `MOCK_PRODUCTS`) và tạo khối dữ liệu `[DANH SÁCH MẶT HÀNG ĐANG CÓ SẴN TRONG KHO SMARTPC]`.
+Nhằm đảm bảo AI **chỉ tập trung tư vấn những mặt hàng website đang kinh doanh và có sẵn trong kho**, hệ thống trích xuất thông tin các sản phẩm active (`ProductRepository.findByIsActiveTrueAndDeletedAtIsNull()`; `MOCK_PRODUCTS` khi Frontend chạy dev không có backend) và tạo khối dữ liệu `[DANH SÁCH MẶT HÀNG ĐANG CÓ SẴN TRONG KHO SMARTPC]`.
 
 Khối dữ liệu này được chèn trực tiếp vào phần `systemInstruction` cùng bộ quy tắc nghiêm ngặt:
 1. **Chỉ được tư vấn sản phẩm trong kho**: Tuyệt đối không đề xuất, bịa đặt hoặc khuyên người dùng mua các linh kiện không nằm trong danh mục đang bán.
@@ -184,19 +196,14 @@ QUY TẮC BẮT BUỘC VỀ KHO HÀNG & TƯ VẤN:
 
 ### 4.3. Xử lý Định dạng Payload Gọi Gemini API
 
-* Endpoint: `https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={API_KEY}`
+* Endpoint: `https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`
 * Request Body gửi sang Gemini:
 ```json
 {
   "systemInstruction": {
     "parts": [{ "text": "Hệ thống prompt chuyên gia SmartPC kèm danh mục kho hàng..." }]
   },
-  "contents": [
-    {
-      "role": "user",
-      "parts": [{ "text": "Tin nhắn của khách hàng" }]
-    }
-  ],
+  "contents": [{ "role": "user", "parts": [{ "text": "Tin nhắn của khách hàng" }] }],
   "generationConfig": {
     "temperature": 0.7,
     "topK": 40,
@@ -212,9 +219,9 @@ QUY TẮC BẮT BUỘC VỀ KHO HÀNG & TƯ VẤN:
 
 ### 4.4. Cơ chế Semantic Intent Mapping cho Lưới Sản Phẩm (Screen 2a)
 Khi người dùng tìm kiếm bằng câu tự nhiên trên màn hình `/ai-search` (ví dụ: *"Card chiến LOL ngon"*, *"CPU render video đồ họa"*):
-1. **Phân tích Intent Danh mục:** Quét từ khóa tự nhiên để nhận diện danh mục phần cứng chính (`GPU`, `CPU`, `RAM`, `MOTHERBOARD`, `SSD_M2`, `PSU`, `CASE`, `CPU_COOLER`).
-2. **Khớp nối sản phẩm AI đề xuất:** Quét các tên mã linh kiện được AI đề xuất trong câu trả lời (`aiData.reply`), trích xuất sản phẩm thực tế trong kho hàng và đẩy lên đầu danh sách hiển thị.
-3. **Fallback hiển thị:** Nếu không tìm thấy tên chính xác bằng chuỗi thô, tự động nạp các sản phẩm thuộc danh mục nhận diện được hoặc theo mức ngân sách, đảm bảo lưới sản phẩm không bao giờ bị rỗng 0 kết quả khi người dùng tìm kiếm theo ngữ cảnh.
+1. **Nhận diện danh mục:** `detectExplicitCategories(query)` tìm danh mục được nhắc tới trong câu hỏi. Không có thì dùng danh mục của các sản phẩm AI vừa đề xuất; vẫn không có thì lấy 48 sản phẩm mới nhất, theo hãng nếu câu hỏi có nêu hãng.
+2. **Lấy sản phẩm từ API** theo các danh mục đó (Mục 4.8), rồi lọc theo giá, hãng, dòng, thông số trong câu hỏi (`applySemanticIntentFilter`). Lọc ở Frontend vì `GET /api/v1/products` hiện bỏ qua tham số `search`.
+3. **Bổ sung cho đủ 8:** thêm sản phẩm cùng danh mục, điểm benchmark cao trước; không thêm danh mục khác. Bỏ các sản phẩm đã có trong câu tư vấn.
 
 ### 4.5. Tốc độ & Câu trả lời Trọn vẹn (v1.1)
 
@@ -229,26 +236,31 @@ Khi người dùng tìm kiếm bằng câu tự nhiên trên màn hình `/ai-sea
 | `gemini-3-flash-preview`, `low`, 8192 token | 11,4s | `STOP`, đủ nội dung và JSON |
 | `gemini-3.5-flash`, `gemini-3.6-flash` | — | 503 ở mọi lần thử; log cũ có nhiều lần treo đủ 30s |
 
-**Chuỗi model** (hằng số `MODEL_CHAIN`):
+> **v1.3 đang tạm hoãn.** Mọi nội dung về FPT trong tài liệu này (gồm `TC-CHAT-17`, `18`, `26`–`28`) là thiết kế chưa code. Code hiện tại dùng hằng số `MODEL_CHAIN`: `gemini-3.5-flash-lite` (8s) → `gemini-3.1-flash-lite` (7s) → `deepseek-flash` (12s, bị bỏ qua khi `DEEPSEEK_API_KEY` trống) → `gemini-3-flash-preview` (15s).
+
+**Chuỗi model** (`GeminiChatService.defaultChain(llmClient.fptModel())`):
 
 | Thứ tự | Nhà cung cấp | Model | Thinking | Timeout |
 | :--- | :--- | :--- | :--- | :--- |
 | 1 | Gemini | `gemini-3.5-flash-lite` | `low` | 8s |
 | 2 | Gemini | `gemini-3.1-flash-lite` | `low` | 7s |
-| 3 | DeepSeek (dự phòng) | `deepseek-flash` | tắt (`thinking.type = disabled`) | 12s |
-| 4 | Gemini | `gemini-3-flash-preview` | `low` | 15s |
+| 3 | Gemini | `gemini-3-flash-preview` | `low` | 15s |
+| 4 | FPT AI Factory (dự phòng) | `Qwen4-35B-A3B` (đổi bằng `FPT_MODEL`) | tắt (`thinking.type = disabled`) | 20s |
 
-DeepSeek đứng trước model Gemini cuối: khi Gemini nghẽn, các model của Gemini thường nghẽn cùng lúc, và timeout của hai model đầu (tối đa 15s) vẫn chừa ít nhất 10s cho DeepSeek. Nhà cung cấp chưa có key thì bị bỏ qua.
+FPT đứng cuối (DeepSeek trước đây đứng thứ 3) vì chậm và có lúc treo, không được lấy mất thời gian của Gemini. Gemini lỗi ngay (hết hạn mức, 503) thì FPT còn hơn 20 giây; Gemini treo thì FPT gần như hết giờ và khách nhận câu dự phòng của server. Nhà cung cấp chưa có key thì bị bỏ qua.
 
-* **DeepSeek:** `POST https://api.deepseek.com/chat/completions`, header `Authorization: Bearer`, `max_tokens = 8192`. Key nằm ở biến `DEEPSEEK_API_KEY` trong `.env` (không đưa vào git), chỉ backend đọc; không tạo biến `VITE_*` cho key này.
-* Ngày 2026-12-24, key DeepSeek hợp lệ nhưng tài khoản hết số dư (HTTP 402), nên chưa có số đo tốc độ thật của DeepSeek.
+* **FPT AI Factory** thay DeepSeek (tài khoản hết số dư, HTTP 402): `POST {FPT_BASE_URL}/chat/completions` theo chuẩn OpenAI, header `Authorization: Bearer`, `max_tokens = 900`. Ba biến trong `.env` (không đưa vào git), chỉ backend đọc, không tạo biến `VITE_*`: `FPT_API_KEY` (trống thì bỏ qua FPT), `FPT_BASE_URL` (mặc định `https://token-api.fpt.ai/v1`), `FPT_MODEL` (mặc định `Qwen4-35B-A3B`); hai biến sau để trống cũng dùng mặc định. Xóa `DEEPSEEK_API_KEY`.
+* **Chỉ dùng model key cho phép** (User chốt 2026-12-26, không nạp tiền): trong 30 model chat đã thử, 28 model trả 403, `Qwen4-35B-A3B` trả lời được, `GLM-5.4` chưa lần nào trả lời được (báo quá tải 529 hoặc quá giờ).
+* **Số đo `Qwen4-35B-A3B` ngày 2026-12-26:** lúc FPT rảnh, câu một dòng mất 0,6–2,6 giây, câu trả lời đầy đủ mất 15–37 giây (669–2.011 token). Sau đó FPT treo: từ 13:35 đến 13:42 cả 12 lần gọi, kể cả câu một dòng, không trả lời xong trong 25–30 giây; lúc 13:43 câu một dòng mất 38,9 giây, trong khi Gemini mất 4,6 giây. FPT vì vậy chỉ giúp được khi Gemini lỗi đúng lúc FPT rảnh. **Chưa đo được** prompt rút gọn cho câu build PC và prompt của UC3 trên FPT; phải đo lại ở Cổng 3.
 
-1. **Giới hạn tổng 25 giây:** timeout mỗi lần gọi = `min(timeout của model, thời gian còn lại)`, tính cho cả lần gọi chứ không phải mỗi lần đọc (DeepSeek gửi dòng trống giữ kết nối khi quá tải). Hết giờ thì trả fallback.
-2. **Cooldown trong bộ nhớ server:** 429 nghỉ 30 phút nếu hết hạn mức ngày, còn lại nghỉ 60 giây; 400–404 (gồm 402 hết số dư) nghỉ 10 phút; 5xx nghỉ 45 giây; timeout hoặc lỗi mạng nghỉ 15 giây (một lần treo chưa đủ để kết luận model hỏng). Model đang nghỉ bị bỏ qua ngay.
-3. **Câu trả lời chưa hoàn tất** (Gemini `finishReason` khác `STOP`, DeepSeek `finish_reason` khác `stop`): thử model kế tiếp. Nếu không model nào trả đủ, dùng bản dài nhất đã nhận và đặt `is_truncated = true`; giao diện ghi rõ câu trả lời bị ngắt và có nút thử lại.
+1. **Giới hạn tổng 25 giây:** timeout mỗi lần gọi = `min(timeout của model, thời gian còn lại)`, tính cho cả lần gọi chứ không phải mỗi lần đọc (server có thể gửi dòng trống để giữ kết nối khi quá tải). Hết giờ thì trả fallback.
+2. **Cooldown trong bộ nhớ server:** 429 nghỉ 30 phút nếu hết hạn mức ngày, còn lại nghỉ 60 giây; 400–404 (gồm 402 hết số dư, 403 model không được phép) nghỉ 10 phút; 5xx nghỉ 45 giây; timeout hoặc lỗi mạng nghỉ 15 giây (một lần treo chưa đủ để kết luận model hỏng). Riêng FPT chờ từ 10 giây mà không có câu trả lời thì nghỉ 2 phút, kể cả khi bị cắt vì hết giới hạn tổng, vì các đợt treo của FPT kéo dài nhiều phút. Model đang nghỉ bị bỏ qua ngay.
+3. **Câu trả lời chưa hoàn tất** (Gemini `finishReason` khác `STOP`, FPT `finish_reason` khác `stop`): thử model kế tiếp. Nếu không model nào trả đủ, dùng bản dài nhất đã nhận và đặt `is_truncated = true`; giao diện ghi rõ câu trả lời bị ngắt và có nút thử lại.
 4. **Cache 5 phút (Caffeine, tối đa 200 mục):** chỉ áp dụng khi `history` rỗng và câu trả lời đầy đủ, không phải fallback, không có cảnh báo. Khóa là câu hỏi đã trim và viết thường.
 5. **Frontend không gọi trùng:** các lần gọi cùng câu hỏi, không có `history`, đang chạy thì dùng chung một Promise (React StrictMode hiện gửi 2 request mỗi lần tìm). `AISearchPage` bỏ kết quả của truy vấn cũ khi người dùng đã tìm câu mới.
-6. **Frontend tin kết quả backend:** `aiChatService` gọi backend với timeout 30 giây; backend trả `ChatResponse` hợp lệ, kể cả fallback, thì dùng luôn. Chỉ gọi thẳng Gemini (3 model Gemini ở bảng trên, không có DeepSeek) khi đồng thời: đang chạy dev (`import.meta.env.DEV`) và backend không phản hồi (lỗi mạng, hoặc lỗi 5xx không có body `ApiResponse`). Bản build production không được chứa `VITE_GEMINI_API_KEY`.
+6. **Frontend tin kết quả backend:** `aiChatService` gọi backend với timeout 30 giây; backend trả `ChatResponse` hợp lệ, kể cả fallback, thì dùng luôn. Chỉ gọi thẳng Gemini (3 model Gemini ở bảng trên, không có FPT) khi đồng thời: đang chạy dev (`import.meta.env.DEV`) và backend không chạy (Mục 4.8). Bản build production không được chứa `VITE_GEMINI_API_KEY`.
+7. **FPT trả lời ngắn:** model viết khoảng 50 token/giây, nên riêng FPT nhận prompt rút gọn: bỏ `[ID: ...]` trong danh mục và bỏ quy tắc 11 (tách thành hằng `PRODUCT_IDS_RULE`, chỉ ghép cho Gemini), thêm `CONCISE_RULES` ở cuối: tối đa 150 từ, mỗi sản phẩm một dòng gồm tên chép nguyên văn, giá và lý do tối đa 8 từ, cấu hình thì thêm dòng tổng giá, không kèm khối JSON. Server lấy mã sản phẩm bằng bước dò theo tên đã có trong `findRecommendedProducts`, nên thẻ sản phẩm và kiểm tra ở Mục 4.6 vẫn chạy; tên chép sai thì chỉ mất thẻ của món đó.
+8. **File được sửa ở v1.3:** `LlmClient`, `GeminiChatService`, `UpgradeAdviceAiNarrator` ([dd-uc3-upgrade-advisor.md](uc2-pc-builder/dd-uc3-upgrade-advisor.md) Mục 3.4), `application.yml` (`smartpc.ai.fpt.api-key`, `base-url`, `model`), `docker-compose.yml`, `.env.example` và 3 class test `GeminiChatServiceTest`, `GeminiChatServiceModelChainTest`, `UpgradeAdviceAiNarratorTest`. `Provider.DEEPSEEK` đổi thành `Provider.FPT`.
 
 ### 4.6. Kiểm tra Cấu hình ở Server (`BuildAdviceValidator`, v1.1)
 
@@ -263,16 +275,42 @@ Prompt bổ sung luật: tổng giá 90–103% ngân sách, CPU không có đồ
 | Xuất hình | CPU có `integrated_graphics = false` và không có `GPU` |
 | Tương thích | `PCBuilderEvaluationService` trả vi phạm mức `ERROR`. Bỏ qua khi AI đưa nhiều lựa chọn cho cùng một danh mục |
 
-* **Xử lý:** vi phạm thì gọi lại AI đúng 1 lần kèm danh sách lỗi, chỉ khi câu đầu mất không quá 8 giây, và lần sửa cũng tối đa 8 giây. Không gọi lại khi ngân sách thấp hơn cả bộ PC rẻ nhất, vì sửa cũng không đạt. Vẫn sai hoặc hết giờ thì trả câu trả lời kèm `warnings` để giao diện hiển thị.
+* **Xử lý:** vi phạm thì gọi lại AI đúng 1 lần kèm danh sách lỗi, chỉ khi câu đầu mất không quá 8 giây, và lần sửa cũng tối đa 8 giây. Lần sửa chỉ dùng model Gemini: prompt của FPT không có mã sản phẩm, FPT có thể bịa mã và làm mất phần kiểm tra. Không gọi lại khi ngân sách thấp hơn cả bộ PC rẻ nhất, vì sửa cũng không đạt. Vẫn sai hoặc hết giờ thì trả câu trả lời kèm `warnings` để giao diện hiển thị.
 * **Trung thực về ngân sách:** nếu kho không đủ linh kiện cho cấu hình có card rời trong ngân sách, AI phải nói rõ và đề xuất cấu hình dùng đồ họa tích hợp.
 * Nhãn "Đã đối soát tương thích" trên `/ai-search` chỉ hiện khi `is_build_verified = true`: câu trả lời là một cấu hình đã qua đủ kiểm tra và không có `warnings`.
 
 ### 4.7. Hiển thị Dùng chung cho `/ai-search` và Chat Popup (v1.1)
 
-1. `resolveChatAdvice(response)` trả `{ cleanReply, products }`; cả hai nơi đều gọi hàm này, bỏ đoạn xử lý riêng trong `AISearchPage` và `AIChatWidget`.
+1. `resolveChatAdvice(response)` trả `Promise<ChatAdvice>`, lấy sản phẩm theo Mục 4.8; cả hai nơi đều gọi hàm này.
 2. `ChatAdviceRenderer` có thêm `variant`: `page` (mặc định) và `compact`. Popup dùng `compact`: thẻ sản phẩm nằm ngay dưới linh kiện tương ứng, ảnh 64px, hai nút xếp dưới giá để vừa khung 420px. Bộ hiển thị hỗ trợ tiêu đề `#`–`####`, danh sách đánh số, gạch đầu dòng con và đường kẻ `---`.
 3. `AIChatWidget` lưu `products`, `warnings`, `is_truncated` theo từng tin nhắn, bỏ `renderFormattedContent`. Bong bóng của AI rộng hết khung; bong bóng người dùng giữ nguyên. Khi có câu trả lời mới, khung chat cuộn tới đầu câu đó.
 4. Nút "Thêm giỏ" và "Builder" trên `ChatProductCard` hiện chỉ báo thành công mà không làm gì. Sửa để gọi `useCartStore.addItemAndSync` và `usePCBuilderStore.selectProduct`, cùng cách xử lý lỗi như `ProductCard`.
+
+### 4.8. Nguồn Sản phẩm & Xử lý Lỗi (v1.2)
+
+Trước v1.2, thẻ sản phẩm luôn tra trong `MOCK_PRODUCTS`, nên hiện giá cũ và thiếu sản phẩm admin mới thêm; server lỗi `500` thì hiện câu tư vấn mẫu như câu trả lời thật.
+
+| Hàm | Server trả `2xx` | Server trả lỗi | Backend không chạy |
+| :--- | :--- | :--- | :--- |
+| `aiChatService.sendMessage` | Dùng câu trả lời | Ném `Error` kèm câu lỗi hiển thị được | Gọi thẳng Gemini (dev), không được thì `generateLocalFallback` |
+| `productService.getRecommendedProducts(ids)` (mới): `GET /products/{id}` song song | Trả `{ products, hasProductError }`, giữ thứ tự của AI | `404`: bỏ sản phẩm đó. Lỗi khác: giữ các sản phẩm tải được, `hasProductError = true` | Tra `MOCK_PRODUCTS` |
+| `productService.getOtherRecommendedProducts(query, recommended)`: `GET /products?category=…&size=48` cho từng danh mục, song song | Trả tối đa 8 `ProductSummaryDTO`, lọc theo Mục 4.4 | Ném nguyên lỗi | Lọc trên `MOCK_PRODUCTS` |
+
+1. **"Backend không chạy"** là `isBackendOfflineError(error)`. Riêng quá giờ (`isRequestTimeout`: chat 30 giây, sản phẩm 10 giây) là lỗi: hàm đó coi mọi lỗi không có `response` là mất kết nối, trong khi backend có thể vẫn đang xử lý.
+2. **Câu lỗi của chat:** `errors[0].message`, rồi `message` của server; quá giờ: "Hệ thống phản hồi quá lâu. Vui lòng thử lại."; còn lại, kể cả `2xx` không có `data`: "Không nhận được câu trả lời. Vui lòng thử lại."
+3. **Chỉ dùng `recommended_product_ids`:** bỏ bước dò tên sản phẩm trong câu trả lời, vì server đã dò sẵn trong CSDL. `extractProductsFromAiReply` chỉ còn dùng nội bộ `aiChatService` khi backend không chạy. `ChatAdvice.products` đổi sang `ProductSummaryDTO[]` (`key_specs` lấy từ `specs` của API chi tiết), thêm `hasProductError`.
+4. **Câu dự phòng của server** không có mã sản phẩm nên không kèm thẻ. Giá và số lượng trong các câu này viết cứng ở `GeminiChatService.generateFallbackResponse`, VD "5.390.000đ (Còn 26 chiếc)". User chốt (2026-12-26): đợt này chỉ sửa Frontend; dựng câu này từ CSDL và trả kèm mã sản phẩm là việc riêng ở Backend.
+5. **Xóa `searchSemantic`** và tham số `aiRecommendedText` của `applySemanticIntentFilter`: không nơi nào gọi, và chỉ đọc `MOCK_PRODUCTS`.
+6. **Giới hạn:** API trả tối đa 48 sản phẩm mỗi trang, nên mỗi danh mục chỉ xét 48 sản phẩm mới nhất (hiện danh mục lớn nhất có 14). Câu trả lời được server cache 5 phút, nên giá trong chữ có thể cũ hơn giá trên thẻ tối đa 5 phút.
+
+| Tình huống | `/ai-search` | Chat popup |
+| :--- | :--- | :--- |
+| Chat lỗi | Khung lỗi thay khung tư vấn, kèm "Thử lại"; xóa kết quả cũ. Vẫn hiện sản phẩm hợp với câu hỏi lấy từ API (`sdd.md` UC1, nhánh "Lỗi/Timeout"); phần này cũng lỗi thì ẩn, để chỉ có một thông báo | Bong bóng lỗi kèm "Thử lại"; câu lỗi và câu hỏi bị lỗi không đưa vào `history` |
+| `hasProductError` | Giữ câu tư vấn, thêm dòng "Không tải được một số sản phẩm đề xuất." kèm "Thử lại" | Như bên trái |
+| "Sản phẩm đề xuất khác" lỗi | "Không tải được sản phẩm đề xuất khác." kèm "Thử lại" | — |
+| Không có sản phẩm khác | "Chưa có sản phẩm khác phù hợp." | — |
+
+Thông báo lỗi có `role="alert"`. "Thử lại" ở lỗi sản phẩm chỉ tải lại sản phẩm, không hỏi lại AI; lỗi tiếp thì giữ những gì đã tải được. **File được sửa** (`frontend/src/`): các file ở Mục 1.2 trừ `ChatProductCard.tsx`, thêm `isRequestTimeout` trong `services/apiClient.ts`; test ở `features/ai-chat/`. Trong `productService.ts` chỉ sửa các hàm nêu trên, vì `getProducts`, `getProductById`, `getFacets` thuộc [dd-uc5-catalog-api-errors.md](uc5-product-catalog/dd-uc5-catalog-api-errors.md). Hai hàm ở bảng trên gọi thẳng `apiClient` nên không phụ thuộc thứ tự triển khai của DD đó.
 
 ---
 
@@ -288,14 +326,8 @@ Prompt bổ sung luật: tổng giá 90–103% ngân sách, CPU không có đồ
 {
   "message": "Tư vấn cho mình cấu hình tầm 18 triệu để dựng video Premiere và chơi mượt FIFA",
   "history": [
-    {
-      "role": "user",
-      "content": "Chào SmartPC"
-    },
-    {
-      "role": "assistant",
-      "content": "Chào bạn! Mình có thể hỗ trợ bạn tư vấn linh kiện hoặc xây dựng dàn PC nào hôm nay?"
-    }
+    { "role": "user", "content": "Chào SmartPC" },
+    { "role": "assistant", "content": "Chào bạn! Mình có thể hỗ trợ bạn tư vấn linh kiện hoặc xây dựng dàn PC nào hôm nay?" }
   ]
 }
 ```
@@ -321,7 +353,7 @@ Prompt bổ sung luật: tổng giá 90–103% ngân sách, CPU không có đồ
 }
 ```
 
-`reply` không còn chứa khối JSON `recommended_product_ids`; backend đã tách ra trường riêng và chỉ giữ mã có trong DB.
+`reply` không còn chứa khối JSON `recommended_product_ids`; backend đã tách ra trường riêng và chỉ giữ mã có trong DB. Thẻ sản phẩm dùng thêm hai API công khai của UC5, không đổi: `GET /api/v1/products/{id}` và `GET /api/v1/products?category=&size=`.
 
 ---
 
@@ -336,7 +368,7 @@ Phân hệ Chat AI hoạt động theo cơ chế **Stateless / In-Memory Session
 | Mã Test | Kịch bản kiểm thử | Dữ liệu đầu vào | Kết quả kỳ vọng |
 | :--- | :--- | :--- | :--- |
 | **`TC-CHAT-01`** | Gửi tin nhắn hợp lệ khi có API Key | `message = "Tư vấn máy 15tr"` | Trả về 200 OK, `reply` không rỗng, `is_fallback = false`. |
-| **`TC-CHAT-02`** | Gửi tin nhắn khi chưa cấu hình Key | Không truyền `GEMINI_API_KEY` | Trả về 200 OK với câu trả lời fallback, `is_fallback = true`. |
+| **`TC-CHAT-02`** | Gửi tin nhắn khi chưa cấu hình Key | Không truyền `GEMINI_API_KEY` và `FPT_API_KEY` | Trả về 200 OK với câu trả lời fallback, `is_fallback = true`. |
 | **`TC-CHAT-03`** | Tin nhắn rỗng hoặc khoảng trắng | `message = "   "` | Ném `BusinessException` mã `PARAM_INVALID` hoặc 400 Bad Request. |
 | **`TC-CHAT-04`** | Câu hỏi ngoài lề (Thời tiết/Xã hội) | `message = "Thời tiết Hà Nội hôm nay thế nào?"` | AI lịch sự từ chối và nhắc nhở nhiệm vụ tư vấn phần cứng máy tính. |
 | **`TC-CHAT-05`** | Bấm Quick Suggestion Chip | Người dùng bấm chip gợi ý trên UI | Khung chat tự động gửi nội dung của chip và hiển thị phản hồi. |
@@ -349,9 +381,19 @@ Phân hệ Chat AI hoạt động theo cơ chế **Stateless / In-Memory Session
 | **`TC-CHAT-12`** | Part `thought = true` và khối JSON | Gemini giả lập | `reply` không chứa cả hai; `recommended_product_ids` đúng. |
 | **`TC-CHAT-13`** | Popup và `/ai-search` cùng một phản hồi | Component test | Cùng nội dung và cùng danh sách thẻ sản phẩm. |
 | **`TC-CHAT-14`** | Bấm "Thêm giỏ" / "Builder" trên thẻ | Component test | Store giỏ hàng / PC Builder được cập nhật thật. |
-| **`TC-CHAT-15`** | Backend trả fallback | Unit test `aiChatService` | Không gọi thẳng Gemini. |
+| **`TC-CHAT-15`** | Backend trả fallback, không có mã sản phẩm | Unit test `aiChatService`, component test | Không gọi thẳng Gemini; hiện câu dự phòng, không có thẻ. |
 | **`TC-CHAT-16`** | Build production | Tìm key trong `frontend/dist` | Không có API key. |
-| **`TC-CHAT-17`** | Các model Gemini đứng trước lỗi 503 | Gemini và DeepSeek giả lập | Trả câu của DeepSeek, `is_fallback = false`; request tắt thinking. |
-| **`TC-CHAT-18`** | DeepSeek hết số dư | DeepSeek giả lập trả 402 | Sang model kế tiếp; câu hỏi sau không gọi lại DeepSeek trong thời gian nghỉ. |
+| **`TC-CHAT-17`** | Các model Gemini lỗi 503 | Gemini và FPT giả lập; FPT trả tên sản phẩm, không có khối JSON | Trả câu của FPT, `is_fallback = false`, có `recommended_product_ids`; request tắt thinking, `max_tokens = 900`, prompt không có `[ID:` và quy tắc 11. |
+| **`TC-CHAT-18`** | Key không được dùng model của FPT | FPT giả lập trả 403 | Sang model kế tiếp; câu hỏi sau không gọi lại FPT trong thời gian nghỉ. |
 | **`TC-CHAT-19`** | Ngân sách không đủ cho card rời | Kho giả lập, 15 triệu | Prompt ghi rõ không đủ cho card rời và mức tối thiểu để có card rời. |
 | **`TC-CHAT-20`** | Ngân sách thấp hơn mọi bộ PC | Kho giả lập, 8 triệu | Chỉ gọi AI 1 lần, có cảnh báo vượt ngân sách. |
+| **`TC-CHAT-21`** | Thẻ sản phẩm khi server chạy tốt | Giá khác dữ liệu giả lập; một mã chỉ có trên server; một mã trả `404` | Popup và `/ai-search` hiện giá và sản phẩm của server; mã `404` không có thẻ, không báo lỗi. |
+| **`TC-CHAT-22`** | "Sản phẩm đề xuất khác" khi server chạy tốt | Câu hỏi có / không nêu danh mục | Gọi API theo đúng danh mục, hiện giá của server, không trùng sản phẩm đã đề xuất. |
+| **`TC-CHAT-23`** | Chat lỗi | `500` JSON, `400` JSON, quá 30 giây | Hiện đúng câu lỗi ở cả hai nơi, không có câu tư vấn mẫu; `/ai-search` vẫn hiện sản phẩm của API, API đó cũng lỗi thì ẩn; "Thử lại" gửi lại câu hỏi; lỗi không nằm trong `history`. |
+| **`TC-CHAT-24`** | Chat tốt, API sản phẩm lỗi `500` | Một mã lỗi, một mã tải được; danh sách khác lỗi rồi thử lại | Giữ câu tư vấn và thẻ tải được, báo lỗi đúng chỗ, không có sản phẩm giả lập; thử lại không gọi lại chat. |
+| **`TC-CHAT-25`** | Backend không chạy | 3 dạng trong `OFFLINE_ERRORS` (`test/apiErrors.ts`) | Câu tư vấn mẫu không lộ khối JSON; thẻ và sản phẩm khác lấy từ dữ liệu giả lập. |
+| **`TC-CHAT-26`** | FPT treo | FPT giả lập không trả lời; chờ đủ và chưa đủ 10 giây | Thời gian nghỉ 2 phút nếu đã chờ từ 10 giây; model Gemini vẫn nghỉ 15 giây. |
+| **`TC-CHAT-27`** | Cấu hình `FPT_MODEL` | Để trống; đặt model khác | Để trống dùng `Qwen4-35B-A3B`; đặt model khác thì request gửi đúng model đó. |
+| **`TC-CHAT-28`** | Câu của Gemini sai cấu hình, lần sửa Gemini lỗi 503 | Gemini và FPT giả lập | Không gọi FPT để sửa; trả câu đầu kèm `warnings`. |
+
+`TC-CHAT-21` đến `25` giả lập ở tầng `apiClient` và chặn `fetch` (máy dev có thể có `VITE_GEMINI_API_KEY`). **Cổng kiểm chứng:** `npx vitest run` (trong `frontend/`), `npm --prefix frontend run build`; v1.3: `mvn -f backend/pom.xml test "-Dtest=GeminiChatService*Test,UpgradeAdviceAiNarratorTest"`, rồi toàn bộ `mvn test`.

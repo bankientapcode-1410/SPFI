@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import type {
   BuildTelemetryDTO,
+  BuilderGateViewStatus,
   CompatibilityResult,
 } from '@/features/pc-builder/types/builder.types';
 
@@ -19,6 +20,7 @@ export interface BuilderTelemetryBarProps {
   telemetry: BuildTelemetryDTO | null | undefined;
   compatibility: CompatibilityResult | null | undefined;
   isEvaluating: boolean;
+  gateStatus?: BuilderGateViewStatus;
   isOfflineMock?: boolean;
   localTotalPrice?: number;
   selectedCoreSlotsFallback?: number;
@@ -64,11 +66,14 @@ export const BuilderTelemetryBar: React.FC<BuilderTelemetryBarProps> = ({
   telemetry,
   compatibility,
   isEvaluating,
+  gateStatus,
   isOfflineMock = false,
   localTotalPrice = 0,
   selectedCoreSlotsFallback = 0,
   totalCoreSlotsFallback = 8,
 }) => {
+  const isUnchecked =
+    gateStatus === 'CHECK_PENDING' || gateStatus === 'CHECK_FAILED';
   const totalPrice = telemetry?.total_price ?? localTotalPrice;
   const selectedCoreSlots =
     telemetry?.selected_core_slots ?? selectedCoreSlotsFallback;
@@ -86,6 +91,7 @@ export const BuilderTelemetryBar: React.FC<BuilderTelemetryBarProps> = ({
   const errorsCount = compatibility?.errors?.length ?? 0;
   const warningsCount = compatibility?.warnings?.length ?? 0;
   const infoCount = compatibility?.info?.length ?? 0;
+  const unresolvedCount = compatibility?.unresolved_product_ids?.length ?? 0;
   const hasAnyEvaluation = Boolean(telemetry || compatibility);
 
   const balanceIndex = telemetry?.balance_index ?? null;
@@ -151,9 +157,9 @@ export const BuilderTelemetryBar: React.FC<BuilderTelemetryBarProps> = ({
             data-testid="telemetry-estimated-tdp"
             className="text-lg font-black text-smart-navy tabular-nums"
           >
-            {estimatedTdpW} W
+            {isUnchecked ? '—' : `${estimatedTdpW} W`}
           </span>
-          {selectedPsuWattageW !== null && computedPsuLoadPercent !== null && psuTone && (
+          {!isUnchecked && selectedPsuWattageW !== null && computedPsuLoadPercent !== null && psuTone && (
             <span
               className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${psuTone.badgeClass}`}
             >
@@ -163,7 +169,7 @@ export const BuilderTelemetryBar: React.FC<BuilderTelemetryBarProps> = ({
         </div>
 
         <div className="mt-2">
-          {selectedPsuWattageW !== null && computedPsuLoadPercent !== null && psuTone ? (
+          {isUnchecked ? null : selectedPsuWattageW !== null && computedPsuLoadPercent !== null && psuTone ? (
             <div className="space-y-1">
               <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
                 <div
@@ -197,21 +203,13 @@ export const BuilderTelemetryBar: React.FC<BuilderTelemetryBarProps> = ({
         </div>
       </div>
 
-      {/* Card 3: Trạng thái Rule Engine */}
+      {/* Card 3: Tương thích */}
       <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm flex flex-col justify-between">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-            Trạng thái Rule Engine
+            Tương thích
           </span>
           <div className="flex items-center gap-1 flex-shrink-0">
-            {telemetry?.evaluation_time_ms !== undefined && (
-              <span
-                data-testid="evaluation-time-badge"
-                className="inline-flex items-center px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-bold tabular-nums"
-              >
-                {telemetry.evaluation_time_ms}ms
-              </span>
-            )}
             {isOfflineMock && (
               <span
                 data-testid="offline-mock-badge"
@@ -224,15 +222,39 @@ export const BuilderTelemetryBar: React.FC<BuilderTelemetryBarProps> = ({
         </div>
 
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          {!hasAnyEvaluation ||
-          (selectedCoreSlots === 0 &&
-            errorsCount === 0 &&
-            warningsCount === 0 &&
-            infoCount === 0) ? (
+          {gateStatus === 'CHECK_PENDING' ? (
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-smart-blue">
+              <Loader2 className="w-4 h-4 animate-spin" />
+              Đang kiểm tra
+            </span>
+          ) : gateStatus === 'CHECK_FAILED' ? (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-xs font-extrabold">
+              <AlertTriangle className="w-3.5 h-3.5" />
+              Chưa kiểm tra được
+            </span>
+          ) : !hasAnyEvaluation ||
+            (selectedCoreSlots === 0 &&
+              errorsCount === 0 &&
+              warningsCount === 0 &&
+              infoCount === 0 &&
+              unresolvedCount === 0) ? (
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500">
               <ShieldCheck className="w-4 h-4 text-slate-400" />
               Chưa có linh kiện để kiểm tra
             </span>
+          ) : errorsCount === 0 && warningsCount === 0 && unresolvedCount > 0 ? (
+            <>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-xs font-extrabold">
+                <AlertTriangle className="w-3.5 h-3.5" />
+                {unresolvedCount} linh kiện chưa kiểm tra được
+              </span>
+              {infoCount > 0 && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 text-smart-blue border border-blue-200 text-[11px] font-bold">
+                  <Info className="w-3 h-3" />
+                  {infoCount} Lưu ý
+                </span>
+              )}
+            </>
           ) : errorsCount === 0 && warningsCount === 0 ? (
             <>
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-extrabold">
@@ -269,10 +291,6 @@ export const BuilderTelemetryBar: React.FC<BuilderTelemetryBarProps> = ({
             </>
           )}
         </div>
-
-        <div className="text-[11px] text-slate-500 mt-1.5">
-          Đối soát tự động qua Rule Engine
-        </div>
       </div>
 
       {/* Card 4: Chỉ số Cân bằng */}
@@ -283,8 +301,8 @@ export const BuilderTelemetryBar: React.FC<BuilderTelemetryBarProps> = ({
               Chỉ số cân bằng
             </span>
             <span
-              title="Ước lượng nhanh dựa trên benchmark_score của CPU/GPU; phân tích nghẽn cổ chai theo từng tựa game sẽ được bổ sung sau"
-              aria-label="Ước lượng nhanh dựa trên benchmark_score của CPU/GPU; phân tích nghẽn cổ chai theo từng tựa game sẽ được bổ sung sau"
+              title="Ước lượng từ điểm hiệu năng của CPU và GPU"
+              aria-label="Ước lượng từ điểm hiệu năng của CPU và GPU"
               className="text-slate-400 hover:text-smart-blue cursor-help inline-flex items-center"
             >
               <Info className="w-3.5 h-3.5" />
@@ -300,23 +318,25 @@ export const BuilderTelemetryBar: React.FC<BuilderTelemetryBarProps> = ({
             data-testid="telemetry-balance-index"
             className="text-lg font-black text-smart-navy tabular-nums"
           >
-            {balanceIndex !== null ? `${balanceIndex}/100` : '—'}
+            {!isUnchecked && balanceIndex !== null ? `${balanceIndex}/100` : '—'}
           </span>
-          <span
-            className={`text-[11px] font-bold ${
-              balanceIndex === null
-                ? 'text-slate-400'
-                : balanceIndex >= 60
-                  ? 'text-smart-blue'
-                  : 'text-amber-700'
-            }`}
-          >
-            {balanceLabel}
-          </span>
+          {!isUnchecked && (
+            <span
+              className={`text-[11px] font-bold ${
+                balanceIndex === null
+                  ? 'text-slate-400'
+                  : balanceIndex >= 60
+                    ? 'text-smart-blue'
+                    : 'text-amber-700'
+              }`}
+            >
+              {balanceLabel}
+            </span>
+          )}
         </div>
 
         <div className="mt-2">
-          {balanceIndex !== null ? (
+          {isUnchecked ? null : balanceIndex !== null ? (
             <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
               <div
                 data-testid="balance-progress-bar"

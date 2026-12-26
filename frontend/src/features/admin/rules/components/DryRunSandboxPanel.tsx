@@ -1,9 +1,15 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { CreateCompatRuleRequest, DryRunResult } from '../types/rule.types';
+import { extractErrorMessage } from '../../../../services/authService';
 import { ruleAdminService } from '../../../../services/ruleAdminService';
 import { productAdminService } from '../../../../services/productAdminService';
 import { AdminProductDTO } from '../../../product-catalog/types/product.types';
 import { Play, CheckCircle2, AlertTriangle, AlertCircle, Clock, Trash2 } from 'lucide-react';
+import { FieldError } from '@/components/FieldError';
+import { INVALID_INPUT_CLASS, keepFocus, useFieldErrors } from '@/hooks/useFieldErrors';
+import { isIntegerBetween, parseNumberInput } from '@/utils/numberInput';
+
+const quantityField = (side: 'source' | 'target', productId: string) => `${side}-quantity-${productId}`;
 
 interface Props {
   ruleDefinition: CreateCompatRuleRequest;
@@ -17,6 +23,20 @@ export const DryRunSandboxPanel: React.FC<Props> = ({ ruleDefinition }) => {
   const [running, setRunning] = useState(false);
   const [dryRunResult, setDryRunResult] = useState<DryRunResult | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const panelRef = useRef<HTMLDivElement>(null);
+  const testItems = [
+    ...sourceItems.map((item) => ({ ...item, side: 'source' as const })),
+    ...targetItems.map((item) => ({ ...item, side: 'target' as const })),
+  ];
+  const { errorOf, fieldProps, revealAll } = useFieldErrors<string>(
+    Object.fromEntries(
+      testItems.map((item) => [
+        quantityField(item.side, item.product_id),
+        isIntegerBetween(item.quantity, 1, 10) ? undefined : 'Số lượng phải từ 1 đến 10',
+      ])
+    )
+  );
 
   const sourceCategory = (ruleDefinition.source_category || '').toUpperCase();
   const targetCategory = (ruleDefinition.target_category || '').toUpperCase();
@@ -34,7 +54,7 @@ export const DryRunSandboxPanel: React.FC<Props> = ({ ruleDefinition }) => {
           setAvailableProducts(res.data.content);
         }
       } catch (err) {
-        console.warn('Failed to load sample products for sandbox:', err);
+        if (mounted) setErrorMsg(extractErrorMessage(err, 'Không thể tải danh sách linh kiện mẫu'));
       } finally {
         if (mounted) setLoadingProducts(false);
       }
@@ -149,7 +169,7 @@ export const DryRunSandboxPanel: React.FC<Props> = ({ ruleDefinition }) => {
       keyName: sourceSpecKey,
       valueStr: '(Chưa khai báo)',
       isValid: false,
-      warning: `Thiếu khóa "${sourceSpecKey}" trong specs`,
+      warning: `Chưa có thông số ${sourceSpecKey}`,
     };
   };
 
@@ -173,7 +193,7 @@ export const DryRunSandboxPanel: React.FC<Props> = ({ ruleDefinition }) => {
       keyName: targetSpecKey,
       valueStr: '(Chưa khai báo)',
       isValid: false,
-      warning: `Thiếu khóa "${targetSpecKey}" trong specs`,
+      warning: `Chưa có thông số ${targetSpecKey}`,
     };
   };
 
@@ -192,7 +212,7 @@ export const DryRunSandboxPanel: React.FC<Props> = ({ ruleDefinition }) => {
 
   const handleSourceQuantityChange = (index: number, quantity: number) => {
     const updated = [...sourceItems];
-    updated[index].quantity = Math.max(1, quantity);
+    updated[index] = { ...updated[index], quantity };
     setSourceItems(updated);
     setDryRunResult(null);
   };
@@ -212,45 +232,9 @@ export const DryRunSandboxPanel: React.FC<Props> = ({ ruleDefinition }) => {
 
   const handleTargetQuantityChange = (index: number, quantity: number) => {
     const updated = [...targetItems];
-    updated[index].quantity = Math.max(1, quantity);
+    updated[index] = { ...updated[index], quantity };
     setTargetItems(updated);
     setDryRunResult(null);
-  };
-
-  // Client-side rule evaluation helper for offline/mock fallback
-  const evaluateLocally = (srcVal: any, tgtVal: any, op: string): boolean => {
-    if (srcVal === null || tgtVal === null || srcVal === undefined || tgtVal === undefined) {
-      return false;
-    }
-    const normalize = (v: any) => String(v).trim().toLowerCase();
-
-    switch (op) {
-      case 'IN': {
-        const arr = Array.isArray(tgtVal) ? tgtVal : [tgtVal];
-        return arr.some((item) => normalize(item) === normalize(srcVal));
-      }
-      case 'NOT_IN': {
-        const arr = Array.isArray(tgtVal) ? tgtVal : [tgtVal];
-        return !arr.some((item) => normalize(item) === normalize(srcVal));
-      }
-      case 'EQUALS': {
-        return normalize(srcVal) === normalize(tgtVal);
-      }
-      case 'LTE': {
-        return Number(srcVal) <= Number(tgtVal);
-      }
-      case 'GTE': {
-        return Number(srcVal) >= Number(tgtVal);
-      }
-      case 'RANGE': {
-        if (Array.isArray(tgtVal) && tgtVal.length >= 2) {
-          return Number(srcVal) >= Number(tgtVal[0]) && Number(srcVal) <= Number(tgtVal[1]);
-        }
-        return false;
-      }
-      default:
-        return false;
-    }
   };
 
   // Run dry run test
@@ -265,6 +249,9 @@ export const DryRunSandboxPanel: React.FC<Props> = ({ ruleDefinition }) => {
       return;
     }
 
+    const quantityFields = testItems.map((item) => quantityField(item.side, item.product_id));
+    if (revealAll(panelRef.current, quantityFields)) return;
+
     const allItems = [...sourceItems, ...targetItems];
     setRunning(true);
 
@@ -276,88 +263,25 @@ export const DryRunSandboxPanel: React.FC<Props> = ({ ruleDefinition }) => {
       if (res?.data) {
         setDryRunResult(res.data);
       }
-    } catch (err: any) {
-      // Local fallback evaluation using actual test product specs
-      let extractedSource: any = null;
-      let extractedTarget: any = null;
-
-      if (sourceSpecKey === '_total_tdp_w') {
-        extractedSource = sourceItems.reduce((sum, item) => {
-          const prod = availableProducts.find((p) => p.product_id === item.product_id);
-          return sum + Number(prod?.specs?.tdp_w || 0) * item.quantity;
-        }, 0);
-      } else if (sourceSpecKey === '_count') {
-        extractedSource = sourceItems.reduce((sum, item) => sum + item.quantity, 0);
-      } else if (sourceSpecKey === '_sum_capacity_gb') {
-        extractedSource = sourceItems.reduce((sum, item) => {
-          const prod = availableProducts.find((p) => p.product_id === item.product_id);
-          return sum + Number(prod?.specs?.capacity_gb || 0) * item.quantity;
-        }, 0);
-      } else if (sourceItems.length > 0) {
-        const firstSrc = availableProducts.find((p) => p.product_id === sourceItems[0].product_id);
-        extractedSource = firstSrc?.specs?.[sourceSpecKey] ?? null;
-      }
-
-      if (targetItems.length > 0) {
-        const firstTgt = availableProducts.find((p) => p.product_id === targetItems[0].product_id);
-        extractedTarget = firstTgt?.specs?.[targetSpecKey] ?? null;
-      }
-
-      const isPass = evaluateLocally(extractedSource, extractedTarget, ruleDefinition.operator);
-
-      const firstSrc = availableProducts.find((p) => p.product_id === sourceItems[0]?.product_id);
-      const firstTgt = availableProducts.find((p) => p.product_id === targetItems[0]?.product_id);
-
-      let renderedMsg: string | null = null;
-      if (!isPass) {
-        renderedMsg = ruleDefinition.error_message_template
-          .replace('{source_name}', firstSrc?.name || ruleDefinition.source_category)
-          .replace('{source_value}', String(extractedSource))
-          .replace('{target_name}', firstTgt?.name || ruleDefinition.target_category)
-          .replace(
-            '{target_value}',
-            Array.isArray(extractedTarget) ? extractedTarget.join(', ') : String(extractedTarget)
-          )
-          .replace('{source_category}', ruleDefinition.source_category)
-          .replace('{target_category}', ruleDefinition.target_category);
-      }
-
-      setDryRunResult({
-        is_compatible: isPass,
-        extracted_source_value: extractedSource,
-        extracted_target_value: extractedTarget,
-        rendered_violation_message: renderedMsg,
-        violations: isPass
-          ? []
-          : [
-              {
-                rule_id: 'dryrun-test',
-                rule_name: ruleDefinition.rule_name,
-                severity: ruleDefinition.severity,
-                message: renderedMsg || 'Không thỏa mãn điều kiện quy tắc tương thích',
-                source_product: firstSrc ? { id: firstSrc.product_id, name: firstSrc.name, category_code: firstSrc.category?.category_code || '' } : null,
-                target_product: firstTgt ? { id: firstTgt.product_id, name: firstTgt.name, category_code: firstTgt.category?.category_code || '' } : null,
-              },
-            ],
-        missing_spec_warnings: [],
-        execution_time_ms: 0.38,
-      });
+    } catch (err) {
+      setDryRunResult(null);
+      setErrorMsg(extractErrorMessage(err, 'Không thể chạy thử quy tắc'));
     } finally {
       setRunning(false);
     }
   };
 
   return (
-    <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-4">
+    <div ref={panelRef} className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-4">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2 text-xs font-bold text-slate-700 uppercase tracking-wider">
           <Play className="w-4 h-4 text-emerald-600 fill-emerald-600" />
-          Khu Vực Chạy Thử Thực Tế (Dry-Run Sandbox)
+          Chạy thử quy tắc
         </div>
-        <span className="text-[11px] text-slate-500 font-medium">
-          {loadingProducts ? 'Đang tải kho linh kiện...' : 'Đối chiếu thông số trực tiếp theo quy tắc'}
-        </span>
+        {loadingProducts && (
+          <span className="text-[11px] text-slate-500 font-medium">Đang tải kho linh kiện...</span>
+        )}
       </div>
 
       {/* 2-Column Split: Source Products vs Target Products */}
@@ -385,7 +309,7 @@ export const DryRunSandboxPanel: React.FC<Props> = ({ ruleDefinition }) => {
             ) : (
               sourceItems.map((item, idx) => {
                 const product = availableProducts.find((p) => p.product_id === item.product_id);
-                const specInfo = getSourceSpecInfo(product, item.quantity);
+                const specInfo = getSourceSpecInfo(product, item.quantity || 0);
 
                 return (
                   <div
@@ -408,9 +332,13 @@ export const DryRunSandboxPanel: React.FC<Props> = ({ ruleDefinition }) => {
                           type="number"
                           min="1"
                           max="10"
-                          value={item.quantity}
-                          onChange={(e) => handleSourceQuantityChange(idx, parseInt(e.target.value) || 1)}
-                          className="w-12 px-1.5 py-0.5 bg-white border border-slate-200 rounded-md text-center font-bold text-xs text-slate-700 focus:outline-none"
+                          value={Number.isNaN(item.quantity) ? '' : item.quantity}
+                          onChange={(e) =>
+                            handleSourceQuantityChange(idx, parseNumberInput(e.target.value) ?? NaN)
+                          }
+                          {...fieldProps(quantityField('source', item.product_id))}
+                          aria-label="Số lượng"
+                          className={`w-12 px-1.5 py-0.5 bg-white border border-slate-200 rounded-md text-center font-bold text-xs text-slate-700 focus:outline-none ${INVALID_INPUT_CLASS}`}
                         />
                         <button
                           type="button"
@@ -422,6 +350,10 @@ export const DryRunSandboxPanel: React.FC<Props> = ({ ruleDefinition }) => {
                         </button>
                       </div>
                     </div>
+                    <FieldError
+                      field={quantityField('source', item.product_id)}
+                      message={errorOf(quantityField('source', item.product_id))}
+                    />
 
                     {/* Extracted Comparison Value Badge */}
                     <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/60 text-[11px]">
@@ -518,9 +450,13 @@ export const DryRunSandboxPanel: React.FC<Props> = ({ ruleDefinition }) => {
                           type="number"
                           min="1"
                           max="10"
-                          value={item.quantity}
-                          onChange={(e) => handleTargetQuantityChange(idx, parseInt(e.target.value) || 1)}
-                          className="w-12 px-1.5 py-0.5 bg-white border border-slate-200 rounded-md text-center font-bold text-xs text-slate-700 focus:outline-none"
+                          value={Number.isNaN(item.quantity) ? '' : item.quantity}
+                          onChange={(e) =>
+                            handleTargetQuantityChange(idx, parseNumberInput(e.target.value) ?? NaN)
+                          }
+                          {...fieldProps(quantityField('target', item.product_id))}
+                          aria-label="Số lượng"
+                          className={`w-12 px-1.5 py-0.5 bg-white border border-slate-200 rounded-md text-center font-bold text-xs text-slate-700 focus:outline-none ${INVALID_INPUT_CLASS}`}
                         />
                         <button
                           type="button"
@@ -532,6 +468,10 @@ export const DryRunSandboxPanel: React.FC<Props> = ({ ruleDefinition }) => {
                         </button>
                       </div>
                     </div>
+                    <FieldError
+                      field={quantityField('target', item.product_id)}
+                      message={errorOf(quantityField('target', item.product_id))}
+                    />
 
                     {/* Extracted Comparison Value Badge */}
                     <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/60 text-[11px]">
@@ -588,6 +528,7 @@ export const DryRunSandboxPanel: React.FC<Props> = ({ ruleDefinition }) => {
         <button
           type="button"
           disabled={running || sourceItems.length === 0 || targetItems.length === 0}
+          onMouseDown={keepFocus}
           onClick={handleRunDryRun}
           className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold text-xs rounded-xl shadow-sm transition-all disabled:opacity-40 disabled:cursor-not-allowed"
         >
@@ -599,7 +540,7 @@ export const DryRunSandboxPanel: React.FC<Props> = ({ ruleDefinition }) => {
           ) : (
             <>
               <Play className="w-3.5 h-3.5 fill-white" />
-              Chạy Thử Quy Tắc (Test Rule Với Linh Kiện Đã Chọn)
+              Chạy thử với linh kiện đã chọn
             </>
           )}
         </button>
@@ -644,7 +585,7 @@ export const DryRunSandboxPanel: React.FC<Props> = ({ ruleDefinition }) => {
           {/* Detailed side-by-side comparison with operator in the middle */}
           <div className="p-3 bg-white rounded-xl border border-slate-200 shadow-2xs space-y-2">
             <div className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">
-              Phép So Sánh Thực Tế (Runtime Evaluation):
+              Kết quả so sánh:
             </div>
             <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-xs font-mono">
               {/* Source Extracted */}
@@ -698,7 +639,7 @@ export const DryRunSandboxPanel: React.FC<Props> = ({ ruleDefinition }) => {
             <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 space-y-1">
               <div className="font-bold text-[11px] flex items-center gap-1 text-amber-800">
                 <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
-                Cảnh báo thiếu thuộc tính trong specs:
+                Linh kiện thiếu thông số:
               </div>
               <ul className="list-disc list-inside text-[11px] space-y-0.5 text-amber-800">
                 {dryRunResult.missing_spec_warnings.map((w, i) => (

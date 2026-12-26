@@ -1,25 +1,84 @@
 import React from 'react';
 import { SpecMetadataDTO, FieldDefinitionDTO } from '../../../product-catalog/types/product.types';
-import { AlertCircle, HelpCircle, Plus, X } from 'lucide-react';
+import { AlertCircle, Plus, X } from 'lucide-react';
+import { FieldError } from '@/components/FieldError';
+import {
+  INVALID_INPUT_CLASS,
+  fieldErrorId,
+  keepFocus,
+  useFieldErrors,
+} from '@/hooks/useFieldErrors';
+import { parseNumberInput } from '@/utils/numberInput';
+import { specFieldName, validateCustomSpecKey } from '../utils/productValidation';
+
+type FieldErrors = ReturnType<typeof useFieldErrors<string>>;
 
 interface DynamicSpecsEditorProps {
   specMetadata?: SpecMetadataDTO | null;
   values: Record<string, any>;
   onChange: (specs: Record<string, any>) => void;
-  errors?: Record<string, string>;
+  errorOf: FieldErrors['errorOf'];
+  fieldProps: FieldErrors['fieldProps'];
+  onFieldTouched: (field: string) => void;
+  onFieldEdited: (field: string) => void;
 }
+
+const splitList = (text: string) =>
+  text
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+interface StringListInputProps
+  extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> {
+  value: string[];
+  onChange: (items: string[]) => void;
+}
+
+/** Giữ nguyên chữ đang gõ: tách rồi ghép lại sau mỗi phím sẽ nuốt mất dấu phẩy vừa gõ. */
+const StringListInput: React.FC<StringListInputProps> = ({ value, onChange, ...inputProps }) => {
+  const [text, setText] = React.useState(value.join(', '));
+  const joined = value.join(', ');
+
+  React.useEffect(() => {
+    setText((prev) => (splitList(prev).join(', ') === joined ? prev : joined));
+  }, [joined]);
+
+  return (
+    <input
+      type="text"
+      value={text}
+      onChange={(e) => {
+        setText(e.target.value);
+        onChange(splitList(e.target.value));
+      }}
+      {...inputProps}
+    />
+  );
+};
+
+const INPUT_CLASS = `w-full text-xs px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-smart-blue focus:ring-2 focus:ring-smart-blue/20 ${INVALID_INPUT_CLASS}`;
 
 export const DynamicSpecsEditor: React.FC<DynamicSpecsEditorProps> = ({
   specMetadata,
   values,
   onChange,
-  errors = {},
+  errorOf,
+  fieldProps,
+  onFieldTouched,
+  onFieldEdited,
 }) => {
   const handleFieldChange = (key: string, value: any) => {
     onChange({
       ...values,
       [key]: value,
     });
+    onFieldEdited(specFieldName(key));
+  };
+
+  const handleFieldChoice = (key: string, value: any) => {
+    handleFieldChange(key, value);
+    onFieldTouched(specFieldName(key));
   };
 
   const handleArrayStringToggle = (key: string, item: string) => {
@@ -30,18 +89,27 @@ export const DynamicSpecsEditor: React.FC<DynamicSpecsEditorProps> = ({
     } else {
       current.push(item);
     }
-    handleFieldChange(key, current);
+    handleFieldChoice(key, current);
   };
 
   const [customKey, setCustomKey] = React.useState('');
   const [customVal, setCustomVal] = React.useState('');
 
+  const registeredKeys = new Set(specMetadata?.fields.map((f) => f.key));
+  const customSpec = useFieldErrors({
+    customSpecKey: validateCustomSpecKey(customKey, customVal, [
+      ...registeredKeys,
+      ...Object.keys(values),
+    ]),
+  });
+  const customRowRef = React.useRef<HTMLDivElement>(null);
+
   const handleAddCustomSpec = () => {
-    if (!customKey.trim()) return;
-    const key = customKey.trim().toLowerCase().replace(/[^a-z0-9_]/g, '_');
-    handleFieldChange(key, customVal);
+    if (customSpec.revealAll(customRowRef.current, ['customSpecKey']) || !customKey.trim()) return;
+    handleFieldChange(customKey.trim(), customVal);
     setCustomKey('');
     setCustomVal('');
+    customSpec.reset();
   };
 
   const handleRemoveCustomSpec = (key: string) => {
@@ -52,36 +120,30 @@ export const DynamicSpecsEditor: React.FC<DynamicSpecsEditorProps> = ({
 
   if (!specMetadata || !specMetadata.has_schema) {
     return (
-      <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl space-y-2 text-xs text-amber-800">
-        <div className="flex items-center gap-2 font-bold">
-          <AlertCircle className="w-4 h-4 text-amber-600" />
-          <span>Danh mục này chưa có cấu hình Schema specs trong Registry!</span>
-        </div>
-        <p>
-          Bạn có thể nhập thông số tự do dạng khóa - giá trị bên dưới, hoặc chọn danh mục lá chuẩn (CPU, GPU, RAM, Mainboard...) để sinh form động.
-        </p>
+      <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 flex items-center gap-2 font-bold">
+        <AlertCircle className="w-4 h-4 text-amber-600" />
+        <span>Danh mục này chưa có biểu mẫu thông số kỹ thuật.</span>
       </div>
     );
   }
 
-  const registeredKeys = new Set(specMetadata.fields.map((f) => f.key));
   const customEntries = Object.entries(values).filter(([k]) => !registeredKeys.has(k));
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-        <h4 className="font-bold text-sm text-smart-navy flex items-center gap-1.5">
-          <span>Thông số kỹ thuật JSON Specs ({specMetadata.category_code})</span>
-          <span className="text-[11px] font-normal text-slate-400">
-            (Bắt buộc cho Rule Engine & AI Vector)
-          </span>
-        </h4>
-      </div>
-
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {specMetadata.fields.map((field: FieldDefinitionDTO) => {
           const val = values[field.key];
-          const fieldError = errors[`specs.${field.key}`] || errors[field.key];
+          const fieldName = specFieldName(field.key);
+          const fieldError = errorOf(fieldName);
+          const groupProps = {
+            role: 'group',
+            'aria-label': field.label,
+            'aria-describedby': fieldError ? fieldErrorId(fieldName) : undefined,
+            onBlur: (e: React.FocusEvent<HTMLDivElement>) => {
+              if (!e.currentTarget.contains(e.relatedTarget)) onFieldTouched(fieldName);
+            },
+          };
 
           return (
             <div key={field.key} className="space-y-1.5">
@@ -97,40 +159,38 @@ export const DynamicSpecsEditor: React.FC<DynamicSpecsEditorProps> = ({
 
               {/* RENDER FIELD INPUT BY TYPE */}
               {field.type === 'BOOLEAN' ? (
-                <div className="flex items-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => handleFieldChange(field.key, true)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
-                      val === true
-                        ? 'bg-smart-blue text-white border-smart-blue shadow-sm'
-                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                    }`}
-                  >
-                    Có (True)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleFieldChange(field.key, false)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
-                      val === false
-                        ? 'bg-smart-blue text-white border-smart-blue shadow-sm'
-                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                    }`}
-                  >
-                    Không (False)
-                  </button>
+                <div className="flex items-center gap-2 pt-1" {...groupProps}>
+                  {[true, false].map((option) => (
+                    <button
+                      key={String(option)}
+                      type="button"
+                      name={fieldName}
+                      aria-pressed={val === option}
+                      onMouseDown={keepFocus}
+                      onClick={() => handleFieldChoice(field.key, option)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
+                        val === option
+                          ? 'bg-smart-blue text-white border-smart-blue shadow-sm'
+                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {option ? 'Có' : 'Không'}
+                    </button>
+                  ))}
                 </div>
               ) : field.type === 'ARRAY_STRING' ? (
                 <div className="space-y-2">
                   {field.allowedValues && field.allowedValues.length > 0 ? (
-                    <div className="flex flex-wrap gap-1.5">
+                    <div className="flex flex-wrap gap-1.5" {...groupProps}>
                       {field.allowedValues.map((opt) => {
                         const isSelected = Array.isArray(val) && val.includes(opt);
                         return (
                           <button
                             key={opt}
                             type="button"
+                            name={fieldName}
+                            aria-pressed={isSelected}
+                            onMouseDown={keepFocus}
                             onClick={() => handleArrayStringToggle(field.key, opt)}
                             className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition ${
                               isSelected
@@ -144,19 +204,12 @@ export const DynamicSpecsEditor: React.FC<DynamicSpecsEditorProps> = ({
                       })}
                     </div>
                   ) : (
-                    <input
-                      type="text"
-                      placeholder="Các giá trị phân tách dấu phẩy (VD: ATX, Micro-ATX)"
-                      value={Array.isArray(val) ? val.join(', ') : val || ''}
-                      onChange={(e) =>
-                        handleFieldChange(
-                          field.key,
-                          e.target.value.split(',').map((s) => s.trim()).filter(Boolean)
-                        )
-                      }
-                      className={`w-full text-xs px-3 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-smart-blue/20 ${
-                        fieldError ? 'border-smart-red bg-red-50/20' : 'border-slate-200 focus:border-smart-blue'
-                      }`}
+                    <StringListInput
+                      placeholder="Ngăn cách bằng dấu phẩy (VD: ATX, Micro-ATX)"
+                      value={Array.isArray(val) ? val : splitList(String(val ?? ''))}
+                      onChange={(items) => handleFieldChange(field.key, items)}
+                      {...fieldProps(fieldName)}
+                      className={INPUT_CLASS}
                     />
                   )}
                 </div>
@@ -169,10 +222,9 @@ export const DynamicSpecsEditor: React.FC<DynamicSpecsEditorProps> = ({
                         : String(val)
                       : ''
                   }
-                  onChange={(e) => handleFieldChange(field.key, e.target.value)}
-                  className={`w-full text-xs px-3 py-2 border rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-smart-blue/20 ${
-                    fieldError ? 'border-smart-red bg-red-50/20' : 'border-slate-200 focus:border-smart-blue'
-                  }`}
+                  onChange={(e) => handleFieldChoice(field.key, e.target.value)}
+                  {...fieldProps(fieldName)}
+                  className={`${INPUT_CLASS} bg-white`}
                 >
                   <option value="">-- Chọn {field.label} --</option>
                   {field.allowedValues.map((opt) => {
@@ -199,41 +251,23 @@ export const DynamicSpecsEditor: React.FC<DynamicSpecsEditorProps> = ({
                   placeholder={`Nhập ${field.label}...`}
                   onChange={(e) => {
                     const raw = e.target.value;
-                    if (field.type === 'INTEGER') {
-                      handleFieldChange(field.key, raw === '' ? undefined : parseInt(raw, 10));
-                    } else if (field.type === 'NUMBER') {
-                      handleFieldChange(field.key, raw === '' ? undefined : parseFloat(raw));
-                    } else {
-                      handleFieldChange(field.key, raw);
-                    }
+                    const isNumeric = field.type === 'NUMBER' || field.type === 'INTEGER';
+                    handleFieldChange(field.key, isNumeric ? parseNumberInput(raw) : raw);
                   }}
-                  className={`w-full text-xs px-3 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-smart-blue/20 ${
-                    fieldError ? 'border-smart-red bg-red-50/20' : 'border-slate-200 focus:border-smart-blue'
-                  }`}
+                  {...fieldProps(fieldName)}
+                  className={INPUT_CLASS}
                 />
               )}
 
-              {fieldError && (
-                <div className="flex items-center gap-1 text-[11px] text-smart-red font-semibold">
-                  <AlertCircle className="w-3 h-3 flex-shrink-0" />
-                  <span>{fieldError}</span>
-                </div>
-              )}
+              <FieldError field={fieldName} message={fieldError} />
             </div>
           );
         })}
       </div>
 
-      {/* Additional Custom Specs (Section 4.3.B S7) */}
+      {/* Additional Custom Specs */}
       <div className="pt-4 border-t border-slate-200 space-y-3">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-bold text-slate-700 flex items-center gap-1">
-            <span>Thông số bổ sung ngoài Schema</span>
-            <span title="Chấp nhận hiển thị thêm, không dùng lọc">
-              <HelpCircle className="w-3.5 h-3.5 text-slate-400" />
-            </span>
-          </span>
-        </div>
+        <span className="block text-xs font-bold text-slate-700">Thông số bổ sung</span>
 
         {customEntries.length > 0 && (
           <div className="flex flex-wrap gap-2">
@@ -246,6 +280,7 @@ export const DynamicSpecsEditor: React.FC<DynamicSpecsEditorProps> = ({
                 <span>{Array.isArray(v) ? v.join(', ') : String(v)}</span>
                 <button
                   type="button"
+                  onMouseDown={keepFocus}
                   onClick={() => handleRemoveCustomSpec(k)}
                   className="hover:text-smart-red text-slate-400"
                 >
@@ -256,13 +291,14 @@ export const DynamicSpecsEditor: React.FC<DynamicSpecsEditorProps> = ({
           </div>
         )}
 
-        <div className="flex items-center gap-2">
+        <div ref={customRowRef} className="flex items-center gap-2">
           <input
             type="text"
-            placeholder="Khóa (snake_case VD: warranty_months)"
+            placeholder="Tên thông số (VD: warranty_months)"
             value={customKey}
             onChange={(e) => setCustomKey(e.target.value)}
-            className="text-xs px-3 py-1.5 border border-slate-200 rounded-xl flex-1 focus:outline-none focus:border-smart-blue"
+            {...customSpec.fieldProps('customSpecKey')}
+            className={`text-xs px-3 py-1.5 border border-slate-200 rounded-xl flex-1 focus:outline-none focus:border-smart-blue ${INVALID_INPUT_CLASS}`}
           />
           <input
             type="text"
@@ -273,6 +309,7 @@ export const DynamicSpecsEditor: React.FC<DynamicSpecsEditorProps> = ({
           />
           <button
             type="button"
+            onMouseDown={keepFocus}
             onClick={handleAddCustomSpec}
             className="px-3 py-1.5 bg-slate-800 text-white rounded-xl text-xs font-semibold hover:bg-slate-700 transition flex items-center gap-1"
           >
@@ -280,6 +317,7 @@ export const DynamicSpecsEditor: React.FC<DynamicSpecsEditorProps> = ({
             <span>Thêm</span>
           </button>
         </div>
+        <FieldError field="customSpecKey" message={customSpec.errorOf('customSpecKey')} />
       </div>
     </div>
   );

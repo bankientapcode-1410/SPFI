@@ -1,4 +1,6 @@
 import React from 'react';
+import { FieldError } from '@/components/FieldError';
+import { fieldErrorId } from '@/hooks/useFieldErrors';
 import {
   PROVINCES,
   getDistrictsByProvince,
@@ -11,6 +13,8 @@ export interface DeliveryAddressFieldsProps {
   errors?: Partial<Record<keyof DeliveryAddressParts, string>>;
   required?: boolean;
   onFieldChange: (field: keyof DeliveryAddressParts, value: string) => void;
+  /** Gọi khi vừa nhập xong một ô. Bỏ trống nếu form kiểm tra theo cả cụm. */
+  onFieldBlur?: (field: keyof DeliveryAddressParts) => void;
   compact?: boolean;
 }
 
@@ -20,12 +24,20 @@ export const DeliveryAddressFields: React.FC<DeliveryAddressFieldsProps> = ({
   errors = {},
   required = false,
   onFieldChange,
+  onFieldBlur,
   compact = false,
 }) => {
   const districts = getDistrictsByProvince(values.province);
   const gapClass = compact ? 'gap-3' : 'gap-4';
   const spaceClass = compact ? 'space-y-3' : 'space-y-4';
   const mark = required ? ' *' : '';
+
+  const controlProps = (field: keyof DeliveryAddressParts) => ({
+    name: field,
+    onBlur: () => onFieldBlur?.(field),
+    'aria-invalid': Boolean(errors[field]),
+    'aria-describedby': errors[field] ? fieldErrorId(`${idPrefix}-${field}`) : undefined,
+  });
 
   const handleProvinceChange = (nextProvince: string) => {
     onFieldChange('province', nextProvince);
@@ -47,8 +59,12 @@ export const DeliveryAddressFields: React.FC<DeliveryAddressFieldsProps> = ({
           </label>
           <select
             id={`${idPrefix}-province`}
+            {...controlProps('province')}
             value={values.province}
-            onChange={(e) => handleProvinceChange(e.target.value)}
+            onChange={(e) => {
+              handleProvinceChange(e.target.value);
+              onFieldBlur?.('province');
+            }}
             className={`w-full px-3.5 py-2.5 rounded-xl border text-sm bg-white focus:outline-none focus:ring-2 focus:ring-smart-blue/20 ${
               errors.province
                 ? 'border-smart-red bg-red-50/40'
@@ -62,11 +78,7 @@ export const DeliveryAddressFields: React.FC<DeliveryAddressFieldsProps> = ({
               </option>
             ))}
           </select>
-          {errors.province && (
-            <p className="text-xs font-semibold text-smart-red">
-              {errors.province}
-            </p>
-          )}
+          <FieldError field={`${idPrefix}-province`} message={errors.province} />
         </div>
 
         <div className="space-y-1">
@@ -78,8 +90,12 @@ export const DeliveryAddressFields: React.FC<DeliveryAddressFieldsProps> = ({
           </label>
           <select
             id={`${idPrefix}-district`}
+            {...controlProps('district')}
             value={values.district}
-            onChange={(e) => onFieldChange('district', e.target.value)}
+            onChange={(e) => {
+              onFieldChange('district', e.target.value);
+              onFieldBlur?.('district');
+            }}
             className={`w-full px-3.5 py-2.5 rounded-xl border text-sm bg-white focus:outline-none focus:ring-2 focus:ring-smart-blue/20 ${
               errors.district
                 ? 'border-smart-red bg-red-50/40'
@@ -93,11 +109,7 @@ export const DeliveryAddressFields: React.FC<DeliveryAddressFieldsProps> = ({
               </option>
             ))}
           </select>
-          {errors.district && (
-            <p className="text-xs font-semibold text-smart-red">
-              {errors.district}
-            </p>
-          )}
+          <FieldError field={`${idPrefix}-district`} message={errors.district} />
         </div>
       </div>
 
@@ -111,6 +123,7 @@ export const DeliveryAddressFields: React.FC<DeliveryAddressFieldsProps> = ({
         <input
           id={`${idPrefix}-street`}
           type="text"
+          {...controlProps('street_address')}
           value={values.street_address}
           onChange={(e) => onFieldChange('street_address', e.target.value)}
           placeholder="Tầng 8, Tòa nhà TechHub, Phố Duy Tân"
@@ -120,11 +133,7 @@ export const DeliveryAddressFields: React.FC<DeliveryAddressFieldsProps> = ({
               : 'border-slate-200 focus:border-smart-blue'
           }`}
         />
-        {errors.street_address && (
-          <p className="text-xs font-semibold text-smart-red">
-            {errors.street_address}
-          </p>
-        )}
+        <FieldError field={`${idPrefix}-street_address`} message={errors.street_address} />
       </div>
     </div>
   );

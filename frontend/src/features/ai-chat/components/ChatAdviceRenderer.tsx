@@ -1,8 +1,9 @@
 import React from 'react';
-import { AlertTriangle, RefreshCw } from 'lucide-react';
-import { AdminProductDTO } from '../../product-catalog/types/product.types';
+import { AlertTriangle } from 'lucide-react';
+import { ProductSummaryDTO } from '../../product-catalog/types/product.types';
 import { ChatAdvice } from '../types/chat.types';
 import { ChatProductCard } from './ChatProductCard';
+import { RetryNotice } from './RetryNotice';
 
 interface ChatAdviceRendererProps {
   advice: ChatAdvice;
@@ -10,19 +11,22 @@ interface ChatAdviceRendererProps {
   variant?: 'page' | 'compact';
   /** Gửi lại câu hỏi khi câu trả lời bị ngắt giữa chừng. */
   onRetry?: () => void;
+  /** Tải lại các thẻ sản phẩm bị lỗi, không hỏi lại AI. */
+  onReloadProducts?: () => void;
 }
 
 interface Segment {
   text: string;
-  product: AdminProductDTO | null;
+  product: ProductSummaryDTO | null;
 }
 
 export const ChatAdviceRenderer: React.FC<ChatAdviceRendererProps> = ({
   advice,
   variant = 'page',
   onRetry,
+  onReloadProducts,
 }) => {
-  const { reply, products: recommendedProducts, warnings, isTruncated } = advice;
+  const { reply, products: recommendedProducts, hasProductError, warnings, isTruncated } = advice;
 
   // Bóc tách nội dung tư vấn thành các phân đoạn tương ứng với từng sản phẩm được đề xuất
   const { segments, unassignedProducts } = React.useMemo(() => {
@@ -44,7 +48,7 @@ export const ChatAdviceRenderer: React.FC<ChatAdviceRendererProps> = ({
     };
 
     // Tìm kiếm xem dòng text có đề cập tới sản phẩm nào trong danh sách đề xuất
-    const findMatchingProduct = (str: string): AdminProductDTO | null => {
+    const findMatchingProduct = (str: string): ProductSummaryDTO | null => {
       const lower = str.toLowerCase();
       const normalizedLine = lower.replace(/[\[\]()*`]/g, ' ').replace(/\s+/g, ' ').trim();
       const isProductHeadingOrBullet = /^\s*(?:[\*\-•]|\d+\.|#{1,4})\s+/.test(str);
@@ -243,21 +247,11 @@ export const ChatAdviceRenderer: React.FC<ChatAdviceRendererProps> = ({
         </div>
       )}
 
-      {isTruncated && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-900/[0.08] bg-ink-bg px-3 py-2 text-xs text-ink-secondary">
-          <span>Câu trả lời bị ngắt giữa chừng.</span>
-          {onRetry && (
-            <button
-              type="button"
-              onClick={onRetry}
-              className="inline-flex items-center gap-1 font-medium text-smart-blue hover:underline"
-            >
-              <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.5} />
-              Thử lại
-            </button>
-          )}
-        </div>
+      {hasProductError && (
+        <RetryNotice role="alert" message="Không tải được một số sản phẩm đề xuất." onRetry={onReloadProducts} />
       )}
+
+      {isTruncated && <RetryNotice message="Câu trả lời bị ngắt giữa chừng." onRetry={onRetry} />}
     </div>
   );
 };

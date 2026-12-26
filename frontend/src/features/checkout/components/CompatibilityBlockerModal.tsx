@@ -47,7 +47,7 @@ export const CompatibilityBlockerModal: React.FC<
                 Phát hiện linh kiện không tương thích!
               </h3>
               <p className="text-xs text-slate-600 mt-0.5">
-                Hệ thống Rule Engine phát hiện xung đột phần cứng trong giỏ hàng của bạn. Bạn có chắc chắn muốn mua lẻ không?
+                Giỏ hàng có linh kiện xung đột phần cứng. Bạn có chắc chắn muốn mua lẻ không?
               </p>
             </div>
           </div>

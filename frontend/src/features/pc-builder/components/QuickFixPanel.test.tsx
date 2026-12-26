@@ -8,6 +8,7 @@ import type {
   QuickFixResponse,
 } from '@/features/pc-builder/types/builder.types';
 import { getQuickFixOffline, pcBuilderService } from '@/services/pcBuilderService';
+import { serverError } from '@/test/apiErrors';
 import { EVALUATE_DEBOUNCE_MS, usePCBuilderStore } from '@/stores/usePCBuilderStore';
 import { QuickFixPanel } from './QuickFixPanel';
 import { SlotViolationBanner } from './SlotViolationBanner';
@@ -306,5 +307,29 @@ describe('QuickFixPanel (WBS 7.5.5)', () => {
     expect(offlineResp.strategies[0].replace_slot).toBe('MOTHERBOARD');
     expect(offlineResp.strategies[0].options.length).toBeGreaterThan(0);
     expect(offlineResp.strategies[0].options[0].resulting_status).toBe('COMPATIBLE');
+  });
+
+  it('TC-UC2-69: QuickFixPanel hiện câu lỗi của server khi getQuickFix trả 500', async () => {
+    vi.spyOn(pcBuilderService, 'getQuickFix').mockRejectedValueOnce(
+      serverError(500, 'INTERNAL_SERVER_ERROR', 'Lỗi mô phỏng sửa lỗi từ máy chủ.')
+    );
+
+    usePCBuilderStore.setState((state) => ({
+      ...state,
+      coreSlots: {
+        ...state.coreSlots,
+        CPU: [{ product: cpuI9, quantity: 1 }],
+        MOTHERBOARD: [{ product: mbB650, quantity: 1 }],
+      },
+      evaluation: makeErrorEval(),
+    }));
+
+    render(<MotherboardBannerHarness />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Gợi ý sửa lỗi/i }));
+    });
+
+    expect(screen.getByText('Lỗi mô phỏng sửa lỗi từ máy chủ.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Áp dụng ngay/i })).not.toBeInTheDocument();
   });
 });

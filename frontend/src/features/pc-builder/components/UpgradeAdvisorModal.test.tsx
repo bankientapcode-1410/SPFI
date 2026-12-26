@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UpgradeSuggestionResponse } from '@/features/pc-builder/types/builder.types';
 import { pcBuilderService } from '@/services/pcBuilderService';
+import { serverError } from '@/test/apiErrors';
 import { UpgradeAdvisorModal } from './UpgradeAdvisorModal';
 
 vi.mock('@/services/pcBuilderService', () => ({
@@ -89,7 +90,7 @@ const availableResponse: UpgradeSuggestionResponse = {
           reason_tag: 'Giải quyết điểm nghẽn GPU',
         },
       ],
-      compatibility_notes: ['Rule Engine xác nhận 0 lỗi xung đột phần cứng'],
+      compatibility_notes: ['Không có xung đột phần cứng'],
       ai_explanation: 'RTX 4060 giải quyết triệt để nghẽn đồ họa.',
     },
   ],
@@ -114,7 +115,7 @@ describe('UpgradeAdvisorModal (TC-UC3-13..15)', () => {
     vi.clearAllMocks();
   });
 
-  it('TC-UC3-13 & TC-UC3-14: renders KPI, Rule Engine Verified option and fires Apply / Add to Cart callbacks', async () => {
+  it('TC-UC3-13 & TC-UC3-14: renders KPI, verified option and fires Apply / Add to Cart callbacks', async () => {
     mockedGetUpgrades.mockResolvedValueOnce(wrap(availableResponse));
     const onApply = vi.fn();
     const onAddCart = vi.fn();
@@ -135,7 +136,8 @@ describe('UpgradeAdvisorModal (TC-UC3-13..15)', () => {
       expect(screen.getByTestId('bottleneck-summary-panel')).toBeInTheDocument();
     });
     expect(screen.getByText('28%')).toBeInTheDocument();
-    expect(screen.getByText('Rule Engine Verified')).toBeInTheDocument();
+    expect(screen.getByText('Đã kiểm tra tương thích')).toBeInTheDocument();
+    expect(screen.queryByText(/\d\s*ms$/)).not.toBeInTheDocument();
     expect(screen.getByText('ASUS Dual GeForce RTX 4060')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('upgrade-apply-builder-OPT-1'));
@@ -228,5 +230,53 @@ describe('UpgradeAdvisorModal (TC-UC3-13..15)', () => {
     await waitFor(() => {
       expect(screen.getByTestId('upgrade-outcome-platform-eol')).toBeInTheDocument();
     });
+  });
+
+  it('TC-UI-09: báo lỗi ngân sách khi rời ô và không gọi API', () => {
+    const { container } = render(
+      <UpgradeAdvisorModal
+        isOpen
+        currentItems={[{ product_id: 'cpu-1', quantity: 1, slot_code: 'CPU' }]}
+        onApplyOption={vi.fn()}
+        onAddOptionToCart={vi.fn()}
+        onStartFreshBuild={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+    const budget = container.querySelector<HTMLInputElement>('[name="budget"]')!;
+    fireEvent.change(budget, { target: { value: '100000' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.blur(budget);
+    expect(screen.getByRole('alert')).toHaveTextContent('từ 500.000đ đến 500.000.000đ');
+
+    fireEvent.click(screen.getByTestId('upgrade-submit-btn'));
+    expect(mockedGetUpgrades).not.toHaveBeenCalled();
+    expect(budget).toHaveFocus();
+  });
+
+  it('TC-UC3-16: lần phân tích sau nhận 500 hiện câu của server và xóa phương án cũ', async () => {
+    mockedGetUpgrades.mockResolvedValueOnce(wrap(availableResponse));
+    render(
+      <UpgradeAdvisorModal
+        isOpen
+        currentItems={[{ product_id: 'cpu-1', quantity: 1, slot_code: 'CPU' }]}
+        onApplyOption={vi.fn()}
+        onAddOptionToCart={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId('upgrade-submit-btn'));
+    expect(await screen.findByTestId('upgrade-advisor-results')).toBeInTheDocument();
+
+    mockedGetUpgrades.mockRejectedValueOnce(
+      serverError(500, 'INTERNAL_SERVER_ERROR', 'Lỗi phân tích nâng cấp từ máy chủ.')
+    );
+    fireEvent.click(screen.getByTestId('upgrade-submit-btn'));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Lỗi phân tích nâng cấp từ máy chủ.'
+    );
+    expect(screen.queryByTestId('upgrade-advisor-results')).not.toBeInTheDocument();
   });
 });

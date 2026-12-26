@@ -36,8 +36,8 @@ describe('TC-UC4-30: OrderConfirmationPage Render, Builder Link & Print Modal', 
         shipping_address: 'Cầu Giấy, Hà Nội',
         subtotal_amount: 5250000,
         discount_amount: 0,
-        shipping_fee: 0,
-        total_amount: 5250000,
+        shipping_fee: 30000,
+        total_amount: 5280000,
         compatibility_bypassed: false,
         email_status: 'SENT',
         created_at: '2026-11-29T04:10:00',
@@ -81,11 +81,20 @@ describe('TC-UC4-30: OrderConfirmationPage Render, Builder Link & Print Modal', 
     );
 
     fireEvent.click(screen.getByTestId('open-print-invoice-btn'));
-    expect(
-      screen.getByTestId('order-print-invoice-modal')
-    ).toBeInTheDocument();
+    const printModal = screen.getByTestId('order-print-invoice-modal');
+    expect(printModal).toBeInTheDocument();
+    expect(printModal).toHaveClass('smartpc-print-portal');
+    expect(printModal.parentElement).toBe(document.body);
+    expect(document.body).toHaveClass('smartpc-print-active');
+    expect(printModal).toHaveTextContent('CARD (PAID)');
+    expect(printModal).toHaveTextContent('14592031');
+    expect(printModal).toHaveTextContent('Phí vận chuyển');
+
     fireEvent.click(screen.getByTestId('order-print-trigger-btn'));
     expect(printSpy).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId('order-print-close-btn'));
+    expect(document.body).not.toHaveClass('smartpc-print-active');
   });
 
   it('TC-UC4-43: hides retry while awaiting IPN and refreshes the order status', async () => {

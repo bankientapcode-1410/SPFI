@@ -58,9 +58,7 @@ describe('BuilderTelemetryBar (WBS 7.5.3)', () => {
     expect(screen.getByTestId('telemetry-estimated-tdp')).toHaveTextContent(
       '620 W'
     );
-    expect(screen.getByTestId('evaluation-time-badge')).toHaveTextContent(
-      '2ms'
-    );
+    expect(screen.queryByText(/\d\s*ms$/)).not.toBeInTheDocument();
 
     const psuBar = screen.getByTestId('psu-load-progress-bar');
     expect(psuBar.className).toContain('bg-smart-red');
@@ -173,10 +171,56 @@ describe('BuilderTelemetryBar (WBS 7.5.3)', () => {
       'bg-amber-500'
     );
     const balanceTooltip = screen.getByLabelText(
-      /phân tích nghẽn cổ chai.*bổ sung sau$/i
+      'Ước lượng từ điểm hiệu năng của CPU và GPU'
     );
     expect(balanceTooltip).toBeInTheDocument();
     expect(balanceTooltip.getAttribute('aria-label')).not.toMatch(/PC Profile/i);
     expect(balanceTooltip.getAttribute('aria-label')).not.toMatch(/\bUC\d/i);
+  });
+
+  it('TC-UC2-67: hiển thị CHECK_PENDING, CHECK_FAILED và unresolved_product_ids (kể cả selected_core_slots=0)', () => {
+    const { rerender } = render(
+      <BuilderTelemetryBar
+        telemetry={null}
+        compatibility={null}
+        isEvaluating={false}
+        gateStatus="CHECK_PENDING"
+        localTotalPrice={5_000_000}
+        selectedCoreSlotsFallback={1}
+      />
+    );
+    expect(screen.getByTestId('telemetry-estimated-tdp')).toHaveTextContent('—');
+    expect(screen.getByTestId('telemetry-balance-index')).toHaveTextContent('—');
+    expect(screen.getByText('Đang kiểm tra')).toBeInTheDocument();
+    expect(screen.queryByText(/CHƯA ĐỦ DỮ LIỆU/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Chọn CPU & GPU/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Chọn linh kiện để ước lượng nguồn/i)).not.toBeInTheDocument();
+
+    rerender(
+      <BuilderTelemetryBar
+        telemetry={null}
+        compatibility={null}
+        isEvaluating={false}
+        gateStatus="CHECK_FAILED"
+        localTotalPrice={5_000_000}
+        selectedCoreSlotsFallback={1}
+      />
+    );
+    expect(screen.getByText('Chưa kiểm tra được')).toBeInTheDocument();
+    expect(screen.getByTestId('telemetry-estimated-tdp')).toHaveTextContent('—');
+
+    rerender(
+      <BuilderTelemetryBar
+        telemetry={makeTelemetry({ selected_core_slots: 0 })}
+        compatibility={{
+          ...baseCompatibility,
+          unresolved_product_ids: ['missing-1'],
+        }}
+        isEvaluating={false}
+      />
+    );
+    expect(screen.getByText('1 linh kiện chưa kiểm tra được')).toBeInTheDocument();
+    expect(screen.queryByText('Chưa có linh kiện để kiểm tra')).not.toBeInTheDocument();
+    expect(screen.queryByText('100% Tương thích')).not.toBeInTheDocument();
   });
 });

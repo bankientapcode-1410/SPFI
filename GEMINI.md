@@ -46,6 +46,7 @@ Mỗi tài liệu DD đơn trong `docs/detail-design/` phải bao gồm tối th
    * Mã tài liệu (VD: `DD-UC1-AI-CHAT`)
    * Package Backend (`com.smartpc.modules.<domain>`) & Thư mục Frontend tương ứng
    * Use-Case liên quan (`UCx`) & Mã phân rã WBS (`7.x`)
+   * `DD Check:` kết quả Cổng 1, ngày kiểm tra và các nguồn đã đối chiếu (Mục 3.3)
 2. **Tổng quan Phân hệ & Mục tiêu Kỹ thuật (Module Overview & Objectives):**
    * Phạm vi nghiệp vụ, mục tiêu độ trễ/hiệu năng, nguyên tắc thiết kế (SOLID, Zero-Code, ACID...)
    * Cấu trúc Package / File Layout chi tiết
@@ -71,7 +72,7 @@ Mỗi tài liệu DD đơn trong `docs/detail-design/` phải bao gồm tối th
 ### 2.2. Đối với Mô hình Master DD + Sub-DD (Phân hệ lớn > 400 dòng)
 
 1. **Cấu trúc Master DD (`dd-ucX-<module>.md`, 150–250 dòng):**
-   * **Header / Metadata & Phạm vi Phân hệ**
+   * **Header / Metadata & Phạm vi Phân hệ** (gồm dòng `DD Check:`)
    * **Kiến trúc Tổng thể & Package Layout:** Sơ đồ thành phần/lớp mức module và luồng giao tiếp giữa các chức năng con.
    * **Shared Contracts (Hợp đồng Dùng chung):** Bảng DB cốt lõi, `ErrorCode` dùng chung, Base Entity/DTO/Interface, chính sách Auth/Cache chung.
    * **Bảng Điều phối Chức năng (Feature Index & Refer Table):**
@@ -87,6 +88,7 @@ Mỗi tài liệu DD đơn trong `docs/detail-design/` phải bao gồm tối th
      * `Owned Files:` danh sách file/class được phép tạo hoặc sửa
      * `Shared / Read-only Dependencies:` các thành phần dùng chung chỉ đọc (nếu cần sửa file chung phải qua Coordinator)
      * `Test Target:` class test và mã `TC-...` cần pass
+     * `DD Check:` kết quả Cổng 1 của Sub-DD này (Mục 3.3)
    * **Nội dung đặc tả riêng của chức năng:** (1) Mục tiêu & Phạm vi, (2) Class/Sequence Diagram cục bộ, (3) Logic/Thuật toán/Validation nội bộ, (4) REST API Spec của chức năng, (5) Delta DDL/Index (nếu có), (6) Test Cases riêng của chức năng.
 
 ---
@@ -95,28 +97,42 @@ Mỗi tài liệu DD đơn trong `docs/detail-design/` phải bao gồm tối th
 
 Khi nhận được bất kỳ yêu cầu lập trình hay phát triển tính năng nào từ User:
 
+> **Chạy trọn quy trình trong một phiên:** dùng skill `feature-flow` (Claude Code: gõ `/feature-flow <yêu cầu>`). Skill đi hết các bước dưới đây, chỉ dừng chờ User ở Bước 5, và tự làm tiếp từ chỗ dở nếu phiên trước bị ngắt.
+
 ```mermaid
 flowchart TD
-    Req(["1. Nhận yêu cầu từ User"]) --> CheckDD{"2. Đã có DD trong<br/>docs/detail-design/? và<br/>còn khớp yêu cầu?"}
-    
-    CheckDD -- "Chưa có / Cần sửa" --> WriteDD["3. Soạn thảo / Cập nhật DD<br/>(DD Đơn hoặc Master DD + Sub-DD)"]
-    WriteDD --> CheckPlan{"4. Là phân hệ<br/>Master DD + Sub-DD?"}
-    CheckPlan -- "Có" --> WritePlan["4a. Lập Wave Plan gọn (~40–80 dòng)<br/>docs/implementation-plan/plan-ucX-*.md"]
-    CheckPlan -- "Không (DD Đơn <= 400 dòng / sửa 1 Sub-DD)" --> LinkSDD
-    WritePlan --> LinkSDD["5. Cập nhật liên kết DD (+ Plan)<br/>vào sdd.md & xác nhận với User"]
-    
-    CheckDD -- "Đã có & Đầy đủ" --> Implement
-    LinkSDD --> Implement["6. Thực thi Wave / Code Implementation<br/>Bám sát 100% DD/Sub-DD & Write Lock"]
-    
-    Implement --> Test["7. Chạy Test & Build Gate<br/>theo từng Sub-DD / Wave"]
-    Test --> Done(["8. Hoàn thành task"])
+    Req(["1. Nhận yêu cầu & phân tích"]) --> HasDD{"Đã có DD trong<br/>docs/detail-design/ và<br/>còn khớp yêu cầu?"}
+
+    HasDD -- "Chưa có / Cần sửa" --> WriteDD["2. Soạn / cập nhật DD<br/>(DD Đơn hoặc Master DD + Sub-DD)"]
+    WriteDD --> Plan["3. Lập Wave Plan (nếu là Master DD + Sub-DD)<br/>& cập nhật liên kết trong sdd.md"]
+    Plan --> G1{"4. CỔNG 1<br/>Kiểm tra & đối chiếu chéo DD"}
+    HasDD -- "Đã có" --> G1
+
+    G1 -- "Còn BLOCKER" --> WriteDD
+    G1 -- "PASS" --> Confirm{"5. User xác nhận"}
+    Confirm -- "Cần sửa" --> WriteDD
+    Confirm -- "Đồng ý" --> Impl["6. Code theo từng Wave / Sub-DD<br/>Bám sát DD & Write Lock"]
+
+    Impl --> G2{"7. CỔNG 2<br/>Kiểm tra code & verify"}
+    G2 -- "Lỗi code" --> Impl
+    G2 -- "DD sai / thiếu" --> WriteDD
+    G2 -- "PASS" --> G3{"8. CỔNG 3<br/>Tích hợp với phần khác"}
+
+    G3 -- "Lỗi code" --> Impl
+    G3 -- "Lệch hợp đồng" --> WriteDD
+    G3 -- "PASS, còn Wave" --> Impl
+    G3 -- "PASS, hết Wave" --> Done(["9. Hoàn thành & báo cáo"])
 ```
 
-1. **Bước 1 — Phân tích:** Đọc kỹ `sdd.md` và `docs/prj1.md` để nắm rõ bối cảnh và ràng buộc kiến trúc.
+1. **Bước 1 — Phân tích:** Đọc kỹ `sdd.md` và DD của các phần liên quan để nắm rõ bối cảnh và ràng buộc kiến trúc.
 2. **Bước 2 — Lập Thiết kế Chi tiết:** Tạo mới hoặc cập nhật tài liệu DD trong `docs/detail-design/`. Nếu phân hệ lớn (> 400 dòng hoặc $\ge$ 3 chức năng), tạo **Master DD** kèm các **Sub-DD** theo từng chức năng (Mục 2.2) thay vì dồn vào một file quá dài.
-3. **Bước 3 — Lập Wave Plan (nếu dùng Master DD + Sub-DD):** Với phân hệ chia Master DD + Sub-DD, lập `plan-ucX-*.md` gọn nhẹ theo Mục 3.1 để sắp xếp Wave và khóa quyền ghi file dùng chung; bỏ qua bước này nếu chỉ làm **DD Đơn ($\le$ 400 dòng)** hoặc sửa cục bộ trong 1 Sub-DD.
-4. **Bước 4 — Cập nhật Tham chiếu & Xác nhận:** Bổ sung liên kết Master DD (hoặc DD đơn) và Wave Plan (nếu có) vào mục `4` và mục `6` của [sdd.md](sdd.md), sau đó trình bày tóm tắt cho User xác nhận trước khi code.
-5. **Bước 5 — Triển khai & Kiểm thử theo Wave:** Chỉ viết code Java / React / SQL sau khi DD/Sub-DD (và Wave Plan nếu có) hoàn thiện. Tuân thủ đúng tên Class, Method, DTO, Endpoint, Error Code và chạy đủ Test Case (`TC-*`) cùng build gate tương ứng.
+3. **Bước 3 — Lập Wave Plan & Cập nhật Tham chiếu:** Với phân hệ chia Master DD + Sub-DD, lập `plan-ucX-*.md` gọn nhẹ theo Mục 3.1 để sắp xếp Wave và khóa quyền ghi file dùng chung; không cần plan nếu chỉ làm **DD Đơn ($\le$ 400 dòng)** hoặc sửa cục bộ trong 1 Sub-DD. Bổ sung liên kết DD và Wave Plan (nếu có) vào mục `4` và mục `6` của [sdd.md](sdd.md).
+4. **Bước 4 — Cổng 1, Kiểm tra & đối chiếu chéo DD:** Tự kiểm DD, rồi đối chiếu với `sdd.md`, DD của các UC liên quan, Wave Plan và **code đang có** (Mục 3.3). DD có sẵn từ trước cũng phải qua cổng này nếu chưa có dòng `DD Check: PASS`, hoặc nếu DD / code liên quan đã thay đổi sau lần kiểm tra đó.
+5. **Bước 5 — User xác nhận:** Trình bày tóm tắt DD, kết quả Cổng 1 và các câu hỏi cần User chốt. **Không code trước khi User đồng ý.** Nếu User đã đồng ý với DD này từ trước và Cổng 1 không làm đổi nội dung thì sang thẳng Bước 6.
+6. **Bước 6 — Triển khai theo Wave:** Chỉ viết code Java / React / SQL khi đã xong Bước 5. Tuân thủ đúng tên Class, Method, DTO, Endpoint, Error Code trong DD và viết đủ Test Case (`TC-*`).
+7. **Bước 7 — Cổng 2, Kiểm tra code & verify:** Chạy test và build, so code với DD, review diff bằng skill (`/code-review`, thêm `/security-review` khi chạm tiền hoặc đăng nhập / phân quyền), sửa lỗi rồi chạy lại.
+8. **Bước 8 — Cổng 3, Tích hợp với phần khác:** Kiểm tra hợp đồng ở từng điểm nối (Frontend ↔ Backend, giữa các UC, file dùng chung), chạy toàn bộ test và build, chạy luồng thật trên ứng dụng.
+9. **Bước 9 — Hoàn thành:** Cập nhật trạng thái Wave Plan (nếu có) và báo cáo kết quả từng cổng, nêu rõ phần nào chưa kiểm tra được và lý do.
 
 ### 3.1. Lập Kế hoạch Điều phối Wave cho Phân hệ Master DD + Sub-DD (Wave & Coordination Plan)
 
@@ -133,7 +149,7 @@ flowchart TD
 1. **Chia thành các Wave thực thi (`Wave 0` $\rightarrow$ `Wave 1..N` $\rightarrow$ `Final Wave`):**
    * **`Wave 0` (Coordinator — Shared Contracts & Skeleton):** Thực hiện trước các phần dùng chung toàn cục hoặc làm khung cho nhiều Sub-DD (`ErrorCode.java`, đặt số Flyway `V<n>__*.sql`, shared DTOs, Controller skeleton).
    * **`Wave 1..N` (Sub-DD Execution):** Gom các Work Package / Sub-DD (`7.x.y`) vào từng Wave dựa trên `Depends on` và mức độ trùng file ghi. Các Sub-DD **chỉ được chạy song song trong cùng Wave** khi không ghi đè lên cùng một file.
-   * **`Final Wave` (Integration & Release Gate):** Ghép nối toàn cục (`App.tsx`, routes, cross-module smoke flow) và chạy kiểm chứng tổng thể (`mvn test`, `npm run build`).
+   * **`Final Wave` (Integration & Release Gate):** Ghép nối toàn cục (`App.tsx`, routes, cross-module smoke flow) và chạy Cổng 3 trên toàn hệ thống (Mục 3.3).
 2. **Khóa Quyền ghi File Dùng chung (Shared-File Write Locks):** Mọi file dùng chung toàn cục (`ErrorCode.java`, `App.tsx`, `types/index.ts`, Flyway `V<n>__*.sql`) hoặc **file nội bộ xuất hiện ở $\ge 2$ Sub-DD** (VD: `PCBuilderController.java`, `PCBuilderCandidateService.java`) phải được gán rõ **duy nhất 1 Wave / 1 Sub-DD (hoặc Coordinator)** giữ quyền ghi tại một thời điểm (tuần tự hóa qua các Wave khác nhau).
 3. **Gán Chế độ Thực thi:** Mỗi dòng chỉ định rõ `Coordinator` hay `Scoped Subagent` (theo tiêu chí Mục `3.2`).
 4. **Đồng bộ DD-First:** Nếu khi lập Wave phát hiện thiếu file, thiếu `ErrorCode` hoặc sai thứ tự phụ thuộc $\rightarrow$ cập nhật **Master DD / Sub-DD** trước rồi mới cập nhật Wave Plan.
@@ -149,14 +165,14 @@ flowchart TD
    | `Wave 0` | Shared Contracts (`ErrorCode`, `Controller` skeleton) | `Coordinator` | `ErrorCode.java`, `PCBuilderController.java` | — | `mvn test-compile` pass | `TODO` |
    | `Wave 1` | `7.5.2` Evaluation & Telemetry (`dd-uc2-compatibility-eval.md`) | `Scoped Subagent` | `PCBuilderEvaluationService.java` | `Wave 0`, `UC6` | `PCBuilderEvaluationServiceTest` (`TC-UC2-05..10`) | `TODO` |
 
-   * Trạng thái dùng: `TODO` / `IN_PROGRESS` / `DONE` / `BLOCKED` (ghi rõ lý do).
+   * Trạng thái dùng: `TODO` / `IN_PROGRESS` / `DONE` / `BLOCKED` (ghi rõ lý do). Chỉ ghi `DONE` khi đã PASS Cổng 2 và Cổng 3 của Wave đó.
 4. **Rủi ro & Câu hỏi mở:** Các điểm giao tiếp liên UC (VD: ranh giới với UC chưa hoàn thiện) hoặc quyết định cần User chốt.
 
 #### c) Quy trình Thực thi theo Wave Plan
 
-1. Trình bày tóm tắt Master DD + Wave Plan cho User xác nhận trước khi code (Bước 4 của quy trình).
-2. Thực hiện lần lượt từng Wave (các Sub-DD độc lập trong cùng Wave có thể giao song song cho Scoped Subagent theo Mục `3.2`); sau mỗi Sub-DD / Wave: chạy Verify Gate và cập nhật cột `Trạng thái` trong file plan.
-3. Nếu phát hiện sai lệch khi code $\rightarrow$ dừng, cập nhật Sub-DD / Master DD + Wave Plan rồi mới tiếp tục (giữ nguyên nguyên tắc DD-FIRST).
+1. Cho Master DD, các Sub-DD và Wave Plan qua Cổng 1 (Bước 4), rồi trình bày tóm tắt cho User xác nhận trước khi code (Bước 5).
+2. Thực hiện lần lượt từng Wave (các Sub-DD độc lập trong cùng Wave có thể giao song song cho Scoped Subagent theo Mục `3.2`); xong mỗi Sub-DD thì chạy Cổng 2 (gồm Verify Gate của dòng đó), xong cả Wave thì Coordinator chạy Cổng 3 với các phần đã có, rồi cập nhật cột `Trạng thái` trong file plan.
+3. Nếu phát hiện sai lệch khi code $\rightarrow$ dừng, cập nhật Sub-DD / Master DD + Wave Plan, chạy lại Cổng 1 cho phần đã sửa rồi mới tiếp tục (giữ nguyên nguyên tắc DD-FIRST).
 4. Kết thúc UC: mọi Wave `DONE`, toàn bộ `TC-*` và build gate pass, cập nhật liên kết plan cạnh link Master DD trong [sdd.md](sdd.md).
 
 ### 3.2. Điều phối Scoped Subagent theo Sub-DD (Context Isolation & Subagent Execution)
@@ -169,13 +185,35 @@ Khi phân hệ đã chia thành **Master DD + Sub-DD**, áp dụng mô hình **C
      1. **Sub-DD được giao** (đọc `Agent Context Card` đầu file để xác định phạm vi),
      2. Mục **Shared Contracts** trong Master DD (khi cần dùng chung `ErrorCode`, Entity, Auth...),
      3. Các file nằm trong `Owned Files` (theo `Shared-File Write Lock` của Wave) và file test tương ứng.
+   * **Agent kiểm tra (Reviewer):** Bắt buộc ở Cổng 1 đối với mức **Lớn / Rủi ro** (Mục 3.3). Chạy trong ngữ cảnh sạch, được đọc mọi DD và code cần đối chiếu, **chỉ báo cáo, không sửa file**; Coordinator là người sửa. Agent viết DD không tự làm vai này.
 2. **Khi nào NÊN / KHÔNG NÊN gọi Subagent:**
-   * **KHÔNG cần spawn Subagent** cho task nhỏ hoặc sửa lỗi cục bộ 1–2 file thuộc một chức năng: Agent chính tự đọc duy nhất Sub-DD liên quan và xử lý trực tiếp để tránh độ trễ khởi tạo.
-   * **NÊN spawn Subagent** khi: (a) triển khai trọn vẹn một Work Package đa tầng (`DB -> Service -> API -> FE -> Test`), (b) có $\ge$ 2 Sub-DD độc lập trong cùng Wave có thể triển khai song song mà không đụng Write Lock, hoặc (c) context agent chính đã dày và cần tách luồng triển khai / kiểm thử (Implementer / Verifier) độc lập.
+   * **KHÔNG cần spawn Subagent** cho task nhỏ hoặc sửa lỗi cục bộ 1–2 file thuộc một chức năng khi Agent chính đã chạy trên model vừa/nhẹ — xử lý trực tiếp để tránh độ trễ khởi tạo. **Ngoại lệ:** nếu Agent chính đang chạy model nặng (flagship) và công việc đủ đơn giản, được phép giao cho Subagent chạy model rẻ hơn (xem mục 4) để tiết kiệm chi phí/quota.
+   * **NÊN spawn Subagent** khi: (a) triển khai trọn vẹn một Work Package đa tầng (`DB -> Service -> API -> FE -> Test`), (b) có $\ge$ 2 Sub-DD độc lập trong cùng Wave có thể triển khai song song mà không đụng Write Lock, (c) context agent chính đã dày và cần tách luồng triển khai / kiểm thử (Implementer / Verifier) độc lập, hoặc (d) Agent chính đang chạy model nặng nhưng công việc dễ/thẳng theo DD đã duyệt nên dùng Subagent model rẻ hơn sẽ hợp lý hơn.
 3. **Ranh giới Bắt buộc khi Giao việc cho Subagent:**
    * **Truyền đủ hợp đồng:** Prompt giao việc phải nêu rõ đường dẫn Sub-DD, mục `Shared Contracts` liên quan trong Master DD, danh sách `Owned Files` (kèm giới hạn `Shared-File Write Lock` từ Wave Plan) và Verify Gate (lệnh build/test cần pass).
    * **File Ownership (Chống xung đột ghi):** Các file dùng chung toàn cục (`ErrorCode.java`, `App.tsx`, `types/index.ts`, đánh số Flyway `V<n>__*.sql`) do Coordinator kiểm soát trong `Wave 0` / `Final Wave`, và file dùng chung nội bộ giữa $\ge 2$ Sub-DD phải tuân thủ `Shared-File Write Lock` trong Wave Plan; subagent khác chỉ đề xuất bổ sung chứ không sửa trực tiếp ngoài quyền ghi được cấp trong Wave đó.
    * **Kỷ luật DD-First:** Nếu subagent phát hiện thiết kế trong Sub-DD mâu thuẫn với thực tế codebase, **tuyệt đối không tự ý code sai lệch DD** — dừng và báo Coordinator để cập nhật Sub-DD/Master DD trước khi tiếp tục.
+4. **Chọn Model cho Subagent (Hạ bậc Model cho Việc Dễ):**
+   * **Khi nào hạ bậc model:** Khi Agent chính đang chạy model nặng (flagship) và công việc dễ, rõ ràng, ít rủi ro (mức **Nhỏ**, sửa lỗi cục bộ, cập nhật UI/copy, viết test hoặc triển khai Sub-DD thẳng theo DD đã duyệt mà dùng model hiện tại là quá dư thừa), được phép gọi Subagent với model rẻ hơn:
+     * **Claude:** `Opus` $\rightarrow$ `Sonnet`
+     * **Gemini (Antigravity):** `Neon` / `Carbon` $\rightarrow$ `Helium` (chọn mức thinking phù hợp như `Gemini Helium (Medium)` hoặc `Gemini Helium (High)`)
+   * **Khi nào giữ nguyên model hiện tại (`inherit` / flagship):** Các việc **Lớn / Rủi ro** hoặc cần suy luận sâu — thiết kế kiến trúc / viết DD phức tạp, logic chạm tiền / tồn kho / thanh toán ACID / đăng nhập & phân quyền, migration đổi dữ liệu có sẵn, và **Reviewer độc lập** ở Cổng 1 mức **Lớn / Rủi ro**.
+   * **Leo thang lại khi gặp khó:** Nếu Subagent chạy model rẻ hơn bị kẹt hoặc sửa lặp lại không qua verify, không tiếp tục cố ép trên model rẻ — quay lại model hiện tại để xử lý.
+
+### 3.3. Ba Cổng Kiểm tra (Quality Gates)
+
+> [!IMPORTANT]
+> Chưa PASS cổng trước thì **không** sang bước sau. Checklist đầy đủ, lệnh chạy và bảng skill nằm ở `.agents/rules/quality-gates.md`, **phải đọc file này trước khi chạy mỗi cổng**.
+
+| Cổng | Thời điểm | Kiểm tra gì | PASS khi |
+|---|---|---|---|
+| **Cổng 1 — DD** | Trước khi User xác nhận và trước khi code | DD đủ yêu cầu và nhất quán; khớp `sdd.md`, DD của UC liên quan, Wave Plan và code đang có | Không còn `BLOCKER`, đã ghi dòng `DD Check: PASS` |
+| **Cổng 2 — Code** | Sau mỗi Sub-DD hoặc DD đơn | Test, build, code khớp DD, review diff bằng `/code-review` (thêm `/security-review` khi chạm tiền hoặc đăng nhập / phân quyền) | Test và build qua, không còn lỗi đã xác nhận mà chưa sửa |
+| **Cổng 3 — Tích hợp** | Cuối mỗi Wave và ở `Final Wave` | Hợp đồng giữa các phần, toàn bộ test, luồng thật trên ứng dụng | Mọi điểm nối khớp, toàn bộ test và build qua, luồng thật chạy đúng |
+
+* **Kiểm tra theo mức:** thay đổi **Nhỏ** kiểm tra nhẹ; **Thường** (DD đơn hoặc 1 Sub-DD) chạy đủ; **Lớn / Rủi ro** (Master DD + Sub-DD, hoặc chạm tới tiền, tồn kho, đăng nhập / phân quyền, migration đổi dữ liệu có sẵn) phải có thêm Reviewer độc lập ở Cổng 1.
+* **Báo cáo trung thực:** test bị `Skipped` hoặc bước chưa chạy được thì ghi là **chưa kiểm tra**, không ghi là PASS.
+* Công cụ không có các skill trên (VD: Gemini) thì làm theo checklist thay thế trong `.agents/rules/quality-gates.md`.
 
 ---
 
@@ -202,7 +240,7 @@ Khi phân hệ đã chia thành **Master DD + Sub-DD**, áp dụng mô hình **C
      4. `Hỗ trợ kỹ thuật` (`/#support`, kèm icon `Headphones` màu `text-slate-500`)
    * **Huy hiệu cam kết bên phải:** `Chính hãng 100%` (icon `CheckCircle2` màu `text-emerald-600`) | `Giao nhanh 2h` (icon `Zap` màu `text-amber-500`, chữ `text-smart-blue`).
 4. **Tầng 3 — Thanh Ngữ cảnh theo Route (Storefront vs Admin):**
-   * **Trên các route Storefront:** Thanh danh mục phổ biến (`bg-slate-50/90 px-4 py-2`) hiển thị nhãn `Phổ biến:` kèm danh sách 8 danh mục chuẩn (`CPU`, `GPU`, `MOTHERBOARD`, `RAM`, `SSD_M2`, `PSU`, `CASE`, `CPU_COOLER`) dẫn tới `/products?category=<code>`, bên phải là badge `AI Compatibility Engine V4.2 Sẵn sàng` và `Bảo hành 36T 1 đổi 1 tận nơi`.
+   * **Trên các route Storefront:** Thanh danh mục phổ biến (`bg-slate-50/90 px-4 py-2`) hiển thị nhãn `Phổ biến:` kèm danh sách 8 danh mục chuẩn (`CPU`, `GPU`, `MOTHERBOARD`, `RAM`, `SSD_M2`, `PSU`, `CASE`, `CPU_COOLER`) dẫn tới `/products?category=<code>`, bên phải là `Bảo hành 36T 1 đổi 1 tận nơi` (đã bỏ badge `AI Compatibility Engine`, không thêm lại).
    * **Trên các route Admin (`/admin/*`):** Thanh submenu quản trị nền vàng sáng (`bg-amber-50/90 border-t border-amber-200/80`) gồm nhãn `Portal Quản Trị:` và các lối tắt `Linh kiện & Vector Specs` (`/admin/products`), `Cây Danh Mục (2 Cấp)` (`/admin/categories`), `Tập Luật Tương Thích` (`/admin/rules`) — **tuyệt đối không gắn mã nội bộ (`UCx`, `WBS ...`) lên nhãn/mô tả hiển thị trên web**.
 
 ---
@@ -240,3 +278,37 @@ Mọi bộ `sort` (UI & API: Catalog, PC Builder...) chỉ gồm **4 lựa chọ
 4. `price_desc` — Giá giảm dần
 
 Cấm thêm tiêu chí khác (`benchmark_desc`, `popular_desc`, `AI Phù hợp nhất`...). Xem `.agents/rules/product-sort-standard.md`.
+
+---
+
+## 7. Quy chuẩn Báo lỗi Ô nhập liệu (Form Validation Rule)
+
+Mọi ô nhập có ràng buộc (Storefront & Admin) phải báo lỗi **ngay khi người dùng vừa nhập xong ô đó**, không chờ tới lúc bấm Nộp / Lưu / Gửi:
+1. Ô gõ chữ kiểm tra khi rời ô (`onBlur`); `select` / radio kiểm tra khi vừa chọn; ô dán mã kiểm tra khi vừa dán. Không báo lỗi lúc đang gõ lần đầu; lỗi đã hiện thì mất ngay khi sửa đúng.
+2. Lỗi hiện viền đỏ và lý do cụ thể **ngay dưới ô sai** (`aria-invalid`, `role="alert"`), form dùng `noValidate`.
+3. Bấm nộp khi còn lỗi: hiện hết lỗi, focus ô sai đầu tiên, không gọi API.
+4. Dùng chung hook `useFieldErrors` và component `FieldError`; quy tắc và câu báo lỗi khớp Request DTO / Validator ở Backend.
+
+Không áp dụng cho ô tìm kiếm, bộ lọc, chat và điều kiện chỉ server mới biết. Xem `.agents/rules/frontend-form-validation.md`.
+
+---
+
+## 8. Quy chuẩn Nội dung Hiển thị trên Web (UI Copy Rule)
+
+Giao diện **không hiển thị đoạn miêu tả tính năng của UC / trang / modal** hay cách hệ thống hoạt động:
+1. Cấm câu giới thiệu tính năng dưới tiêu đề, huy hiệu khoe cơ chế nội bộ, mã nội bộ (`UCx`, `WBS`) và thuật ngữ kỹ thuật (Rule Engine, JSON Specs, Cache, JWT, `is_active`...).
+2. Chỉ giữ tiêu đề, nhãn, số liệu, trạng thái, thông tin mua hàng, nhãn chế độ thử nghiệm và câu người dùng cần để thao tác đúng.
+3. Bỏ chữ thì bỏ luôn khung và icon chỉ phục vụ cho chữ đó.
+
+Ngoại lệ duy nhất: các nhãn Header chỉ định ở Mục 4. Xem `.agents/rules/frontend-ui-copy.md`.
+
+---
+
+## 9. Quy chuẩn Mẫu Email HTML (Email Template Rule)
+
+Mọi email gửi tới người dùng / khách hàng (tài khoản, bảo mật, OTP, đơn hàng...) **bắt buộc gửi bằng HTML UTF-8 (`MimeMessage`)**, **cấm** dùng `SimpleMailMessage` hay văn bản thuần:
+1. Tái sử dụng `com.smartpc.common.mail.SmartPcEmailTemplate`: nền `#f8fafc`, thẻ `#ffffff` bo `16px` (`520px` mặc định, `640px` cho bảng đơn hàng), header Navy `#1a2332` (`SmartPC` + nhãn ngữ cảnh), callout theo ngữ nghĩa (`INFO`/`SUCCESS`/`WARNING`/`DANGER`), chân trang có chữ ký `Đội ngũ SmartPC` và hotline `1900 8899`.
+2. Người gửi lấy từ `smartpc.mail.from`, kiểm tra `!mailEnabled || mailSender == null` trước khi gửi; tiêu đề có tiền tố `[SmartPC] ` và không chứa OTP/thông tin nhạy cảm.
+3. Escape HTML (`SmartPcEmailTemplate.escape` / `escapeMultiline`) cho 100% dữ liệu động; không đưa ghi chú nội bộ (`admin_note`) hay chi tiết kỹ thuật vào email.
+
+Xem `.agents/rules/email-template-standard.md` và `docs/detail-design/dd-email-html-template-standard.md`.

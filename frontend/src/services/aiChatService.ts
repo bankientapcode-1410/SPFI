@@ -1,10 +1,13 @@
-import axios from 'axios';
-import apiClient from './apiClient';
+import apiClient, { isRequestTimeout } from './apiClient';
 import { ApiResponse, AdminProductDTO } from '../features/product-catalog/types/product.types';
 import { ChatRequest, ChatResponse } from '../features/ai-chat/types/chat.types';
+import { isBackendOfflineError } from './mockAuthDb';
 import { MOCK_PRODUCTS } from './mockData';
 
 const BACKEND_TIMEOUT_MS = 30_000;
+
+const TIMEOUT_MESSAGE = 'Hệ thống phản hồi quá lâu. Vui lòng thử lại.';
+const NO_ANSWER_MESSAGE = 'Không nhận được câu trả lời. Vui lòng thử lại.';
 
 // Chỉ dùng khi chạy dev mà không có backend. Bản build production không được chứa key (DD-UC1 §4.5).
 const GEMINI_API_KEY: string = import.meta.env.DEV ? import.meta.env.VITE_GEMINI_API_KEY || '' : '';
@@ -67,7 +70,7 @@ QUY TẮC BẮT BUỘC VỀ KHO HÀNG & TƯ VẤN (GROUNDING CONSTRAINTS):
 }
 
 export const aiChatService = {
-  /** Gửi câu hỏi tư vấn sang backend (DD-UC1 §4.5). Không bao giờ ném lỗi: hết cách thì trả câu dự phòng. */
+  /** Gửi câu hỏi tư vấn sang backend (DD-UC1 §4.5). Server trả lỗi thì ném `Error` có câu lỗi hiển thị được (§4.8). */
   sendMessage(request: ChatRequest): Promise<ChatResponse> {
     if (request.history && request.history.length > 0) {
       return requestAdvice(request);
@@ -84,59 +87,52 @@ export const aiChatService = {
 };
 
 async function requestAdvice(request: ChatRequest): Promise<ChatResponse> {
+  let answer: ChatResponse | undefined;
   try {
     const response = await apiClient.post<ApiResponse<ChatResponse>>('/api/v1/ai/chat', request, {
       timeout: BACKEND_TIMEOUT_MS,
     });
-    if (response.data?.data) {
-      return response.data.data;
-    }
+    answer = response.data?.data;
   } catch (error) {
-    const rejection = readBackendRejection(error);
-    if (rejection) {
-      return { reply: rejection, is_fallback: true };
+    if (isRequestTimeout(error) || !isBackendOfflineError(error)) {
+      throw new Error(describeChatError(error));
     }
-    if (isBackendDown(error)) {
-      const directAnswer = await callDirectGeminiChain(request.message, request.history);
-      if (directAnswer) {
-        return directAnswer;
-      }
-    }
+    return answerWithoutBackend(request);
   }
-  return generateLocalFallback(request.message);
+  if (!answer) {
+    throw new Error(NO_ANSWER_MESSAGE);
+  }
+  return answer;
 }
 
-/** Lý do backend từ chối câu hỏi (HTTP 4xx), ví dụ câu quá dài. */
-function readBackendRejection(error: unknown): string | null {
-  if (!axios.isAxiosError(error) || !error.response || error.response.status >= 500) {
-    return null;
+function describeChatError(error: unknown): string {
+  if (isRequestTimeout(error)) {
+    return TIMEOUT_MESSAGE;
   }
-  const body = error.response.data as { message?: string; errors?: Array<{ message?: string }> } | undefined;
-  return body?.errors?.[0]?.message || body?.message || null;
+  const body = (error as { response?: { data?: Partial<ApiResponse> } }).response?.data;
+  return body?.errors?.[0]?.message || body?.message || NO_ANSWER_MESSAGE;
 }
 
-/** Backend không chạy: lỗi mạng, hoặc proxy trả 5xx không kèm body ApiResponse. */
-function isBackendDown(error: unknown): boolean {
-  if (!axios.isAxiosError(error)) {
-    return false;
+/** Backend không chạy: gọi thẳng Gemini khi dev, không được thì trả câu tư vấn mẫu. */
+async function answerWithoutBackend(request: ChatRequest): Promise<ChatResponse> {
+  const directAnswer = await callDirectGeminiChain(request.message, request.history);
+  if (directAnswer) {
+    return directAnswer;
   }
-  if (!error.response) {
-    return error.code !== 'ECONNABORTED';
-  }
-  return error.response.status >= 500 && typeof error.response.data !== 'object';
+  const sample = generateLocalFallback(request.message);
+  return { ...sample, reply: extractProductsFromAiReply(sample.reply).cleanReply };
 }
 
 /**
- * Trích xuất các sản phẩm do AI đề xuất từ nội dung phản hồi của Gemini hoặc Fallback.
+ * Trích xuất các sản phẩm giả lập được đề xuất trong câu trả lời khi backend không chạy.
  * Hỗ trợ nhận diện qua:
  * 1. Khối JSON ```json { "recommended_product_ids": [...] } ```
  * 2. Khối JSON trần { "recommended_product_ids": [...] }
  * 3. Chuỗi UUID trực tiếp trong văn bản
  * 4. Tên sản phẩm / mã linh kiện đặc trưng
  */
-export function extractProductsFromAiReply(
-  aiReply?: string,
-  catalog: AdminProductDTO[] = MOCK_PRODUCTS
+function extractProductsFromAiReply(
+  aiReply: string
 ): { cleanReply: string; recommendedProducts: AdminProductDTO[] } {
   if (!aiReply) {
     return { cleanReply: '', recommendedProducts: [] };
@@ -154,7 +150,7 @@ export function extractProductsFromAiReply(
       const parsed = JSON.parse(match[1]);
       if (Array.isArray(parsed.recommended_product_ids)) {
         for (const id of parsed.recommended_product_ids) {
-          const p = catalog.find((prod) => prod.product_id === id);
+          const p = MOCK_PRODUCTS.find((prod) => prod.product_id === id);
           if (p && !foundIds.has(p.product_id)) {
             foundIds.add(p.product_id);
             foundProducts.push(p);
@@ -176,7 +172,7 @@ export function extractProductsFromAiReply(
         const parsed = JSON.parse(bareMatch[1]);
         if (Array.isArray(parsed.recommended_product_ids)) {
           for (const id of parsed.recommended_product_ids) {
-            const p = catalog.find((prod) => prod.product_id === id);
+            const p = MOCK_PRODUCTS.find((prod) => prod.product_id === id);
             if (p && !foundIds.has(p.product_id)) {
               foundIds.add(p.product_id);
               foundProducts.push(p);
@@ -193,7 +189,7 @@ export function extractProductsFromAiReply(
   let uuidMatch;
   while ((uuidMatch = uuidRegex.exec(cleanReply)) !== null) {
     const id = uuidMatch[1];
-    const p = catalog.find((prod) => prod.product_id.toLowerCase() === id.toLowerCase());
+    const p = MOCK_PRODUCTS.find((prod) => prod.product_id.toLowerCase() === id.toLowerCase());
     if (p && !foundIds.has(p.product_id)) {
       foundIds.add(p.product_id);
       foundProducts.push(p);
@@ -203,7 +199,7 @@ export function extractProductsFromAiReply(
 
   // 4. Nếu vẫn chưa có sản phẩm qua ID, quét đối chiếu theo tên sản phẩm
   if (foundProducts.length === 0) {
-    const sortedProducts = [...catalog].sort((a, b) => b.name.length - a.name.length);
+    const sortedProducts = [...MOCK_PRODUCTS].sort((a, b) => b.name.length - a.name.length);
     const lowerReply = cleanReply.toLowerCase();
 
     for (const p of sortedProducts) {

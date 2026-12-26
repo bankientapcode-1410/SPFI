@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Info,
   Loader2,
+  RefreshCw,
   Sparkles,
   TrendingUp,
   XCircle,
@@ -15,6 +16,7 @@ import {
 import type {
   AskAIBuildEventDetail,
   BuildItemInput,
+  BuilderGateViewStatus,
   CompatibilityViolation,
   PCBuilderEvaluateResponse,
 } from '@/features/pc-builder/types/builder.types';
@@ -36,6 +38,9 @@ export interface RuleDiagnosticsSidebarProps {
   onOpenUpgradeAdvisor?: () => void;
   selectedItemsDetails?: BuildItemDetailInput[];
   isEvaluating?: boolean;
+  gateStatus?: BuilderGateViewStatus;
+  evaluationError?: string | null;
+  onRetryEvaluate?: () => void;
 }
 
 const CORE_SLOT_SET = new Set<string>(CORE_SLOT_CODES);
@@ -106,15 +111,25 @@ export function buildAIPrompt(
     (item) => `- ${item.slot_code}: ${item.name} (SL: ${item.quantity})`
   );
 
-  const estimatedTdpW = evaluation?.telemetry?.estimated_tdp_w ?? 0;
   const computedLocalBudget = items.reduce(
     (sum, item) => sum + (item.price ?? 0) * item.quantity,
     0
   );
   const totalPrice = evaluation?.telemetry?.total_price ?? computedLocalBudget;
 
-  const errors = evaluation?.compatibility?.errors ?? [];
-  const warnings = evaluation?.compatibility?.warnings ?? [];
+  if (!evaluation) {
+    return [
+      'Tôi đang lắp cấu hình PC trên SmartPC Builder:',
+      ...itemLines,
+      `- Ngân sách hiện tại: ${formatVnd(totalPrice)}`,
+      'Chưa kiểm tra được tương thích của cấu hình này.',
+      'Hãy tư vấn giúp tôi nên đổi linh kiện nào tối ưu nhất về hiệu năng/giá?',
+    ].join('\n');
+  }
+
+  const estimatedTdpW = evaluation.telemetry?.estimated_tdp_w ?? 0;
+  const errors = evaluation.compatibility?.errors ?? [];
+  const warnings = evaluation.compatibility?.warnings ?? [];
 
   const errorSummary =
     errors.length > 0
@@ -129,7 +144,7 @@ export function buildAIPrompt(
     'Tôi đang lắp cấu hình PC trên SmartPC Builder:',
     ...itemLines,
     `- Tổng công suất ước tính: ${estimatedTdpW}W | Ngân sách hiện tại: ${formatVnd(totalPrice)}`,
-    `Hệ thống Rule Engine báo ${errors.length} LỖI${errorSummary} và ${warnings.length} CẢNH BÁO${warningSummary}.`,
+    `Kết quả kiểm tra tương thích: ${errors.length} LỖI${errorSummary} và ${warnings.length} CẢNH BÁO${warningSummary}.`,
     'Hãy tư vấn giúp tôi nên đổi linh kiện nào tối ưu nhất về hiệu năng/giá?',
   ].join('\n');
 }
@@ -180,10 +195,15 @@ export const RuleDiagnosticsSidebar: React.FC<RuleDiagnosticsSidebarProps> = ({
   onOpenUpgradeAdvisor,
   selectedItemsDetails,
   isEvaluating = false,
+  gateStatus,
+  evaluationError,
+  onRetryEvaluate,
 }) => {
   const errors = evaluation?.compatibility?.errors ?? [];
   const warnings = evaluation?.compatibility?.warnings ?? [];
   const info = evaluation?.compatibility?.info ?? [];
+  const unresolvedCount =
+    evaluation?.compatibility?.unresolved_product_ids?.length ?? 0;
   const recommendedPsuW = evaluation?.telemetry?.recommended_psu_w ?? 0;
 
   const showPsuAdvisory = useMemo(
@@ -353,14 +373,52 @@ export const RuleDiagnosticsSidebar: React.FC<RuleDiagnosticsSidebarProps> = ({
       </div>
 
       {/* Body */}
-      {isEmptyEvaluation ? (
+      {gateStatus === 'CHECK_PENDING' ? (
+        <div
+          data-testid="diagnostics-pending-state"
+          className="rounded-xl border border-blue-200 bg-blue-50/50 p-4 flex items-center gap-2.5 text-xs font-semibold text-smart-blue"
+        >
+          <Loader2 className="w-4 h-4 animate-spin flex-shrink-0" />
+          <span>Đang kiểm tra cấu hình</span>
+        </div>
+      ) : gateStatus === 'CHECK_FAILED' ? (
+        <div
+          data-testid="diagnostics-error-state"
+          role="alert"
+          className="rounded-xl border border-amber-300 bg-amber-50/80 p-4 space-y-2.5 text-amber-950"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="w-4 h-4 mt-0.5 text-amber-600 flex-shrink-0" />
+            <div className="space-y-1 min-w-0">
+              <div className="text-xs font-extrabold">
+                Chưa kiểm tra được tương thích
+              </div>
+              {evaluationError && (
+                <p className="text-xs leading-relaxed text-amber-900">
+                  {evaluationError}
+                </p>
+              )}
+            </div>
+          </div>
+          {onRetryEvaluate && (
+            <button
+              type="button"
+              onClick={onRetryEvaluate}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold transition"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Thử lại</span>
+            </button>
+          )}
+        </div>
+      ) : isEmptyEvaluation ? (
         <div
           data-testid="diagnostics-empty-state"
           className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-4 space-y-2"
         >
           <p className="text-xs text-slate-600 leading-relaxed">
             Hãy bắt đầu bằng cách chọn <strong className="text-smart-navy">CPU</strong> hoặc{' '}
-            <strong className="text-smart-navy">Bo mạch chủ</strong>. Kết quả kiểm tra tương thích từ Rule Engine sẽ hiển thị tự động tại đây.
+            <strong className="text-smart-navy">Bo mạch chủ</strong>.
           </p>
         </div>
       ) : (
@@ -473,8 +531,21 @@ export const RuleDiagnosticsSidebar: React.FC<RuleDiagnosticsSidebarProps> = ({
             </section>
           )}
 
+          {/* 3.5. Unresolved Products Notice */}
+          {unresolvedCount > 0 && errors.length === 0 && warnings.length === 0 && (
+            <div
+              data-testid="diagnostics-unresolved-state"
+              className="rounded-xl border border-amber-300 bg-amber-50/80 p-3.5 text-amber-900 flex items-start gap-2.5"
+            >
+              <AlertTriangle className="w-4 h-4 mt-0.5 text-amber-600 flex-shrink-0" />
+              <div className="text-xs font-extrabold">
+                {unresolvedCount} linh kiện chưa kiểm tra được
+              </div>
+            </div>
+          )}
+
           {/* 4. All Clear Compatible State */}
-          {!hasAnyDiagnostics && (
+          {!hasAnyDiagnostics && unresolvedCount === 0 && (
             <div
               data-testid="diagnostics-compatible-state"
               className="rounded-xl border border-emerald-300 bg-emerald-50/50 p-3.5 text-emerald-800 flex items-start gap-2.5"

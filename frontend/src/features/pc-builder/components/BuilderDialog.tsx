@@ -1,5 +1,6 @@
 import React, { useEffect, useId } from 'react';
 import { X } from 'lucide-react';
+import { keepFocus } from '@/hooks/useFieldErrors';
 
 export interface BuilderDialogProps {
   testId: string;
@@ -58,6 +59,7 @@ export const BuilderDialog: React.FC<BuilderDialogProps> = ({
           </div>
           <button
             type="button"
+            onMouseDown={keepFocus}
             onClick={onClose}
             disabled={isBusy}
             aria-label="Đóng hộp thoại"

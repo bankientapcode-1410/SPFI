@@ -1,6 +1,11 @@
 import React, { useState } from 'react';
 import { RuleOperator, RuleSchemaMetadata } from '../types/rule.types';
-import { Sparkles, SlidersHorizontal } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
+import { FieldError } from '@/components/FieldError';
+import { INVALID_INPUT_CLASS, keepFocus, type useFieldErrors } from '@/hooks/useFieldErrors';
+import type { RuleField } from '../utils/ruleValidation';
+
+type FieldErrors = ReturnType<typeof useFieldErrors<RuleField>>;
 
 interface Props {
   sourceCategory: string;
@@ -16,6 +21,9 @@ interface Props {
     target_spec_key?: string;
     operator?: RuleOperator;
   }) => void;
+  errorOf: FieldErrors['errorOf'];
+  fieldProps: FieldErrors['fieldProps'];
+  touch: FieldErrors['touch'];
 }
 
 export const VisualExpressionBuilder: React.FC<Props> = ({
@@ -26,6 +34,9 @@ export const VisualExpressionBuilder: React.FC<Props> = ({
   operator,
   metadata,
   onChange,
+  errorOf,
+  fieldProps,
+  touch,
 }) => {
   const [customSourceMode, setCustomSourceMode] = useState(false);
   const [customTargetMode, setCustomTargetMode] = useState(false);
@@ -50,6 +61,7 @@ export const VisualExpressionBuilder: React.FC<Props> = ({
   }, [targetCategory, metadata]);
 
   const handleSourceCatChange = (newCat: string) => {
+    touch('source_category', 'target_category');
     if (newCat === '_SYSTEM') {
       onChange({
         source_category: newCat,
@@ -67,6 +79,7 @@ export const VisualExpressionBuilder: React.FC<Props> = ({
   };
 
   const handleTargetCatChange = (newCat: string) => {
+    touch('target_category');
     const newSpecs = metadata.spec_keys_by_category[newCat] || [];
     const defaultKey = newSpecs.length > 0 ? newSpecs[0].key : '';
     onChange({
@@ -77,15 +90,9 @@ export const VisualExpressionBuilder: React.FC<Props> = ({
 
   return (
     <div className="bg-slate-50 border border-slate-200/90 rounded-2xl p-4 space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2 text-xs font-bold text-slate-700 uppercase tracking-wider">
-          <Sparkles className="w-4 h-4 text-smart-blue" />
-          Trình Dựng Biểu Thức Điều Kiện (Visual Expression Builder)
-        </div>
-        <span className="text-[11px] text-slate-400 flex items-center gap-1 font-medium">
-          <SlidersHorizontal className="w-3 h-3 text-amber-500" />
-          Đồng bộ trực tiếp với quy tắc đang thao tác
-        </span>
+      <div className="flex items-center gap-2 text-xs font-bold text-slate-700 uppercase tracking-wider">
+        <Sparkles className="w-4 h-4 text-smart-blue" />
+        Biểu thức điều kiện
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-5 gap-3 items-center">
@@ -97,7 +104,8 @@ export const VisualExpressionBuilder: React.FC<Props> = ({
           <select
             value={sourceCategory}
             onChange={(e) => handleSourceCatChange(e.target.value)}
-            className="w-full text-xs font-semibold px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:ring-1 focus:ring-smart-blue"
+            {...fieldProps('source_category')}
+            className={`w-full text-xs font-semibold px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:ring-1 focus:ring-smart-blue ${INVALID_INPUT_CLASS}`}
           >
             <option value="">-- Chọn Danh Mục Nguồn --</option>
             {metadata.categories.map((c) => (
@@ -106,6 +114,7 @@ export const VisualExpressionBuilder: React.FC<Props> = ({
               </option>
             ))}
           </select>
+          <FieldError field="source_category" message={errorOf('source_category')} />
 
           {customSourceMode ? (
             <div className="flex items-center gap-1.5">
@@ -114,10 +123,12 @@ export const VisualExpressionBuilder: React.FC<Props> = ({
                 placeholder="Nhập khóa thông số nguồn (vd: socket_type)..."
                 value={sourceSpecKey}
                 onChange={(e) => onChange({ source_spec_key: e.target.value })}
-                className="w-full text-xs font-mono px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:ring-1 focus:ring-smart-blue"
+                {...fieldProps('source_spec_key')}
+                className={`w-full text-xs font-mono px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:ring-1 focus:ring-smart-blue ${INVALID_INPUT_CLASS}`}
               />
               <button
                 type="button"
+                onMouseDown={keepFocus}
                 onClick={() => setCustomSourceMode(false)}
                 className="px-2 py-1.5 text-[11px] bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg whitespace-nowrap font-medium transition-colors"
                 title="Quay lại danh sách gợi ý theo danh mục"
@@ -133,9 +144,11 @@ export const VisualExpressionBuilder: React.FC<Props> = ({
                   setCustomSourceMode(true);
                 } else {
                   onChange({ source_spec_key: e.target.value });
+                  touch('source_spec_key', 'operator');
                 }
               }}
-              className="w-full text-xs font-mono px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:ring-1 focus:ring-smart-blue"
+              {...fieldProps('source_spec_key')}
+              className={`w-full text-xs font-mono px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:ring-1 focus:ring-smart-blue ${INVALID_INPUT_CLASS}`}
             >
               <option value="">-- Chọn Khóa Thông Số Nguồn --</option>
               {sourceSpecOptions.map((opt) => (
@@ -149,6 +162,7 @@ export const VisualExpressionBuilder: React.FC<Props> = ({
               <option value="__CUSTOM__">✏️ Tự nhập khóa khác (Custom)...</option>
             </select>
           )}
+          <FieldError field="source_spec_key" message={errorOf('source_spec_key')} />
         </div>
 
         {/* Step 2: Operator */}
@@ -158,8 +172,12 @@ export const VisualExpressionBuilder: React.FC<Props> = ({
           </label>
           <select
             value={operator}
-            onChange={(e) => onChange({ operator: e.target.value as RuleOperator })}
-            className="w-full text-xs font-bold text-center px-2 py-2 bg-amber-50 border border-amber-300 rounded-lg text-amber-900 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
+            onChange={(e) => {
+              onChange({ operator: e.target.value as RuleOperator });
+              touch('operator', 'source_spec_key', 'target_spec_key');
+            }}
+            {...fieldProps('operator')}
+            className={`w-full text-xs font-bold text-center px-2 py-2 bg-amber-50 border border-amber-300 rounded-lg text-amber-900 focus:outline-none focus:ring-2 focus:ring-amber-500/30 ${INVALID_INPUT_CLASS}`}
           >
             {metadata.operators.map((op) => (
               <option key={op} value={op}>
@@ -175,6 +193,7 @@ export const VisualExpressionBuilder: React.FC<Props> = ({
             {operator === 'GTE' && 'Lớn hơn hoặc bằng (>=)'}
             {operator === 'RANGE' && 'Trong khoảng [min, max]'}
           </div>
+          <FieldError field="operator" message={errorOf('operator')} />
         </div>
 
         {/* Step 3: Target Category & Key */}
@@ -185,7 +204,8 @@ export const VisualExpressionBuilder: React.FC<Props> = ({
           <select
             value={targetCategory}
             onChange={(e) => handleTargetCatChange(e.target.value)}
-            className="w-full text-xs font-semibold px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:ring-1 focus:ring-smart-blue"
+            {...fieldProps('target_category')}
+            className={`w-full text-xs font-semibold px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:ring-1 focus:ring-smart-blue ${INVALID_INPUT_CLASS}`}
           >
             <option value="">-- Chọn Danh Mục Đích --</option>
             {metadata.categories
@@ -196,6 +216,7 @@ export const VisualExpressionBuilder: React.FC<Props> = ({
                 </option>
               ))}
           </select>
+          <FieldError field="target_category" message={errorOf('target_category')} />
 
           {customTargetMode ? (
             <div className="flex items-center gap-1.5">
@@ -204,10 +225,12 @@ export const VisualExpressionBuilder: React.FC<Props> = ({
                 placeholder="Nhập khóa thông số đích (vd: supported_sockets)..."
                 value={targetSpecKey}
                 onChange={(e) => onChange({ target_spec_key: e.target.value })}
-                className="w-full text-xs font-mono px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:ring-1 focus:ring-smart-blue"
+                {...fieldProps('target_spec_key')}
+                className={`w-full text-xs font-mono px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:ring-1 focus:ring-smart-blue ${INVALID_INPUT_CLASS}`}
               />
               <button
                 type="button"
+                onMouseDown={keepFocus}
                 onClick={() => setCustomTargetMode(false)}
                 className="px-2 py-1.5 text-[11px] bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg whitespace-nowrap font-medium transition-colors"
                 title="Quay lại danh sách gợi ý theo danh mục"
@@ -223,9 +246,11 @@ export const VisualExpressionBuilder: React.FC<Props> = ({
                   setCustomTargetMode(true);
                 } else {
                   onChange({ target_spec_key: e.target.value });
+                  touch('target_spec_key', 'operator');
                 }
               }}
-              className="w-full text-xs font-mono px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:ring-1 focus:ring-smart-blue"
+              {...fieldProps('target_spec_key')}
+              className={`w-full text-xs font-mono px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:ring-1 focus:ring-smart-blue ${INVALID_INPUT_CLASS}`}
             >
               <option value="">-- Chọn Khóa Thông Số Đích --</option>
               {targetSpecOptions.map((opt) => (
@@ -239,6 +264,7 @@ export const VisualExpressionBuilder: React.FC<Props> = ({
               <option value="__CUSTOM__">✏️ Tự nhập khóa khác (Custom)...</option>
             </select>
           )}
+          <FieldError field="target_spec_key" message={errorOf('target_spec_key')} />
         </div>
       </div>
 

@@ -1,3 +1,4 @@
+import axios from 'axios';
 import { AuthResponse, UserOrderSummary, UserProfile, UserRole } from '../features/auth/types/auth.types';
 
 export interface MockUserRecord extends UserProfile {
@@ -179,8 +180,15 @@ export function isBackendOfflineError(error: any): boolean {
   if (!error) return false;
   if (!error.response) return true;
   const status = error.response.status;
-  // Khi Backend 8080 chưa chạy, Vite proxy trả về 500/502/504 với body rỗng hoặc chuỗi HTML/proxy error
-  if (status >= 502 && status <= 504) return true;
+  // Khi Backend 8080 chưa chạy, proxy trả 500/502/504 với body rỗng hoặc HTML. Có `error_code` nghĩa là
+  // backend vẫn chạy và tự trả lỗi đó, VD: 502/504 khi dịch vụ AI không phản hồi.
+  if (status >= 502 && status <= 504) return !error.response.data?.error_code;
   if (status === 500 && typeof error.response.data === 'string') return true;
   return false;
+}
+
+export function isCanceledError(error: unknown): boolean {
+  if (axios.isCancel(error)) return true;
+  const errObj = error as { code?: string; name?: string } | null;
+  return errObj?.code === 'ERR_CANCELED' || errObj?.name === 'AbortError';
 }

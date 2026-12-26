@@ -102,7 +102,7 @@ export const RiskConfirmationModal: React.FC<RiskConfirmationModalProps> = ({
         <div className="px-6 py-5 space-y-4 max-h-[65vh] overflow-y-auto">
           <div className="space-y-2.5">
             <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-800">
-              Danh sách cảnh báo từ Rule Engine ({warnings.length})
+              Danh sách cảnh báo ({warnings.length})
             </div>
 
             {warnings.length === 0 ? (

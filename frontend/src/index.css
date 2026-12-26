@@ -51,3 +51,82 @@
     font-variant-numeric: tabular-nums;
   }
 }
+
+@page {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Cô lập tuyệt đối nội dung preview khi có PrintPreviewModal đang mở */
+  body.smartpc-print-active > :not(.smartpc-print-portal) {
+    display: none !important;
+  }
+
+  .smartpc-print-portal {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    overflow: visible !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .smartpc-print-dialog {
+    position: static !important;
+    width: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+  }
+
+  .smartpc-print-sheet {
+    padding: 0 !important;
+  }
+
+  .smartpc-print-toolbar,
+  .no-print {
+    display: none !important;
+  }
+
+  .smartpc-print-portal table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+  }
+
+  .smartpc-print-portal thead {
+    display: table-header-group;
+  }
+
+  .smartpc-print-portal tfoot {
+    display: table-row-group;
+  }
+
+  .smartpc-print-portal tr,
+  .print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

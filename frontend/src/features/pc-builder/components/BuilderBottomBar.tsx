@@ -11,10 +11,10 @@ import {
   Wrench,
   XCircle,
 } from 'lucide-react';
-import type { BuilderGateStatus } from '@/features/pc-builder/types/builder.types';
+import type { BuilderGateViewStatus } from '@/features/pc-builder/types/builder.types';
 
 export interface BuilderBottomBarProps {
-  gateStatus: BuilderGateStatus;
+  gateStatus: BuilderGateViewStatus;
   totalPrice: number;
   selectedCoreSlots: number;
   totalCoreSlots?: number;
@@ -45,7 +45,7 @@ const formatVnd = (amount: number): string =>
   `${new Intl.NumberFormat('vi-VN').format(amount)}đ`;
 
 function resolveGatePresentation(params: {
-  gateStatus: BuilderGateStatus;
+  gateStatus: BuilderGateViewStatus;
   errorCount: number;
   warningCount: number;
   stockIssuesCount: number;
@@ -106,6 +106,31 @@ function resolveGatePresentation(params: {
         Icon: XCircle,
       };
     }
+
+    case 'CHECK_PENDING':
+      return {
+        label: 'Đang kiểm tra tương thích...',
+        tooltip: 'Vui lòng chờ kiểm tra xong',
+        disabled: true,
+        buttonClass:
+          'bg-slate-200 text-slate-500 border border-slate-300 cursor-not-allowed',
+        statusBadgeLabel: 'Đang đánh giá...',
+        statusBadgeClass: 'bg-blue-50 text-smart-blue border-blue-200',
+        Icon: Loader2,
+      };
+
+    case 'CHECK_FAILED':
+      return {
+        label: 'Thêm vào giỏ (chưa kiểm tra)',
+        tooltip:
+          'Chưa kiểm tra được tương thích — nhấn để thêm vào giỏ, máy chủ sẽ kiểm tra lần cuối',
+        disabled: isEvaluating || isSubmitting,
+        buttonClass:
+          'bg-amber-500 hover:bg-amber-600 disabled:opacity-60 disabled:cursor-not-allowed text-white shadow-sm',
+        statusBadgeLabel: 'Chưa kiểm tra được tương thích',
+        statusBadgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+        Icon: AlertTriangle,
+      };
 
     case 'WARNING_CONFIRM_REQUIRED': {
       const effectiveWarnings = Math.max(1, warningCount);
@@ -214,7 +239,7 @@ export const BuilderBottomBar: React.FC<BuilderBottomBarProps> = ({
           data-testid="builder-gate-status-badge"
           className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold ${presentation.statusBadgeClass}`}
         >
-          {isEvaluating ? (
+          {isEvaluating || gateStatus === 'CHECK_PENDING' ? (
             <>
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
               <span>Đang đánh giá...</span>
@@ -262,7 +287,7 @@ export const BuilderBottomBar: React.FC<BuilderBottomBarProps> = ({
           title={
             onPrintQuote
               ? 'Xem & in bảng báo giá cấu hình'
-              : 'Tính năng xuất bảng báo giá sẽ kích hoạt ở bước tích hợp giỏ hàng'
+              : 'Chưa thể in báo giá'
           }
           className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold transition disabled:opacity-50 disabled:cursor-not-allowed"
         >
@@ -281,7 +306,9 @@ export const BuilderBottomBar: React.FC<BuilderBottomBarProps> = ({
         >
           {isSubmitting ? (
             <Loader2 className="w-4 h-4 animate-spin" />
-          ) : gateStatus === 'READY_SAFE' || gateStatus === 'WARNING_CONFIRM_REQUIRED' ? (
+          ) : gateStatus === 'READY_SAFE' ||
+            gateStatus === 'WARNING_CONFIRM_REQUIRED' ||
+            gateStatus === 'CHECK_FAILED' ? (
             <ShoppingCart className="w-4 h-4" />
           ) : (
             <StatusIcon className="w-4 h-4" />

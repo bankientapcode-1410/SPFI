@@ -1,9 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { CompatRule, CreateCompatRuleRequest, RuleSchemaMetadata, RuleSeverity } from '../types/rule.types';
 import { VisualExpressionBuilder } from './VisualExpressionBuilder';
 import { MessageTemplateEditor } from './MessageTemplateEditor';
 import { DryRunSandboxPanel } from './DryRunSandboxPanel';
 import { X, Save, AlertCircle } from 'lucide-react';
+import { FieldError } from '@/components/FieldError';
+import { INVALID_INPUT_CLASS, keepFocus, useFieldErrors } from '@/hooks/useFieldErrors';
+import { parseNumberInput } from '@/utils/numberInput';
+import { RULE_FIELDS, validateRule, type RuleField } from '../utils/ruleValidation';
 
 interface Props {
   isOpen: boolean;
@@ -39,6 +43,14 @@ export const RuleFormModal: React.FC<Props> = ({
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const { errorOf, fieldProps, touch, revealAll, showServerErrors, clearServerError, reset } =
+    useFieldErrors<RuleField>(validateRule(formData, metadata));
+
+  const updateRule = (updates: Partial<CreateCompatRuleRequest>) => {
+    setFormData((prev) => ({ ...prev, ...updates }));
+    (Object.keys(updates) as RuleField[]).forEach(clearServerError);
+  };
 
   // Synchronize form state strictly with the rule being operated on
   useEffect(() => {
@@ -71,6 +83,7 @@ export const RuleFormModal: React.FC<Props> = ({
       });
     }
     setErrorMessage(null);
+    reset();
   }, [initialData, isOpen]);
 
   if (!isOpen) return null;
@@ -79,24 +92,14 @@ export const RuleFormModal: React.FC<Props> = ({
     e.preventDefault();
     setErrorMessage(null);
 
-    if (!formData.rule_name.trim()) {
-      setErrorMessage('Tên quy tắc không được để trống.');
-      return;
-    }
-    if (!formData.source_spec_key.trim() || !formData.target_spec_key.trim()) {
-      setErrorMessage('Khóa thông số nguồn và đích không được để trống.');
-      return;
-    }
-    if (formData.error_message_template.trim().length < 10) {
-      setErrorMessage('Mẫu thông báo lỗi phải có độ dài từ 10 đến 500 ký tự.');
-      return;
-    }
+    if (revealAll(formRef.current, RULE_FIELDS)) return;
 
     setSubmitting(true);
     try {
       await onSubmit(formData);
       onClose();
     } catch (err: any) {
+      if (showServerErrors(err, formRef.current, RULE_FIELDS)) return;
       setErrorMessage(
         err?.response?.data?.message || err?.message || 'Đã xảy ra lỗi khi lưu quy tắc tương thích.'
       );
@@ -126,13 +129,9 @@ export const RuleFormModal: React.FC<Props> = ({
                 'Tạo Mới Quy Tắc Tương Thích'
               )}
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              {isEdit
-                ? `Đang thao tác quy tắc luồng đối chiếu [${formData.source_category} → ${formData.target_category}] • Tự động đồng bộ biểu thức điều kiện`
-                : 'Cấu hình điều kiện đánh giá phần cứng với hỗ trợ Live Expression & Dry-Run Sandbox'}
-            </p>
           </div>
           <button
+            onMouseDown={keepFocus}
             onClick={onClose}
             className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 rounded-xl transition-all"
           >
@@ -141,7 +140,7 @@ export const RuleFormModal: React.FC<Props> = ({
         </div>
 
         {/* Scrollable Form Body */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-5">
+        <form ref={formRef} onSubmit={handleSubmit} noValidate className="flex-1 overflow-y-auto p-6 space-y-5">
           {errorMessage && (
             <div className="p-3.5 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
@@ -157,10 +156,12 @@ export const RuleFormModal: React.FC<Props> = ({
                 type="text"
                 required
                 value={formData.rule_name}
-                onChange={(e) => setFormData({ ...formData, rule_name: e.target.value })}
+                onChange={(e) => updateRule({ rule_name: e.target.value })}
+                {...fieldProps('rule_name')}
                 placeholder="VD: CPU-Motherboard Socket Match"
-                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium focus:bg-white focus:outline-none focus:ring-1 focus:ring-smart-blue"
+                className={`w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium focus:bg-white focus:outline-none focus:ring-1 focus:ring-smart-blue ${INVALID_INPUT_CLASS}`}
               />
+              <FieldError field="rule_name" message={errorOf('rule_name')} />
             </div>
 
             <div className="space-y-1">
@@ -177,15 +178,17 @@ export const RuleFormModal: React.FC<Props> = ({
             </div>
 
             <div className="space-y-1">
-              <label className="font-semibold text-slate-700">Độ ưu tiên (Priority) *</label>
+              <label className="font-semibold text-slate-700">Độ ưu tiên *</label>
               <input
                 type="number"
                 min="0"
                 max="999"
-                value={formData.priority}
-                onChange={(e) => setFormData({ ...formData, priority: parseInt(e.target.value) || 0 })}
-                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium focus:bg-white focus:outline-none focus:ring-1 focus:ring-smart-blue"
+                value={formData.priority ?? ''}
+                onChange={(e) => updateRule({ priority: parseNumberInput(e.target.value) })}
+                {...fieldProps('priority')}
+                className={`w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium focus:bg-white focus:outline-none focus:ring-1 focus:ring-smart-blue ${INVALID_INPUT_CLASS}`}
               />
+              <FieldError field="priority" message={errorOf('priority')} />
             </div>
           </div>
 
@@ -197,13 +200,18 @@ export const RuleFormModal: React.FC<Props> = ({
             targetSpecKey={formData.target_spec_key}
             operator={formData.operator}
             metadata={metadata}
-            onChange={(updates) => setFormData((prev) => ({ ...prev, ...updates }))}
+            onChange={updateRule}
+            errorOf={errorOf}
+            fieldProps={fieldProps}
+            touch={touch}
           />
 
           {/* Row 3: Message Template Editor */}
           <MessageTemplateEditor
             template={formData.error_message_template}
-            onChange={(tmpl) => setFormData((prev) => ({ ...prev, error_message_template: tmpl }))}
+            onChange={(tmpl) => updateRule({ error_message_template: tmpl })}
+            error={errorOf('error_message_template')}
+            fieldProps={fieldProps('error_message_template')}
             allowedPlaceholders={metadata.allowed_placeholders}
           />
 
@@ -220,7 +228,7 @@ export const RuleFormModal: React.FC<Props> = ({
               className="w-4 h-4 text-smart-blue rounded border-slate-300 focus:ring-smart-blue"
             />
             <label htmlFor="is_active_checkbox" className="text-xs font-semibold text-slate-700 cursor-pointer">
-              Kích hoạt quy tắc ngay sau khi lưu (is_active = true)
+              Kích hoạt quy tắc ngay sau khi lưu
             </label>
           </div>
         </form>
@@ -229,6 +237,7 @@ export const RuleFormModal: React.FC<Props> = ({
         <div className="flex items-center justify-end gap-3 px-6 py-4 bg-slate-50 border-t border-slate-100">
           <button
             type="button"
+            onMouseDown={keepFocus}
             onClick={onClose}
             className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-200/60 rounded-xl transition-all"
           >
@@ -237,6 +246,7 @@ export const RuleFormModal: React.FC<Props> = ({
           <button
             type="button"
             disabled={submitting}
+            onMouseDown={keepFocus}
             onClick={handleSubmit}
             className="inline-flex items-center gap-2 px-5 py-2 text-xs font-semibold text-white bg-smart-blue hover:bg-blue-600 active:bg-blue-700 rounded-xl shadow-sm transition-all disabled:opacity-50"
           >

@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import axios from 'axios';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -9,12 +8,15 @@ import {
   TrendingUp,
   X,
 } from 'lucide-react';
+import { FieldError } from '@/components/FieldError';
+import { INVALID_INPUT_CLASS, keepFocus, useFieldErrors } from '@/hooks/useFieldErrors';
 import type {
   BuildItemInput,
   UpgradeGoal,
   UpgradeOptionDTO,
   UpgradeSuggestionResponse,
 } from '@/features/pc-builder/types/builder.types';
+import { extractErrorMessage } from '@/services/authService';
 import { pcBuilderService } from '@/services/pcBuilderService';
 import { BottleneckSummaryPanel } from './BottleneckSummaryPanel';
 import { UpgradeOptionCard } from './UpgradeOptionCard';
@@ -43,6 +45,12 @@ const GOALS: Array<{ value: UpgradeGoal; label: string }> = [
   { value: 'OFFICE_MULTITASK', label: 'Văn phòng & Đa nhiệm' },
 ];
 
+// Khớp với PCBuilderUpgradeService.MIN_BUDGET_VND / MAX_BUDGET_VND.
+const validateBudget = (value: number): string | undefined =>
+  Number.isInteger(value) && value >= 500_000 && value <= 500_000_000
+    ? undefined
+    : 'Ngân sách nâng cấp phải từ 500.000đ đến 500.000.000đ';
+
 const formatVnd = (amount: number): string =>
   `${new Intl.NumberFormat('vi-VN').format(amount)}đ`;
 
@@ -60,14 +68,13 @@ export const UpgradeAdvisorModal: React.FC<UpgradeAdvisorModalProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [result, setResult] = useState<UpgradeSuggestionResponse | null>(null);
+  const { errorOf, fieldProps, touch, revealAll } = useFieldErrors({
+    budget: validateBudget(Number(budgetInput)),
+  });
 
   const runAnalysis = useCallback(
     async (overrideBudget?: number) => {
-      const numericBudget = overrideBudget ?? Number(budgetInput.replace(/[^\d]/g, ''));
-      if (!Number.isFinite(numericBudget) || numericBudget < 500_000 || numericBudget > 500_000_000) {
-        setErrorMsg('Ngân sách nâng cấp phải nằm trong khoảng từ 500.000đ đến 500.000.000đ.');
-        return;
-      }
+      const numericBudget = overrideBudget ?? Number(budgetInput);
       if (currentItems.length === 0) {
         setErrorMsg('Vui lòng chọn ít nhất một linh kiện trong cấu hình PC trước khi phân tích.');
         return;
@@ -86,14 +93,22 @@ export const UpgradeAdvisorModal: React.FC<UpgradeAdvisorModalProps> = ({
           goal_note: goalNote.trim() || undefined,
           max_options: 3,
         });
-        setResult(response.data);
-      } catch (err) {
-        if (axios.isAxiosError(err)) {
-          const payload = err.response?.data as { message?: string } | undefined;
-          setErrorMsg(payload?.message || 'Không thể phân tích nâng cấp lúc này. Vui lòng thử lại.');
+        if (response.success && response.data) {
+          setResult(response.data);
         } else {
-          setErrorMsg((err as Error)?.message || 'Không thể phân tích nâng cấp lúc này.');
+          setResult(null);
+          setErrorMsg(
+            response.message || 'Không thể phân tích nâng cấp lúc này. Vui lòng thử lại.'
+          );
         }
+      } catch (err) {
+        setResult(null);
+        setErrorMsg(
+          extractErrorMessage(
+            err,
+            'Không thể phân tích nâng cấp lúc này. Vui lòng thử lại.'
+          )
+        );
       } finally {
         setIsLoading(false);
       }
@@ -136,13 +151,11 @@ export const UpgradeAdvisorModal: React.FC<UpgradeAdvisorModalProps> = ({
               >
                 Phân tích Điểm nghẽn &amp; Tư vấn Nâng cấp
               </h2>
-              <p className="text-xs text-slate-500">
-                Kiểm chứng tương thích phần cứng tự động qua Rule Engine kèm giải thích chuyên sâu
-              </p>
             </div>
           </div>
           <button
             type="button"
+            onMouseDown={keepFocus}
             onClick={onClose}
             aria-label="Đóng cửa sổ tư vấn nâng cấp"
             className="p-2 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition"
@@ -155,8 +168,10 @@ export const UpgradeAdvisorModal: React.FC<UpgradeAdvisorModalProps> = ({
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
           {/* Input Form */}
           <form
+            noValidate
             onSubmit={(e) => {
               e.preventDefault();
+              if (revealAll(e.currentTarget, ['budget'])) return;
               void runAnalysis();
             }}
             className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4 shadow-xs"
@@ -179,9 +194,11 @@ export const UpgradeAdvisorModal: React.FC<UpgradeAdvisorModalProps> = ({
                   step={100000}
                   value={budgetInput}
                   onChange={(e) => setBudgetInput(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-bold text-smart-navy focus:outline-none focus:border-smart-blue"
+                  {...fieldProps('budget')}
+                  className={`w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-bold text-smart-navy focus:outline-none focus:border-smart-blue ${INVALID_INPUT_CLASS}`}
                   placeholder="Ví dụ: 10000000"
                 />
+                <FieldError field="budget" message={errorOf('budget')} />
                 <div className="flex flex-wrap gap-1.5">
                   {BUDGET_PRESETS.map((preset) => {
                     const active = Number(budgetInput) === preset.value;
@@ -189,7 +206,11 @@ export const UpgradeAdvisorModal: React.FC<UpgradeAdvisorModalProps> = ({
                       <button
                         key={preset.value}
                         type="button"
-                        onClick={() => setBudgetInput(String(preset.value))}
+                        onMouseDown={keepFocus}
+                        onClick={() => {
+                          setBudgetInput(String(preset.value));
+                          touch('budget');
+                        }}
                         className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
                           active
                             ? 'bg-smart-blue text-white border-smart-blue'
@@ -240,6 +261,7 @@ export const UpgradeAdvisorModal: React.FC<UpgradeAdvisorModalProps> = ({
                 <button
                   type="submit"
                   data-testid="upgrade-submit-btn"
+                  onMouseDown={keepFocus}
                   disabled={isLoading || currentItems.length === 0}
                   className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-smart-blue hover:bg-blue-700 disabled:opacity-60 disabled:cursor-not-allowed text-white text-xs font-extrabold transition shadow-sm"
                 >
@@ -289,20 +311,14 @@ export const UpgradeAdvisorModal: React.FC<UpgradeAdvisorModalProps> = ({
                 analysis={result.analysis}
                 aiSummary={result.ai_summary}
                 aiGuidance={result.ai_guidance}
-                aiFallback={result.ai_fallback}
               />
 
               {/* UPGRADE_AVAILABLE */}
               {result.outcome_status === 'UPGRADE_AVAILABLE' && result.options.length > 0 && (
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <h3 className="text-sm font-black text-smart-navy">
-                      Lộ trình nâng cấp đề xuất ({result.options.length} phương án)
-                    </h3>
-                    <span className="text-[11px] text-slate-500">
-                      Thời gian phân tích: {Math.round(result.evaluation_time_ms)}ms
-                    </span>
-                  </div>
+                  <h3 className="text-sm font-black text-smart-navy">
+                    Lộ trình nâng cấp đề xuất ({result.options.length} phương án)
+                  </h3>
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     {result.options.map((opt) => (
                       <UpgradeOptionCard

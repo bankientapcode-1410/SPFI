@@ -2,7 +2,7 @@
 ## Phân hệ: PC Builder & Kiểm tra Tương thích Real-time (UC2 & WBS 7.5)
 
 * **Mã tài liệu:** `DD-UC2-PC-BUILDER`
-* **Phiên bản:** `v1.4` *(Hoàn thiện UC3 trong PC Builder: Phân tích điểm nghẽn Bottleneck & Đề xuất nâng cấp xác thực Rule Engine + AI — `7.5.8`)*; `v1.3` *(Gộp `PC Profile` của UC3 vào PC Builder: 5 bản lưu cấu hình cho Guest & User, mã cấu hình thay nút Chia sẻ — `7.5.7`)*; `v1.2` *(Đưa `SSD_SATA` 2.5" vào danh sách linh kiện trong thùng máy ngay dưới `SSD_M2` với nhãn `Tùy chọn` & `is_core = false`; khôi phục nhóm Ngoại vi gồm `MONITOR`, `KEYBOARD`, `MOUSE`)*
+* **Phiên bản:** `v1.5` *(Báo đúng lỗi API & trạng thái chưa kiểm tra được ở Frontend — [dd-uc2-api-errors.md](uc2-pc-builder/dd-uc2-api-errors.md), đã triển khai 2026-12-26)*; `v1.4` *(Hoàn thiện UC3 trong PC Builder: Phân tích điểm nghẽn Bottleneck & Đề xuất nâng cấp xác thực Rule Engine + AI — `7.5.8`)*; `v1.3` *(Gộp `PC Profile` của UC3 vào PC Builder: 5 bản lưu cấu hình cho Guest & User, mã cấu hình thay nút Chia sẻ — `7.5.7`)*; `v1.2` *(Đưa `SSD_SATA` 2.5" vào danh sách linh kiện trong thùng máy ngay dưới `SSD_M2` với nhãn `Tùy chọn` & `is_core = false`; khôi phục nhóm Ngoại vi gồm `MONITOR`, `KEYBOARD`, `MOUSE`)*
 * **Kiến trúc áp dụng:** Master DD + Sub-DD (Hub-and-Spoke theo `AGENTS.md` §1 & §2.2)
 * **Package Backend:** `com.smartpc.modules.pcbuilder` (tích hợp nội bộ với `ruleengine` và `product`)
 * **Thư mục Frontend:** `frontend/src/features/pc-builder`, `frontend/src/stores/usePCBuilderStore.ts`, `frontend/src/services/pcBuilderService.ts`
@@ -73,7 +73,7 @@ frontend/
 * **Độ trễ Đánh giá Real-time:** Backend `POST /api/v1/pc-builder/evaluate` đạt **P99 $< 15\text{ms}$** (trong đó Rule Engine `CompatibilityService` chiếm $< 2\text{ms}$ trên Caffeine Cache). Frontend debounce `150ms` kèm sequence guard chống race condition khi click liên tiếp.
 * **Zero-Code Rule Sync:** Mọi luật tương thích và gợi ý thay thế (`Quick Fix`) đều đọc động từ `PreIndexedRuleCache` (`UC6`) và `CategorySpecSchemaRegistry` (`UC5`), tuyệt đối không hardcode socket/bus RAM/chiều dài GPU trong Java hay React.
 * **An toàn Giá & Tồn kho (Server-Authoritative):** Frontend chỉ gửi `{ product_id, quantity }`; Backend luôn tính lại `total_price`, kiểm tra `is_active`, `deleted_at IS NULL`, `stock_quantity` và chạy lại Gatekeeper trước khi cho phép thêm vào giỏ hàng.
-* **Local Dev Resilience:** Nếu Backend chưa chạy ở môi trường Local Dev, `pcBuilderService.ts` tự động fallback sang `MOCK_PRODUCTS` (`mockData.ts`) để màn hình `/builder` vẫn hoạt động đầy đủ luồng UI.
+* **Local Dev Resilience:** Nếu Backend chưa chạy ở môi trường Local Dev, `pcBuilderService.ts` tự động fallback sang `MOCK_PRODUCTS` (`mockData.ts`) để màn hình `/builder` vẫn hoạt động đầy đủ luồng UI. Server đã trả lỗi (kể cả `5xx` có JSON) thì hiện lỗi đó, không dùng dữ liệu giả lập ([dd-uc2-api-errors.md](uc2-pc-builder/dd-uc2-api-errors.md)).
 
 ---
 
@@ -130,7 +130,7 @@ Mọi endpoint thuộc `/api/v1/pc-builder/**` sử dụng chuẩn snake_case v�
 { "product_id": "e0000001-0000-0000-0000-000000000001", "quantity": 1, "slot_code": "CPU" }
 ```
 * **Enum `SlotStatusLevel`:** `EMPTY` | `COMPATIBLE` | `INFO` | `WARNING` | `ERROR`.
-* **Enum `BuilderGateStatus`:** `BLOCKED_EMPTY` | `BLOCKED_OUT_OF_STOCK` | `BLOCKED_COMPATIBILITY_ERROR` | `WARNING_CONFIRM_REQUIRED` | `READY_SAFE`.
+* **Enum `BuilderGateStatus`:** `BLOCKED_EMPTY` | `BLOCKED_OUT_OF_STOCK` | `BLOCKED_COMPATIBILITY_ERROR` | `WARNING_CONFIRM_REQUIRED` | `READY_SAFE`. Frontend có thêm 2 trạng thái hiển thị `CHECK_PENDING`, `CHECK_FAILED` khi chưa có kết quả đánh giá (`BuilderGateViewStatus`), không có trong API.
 * **`PCBuilderEvaluateResponse` (Core Output dùng chung cho `7.5.2`, `7.5.3`, `7.5.4`, `7.5.6`):**
   * `compatibility`: `CompatibilityResult` nguyên bản từ `UC6` (`is_compatible`, `errors`, `warnings`, `info`, `unresolved_product_ids`).
   * `telemetry`: `BuildTelemetryDTO` (`total_price`, `estimated_tdp_w`, `recommended_psu_w`, `selected_psu_wattage_w`, `psu_load_percent`, `balance_index`, `balance_label`, `selected_core_slots`, `total_core_slots`, `evaluation_time_ms`).
@@ -167,12 +167,13 @@ Mọi endpoint thuộc `/api/v1/pc-builder/**` sử dụng chuẩn snake_case v�
 | `7.5.5` | Gợi ý linh kiện thay thế tương thích (`Quick Fix Suggestions`) | [dd-uc2-quick-fix.md](uc2-pc-builder/dd-uc2-quick-fix.md) | `PCBuilderQuickFixService.java`, `QuickFixPanel.tsx`, candidate compat pre-check trong `PCBuilderCandidateService.java` | `UC6`, `7.5.2` | `PCBuilderQuickFixServiceTest` (`TC-UC2-20..24`) |
 | `7.5.6` | Đẩy toàn bộ cấu hình vào giỏ hàng, `+ Builder` & Share URL | [dd-uc2-add-to-cart.md](uc2-pc-builder/dd-uc2-add-to-cart.md) | `PCBuilderCartService.java`, `useCartStore.ts`, `BuilderPrintSheetModal.tsx`, `ProductCard.tsx`, `ProductDetailPage.tsx` (`App.tsx` → Coordinator `Final Wave`) | `7.5.1`, `7.5.4`, `UC5` | `PCBuilderCartServiceTest` (`TC-UC2-25..30`) |
 | `7.5.7` | 5 bản lưu cấu hình (Guest & User), sao chép & nhập mã, gỡ `PC Profile` | [dd-uc2-saved-builds.md](uc2-pc-builder/dd-uc2-saved-builds.md) | `V16__saved_pc_builds.sql`, `SavedBuildController.java`, `SavedBuildService.java`, `buildCode.ts`, `useSavedBuildsStore.ts`, `SavedBuildsPanel.tsx`, `SaveBuildModal.tsx`, `ImportBuildCodeModal.tsx`, `ReplaceDraftModal.tsx` | `7.5.1`, `7.5.6`, `UC0` | `SavedBuildServiceTest`, `buildCode.test.ts`, `useSavedBuildsStore.test.ts` (`TC-UC2-35..57`) |
-| `7.5.8` | Phân tích điểm nghẽn & Đề xuất nâng cấp bằng AI + Rule Engine (`UC3`) | [dd-uc3-upgrade-advisor.md](uc2-pc-builder/dd-uc3-upgrade-advisor.md) | `BuildBottleneckAnalyzer.java`, `PCBuilderUpgradeService.java`, `UpgradeAdviceAiNarrator.java`, `UpgradeAdvisorModal.tsx`, `BottleneckSummaryPanel.tsx`, `UpgradeOptionCard.tsx`, `upgradeOfflineAnalyzer.ts` | `7.5.2`, `7.5.7`, `UC6`, `UC1` (`LlmClient`) | `BuildBottleneckAnalyzerTest`, `PCBuilderUpgradeServiceTest`, `UpgradeAdviceAiNarratorTest`, `UpgradeAdvisorModal.test.tsx` (`TC-UC3-01..15`) |
+| `7.5.8` | Phân tích điểm nghẽn & Đề xuất nâng cấp bằng AI + Rule Engine (`UC3`) | [dd-uc3-upgrade-advisor.md](uc2-pc-builder/dd-uc3-upgrade-advisor.md) | `BuildBottleneckAnalyzer.java`, `PCBuilderUpgradeService.java`, `UpgradeAdviceAiNarrator.java`, `UpgradeAdvisorModal.tsx`, `BottleneckSummaryPanel.tsx`, `UpgradeOptionCard.tsx`, `upgradeOfflineAnalyzer.ts` | `7.5.2`, `7.5.7`, `UC6`, `UC1` (`LlmClient`) | `BuildBottleneckAnalyzerTest`, `PCBuilderUpgradeServiceTest`, `UpgradeAdviceAiNarratorTest`, `UpgradeAdvisorModal.test.tsx` (`TC-UC3-01..15`, `17`) |
+| `7.5.1`–`7.5.8` | Báo đúng lỗi API & trạng thái chưa kiểm tra được (Frontend) | [dd-uc2-api-errors.md](uc2-pc-builder/dd-uc2-api-errors.md) | `pcBuilderService.ts`, `usePCBuilderStore.ts`, `PCBuilderPage.tsx`, `useDraftSources.ts`, `builder.types.ts`, `isCanceledError` trong `mockAuthDb.ts` và 9 component nêu trong Sub-DD | `7.5.1`–`7.5.8` | `pcBuilderService.test.ts`, `PCBuilderPage.apiErrors.test.tsx`, `usePCBuilderStore.test.ts` (`TC-UC2-58..71`, `TC-UC3-16`) |
 
 
 ### 3.1. Phân quyền Ghi File Dùng chung giữa các Sub-DD (Shared-File Ownership)
 
-Các file dưới đây xuất hiện ở $\ge 2$ Sub-DD hoặc là file toàn cục; quyền ghi được tuần tự hóa theo Wave trong [plan-uc2-pc-builder.md](../implementation-plan/plan-uc2-pc-builder.md). Sub-DD khác chỉ đọc.
+Các file dưới đây xuất hiện ở $\ge 2$ Sub-DD hoặc là file toàn cục; quyền ghi được tuần tự hóa theo Wave trong [plan-uc2-pc-builder.md](../implementation-plan/plan-uc2-pc-builder.md). Sub-DD khác chỉ đọc. [dd-uc2-api-errors.md](uc2-pc-builder/dd-uc2-api-errors.md) ghi sau cùng, khi mọi Wave đã xong, nên không trùng lượt với Sub-DD nào.
 
 | File dùng chung | Người tạo (Wave) | Sub-DD được mở rộng (theo thứ tự Wave) | Ghi chú |
 | :--- | :--- | :--- | :--- |

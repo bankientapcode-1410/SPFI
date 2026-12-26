@@ -34,6 +34,8 @@ interface BuilderSlotRowProps {
   config: SlotMetadata;
   items: SelectedSlotItem[];
   diagnostic?: SlotDiagnosticDTO;
+  /** false khi chưa có kết quả kiểm tra từ server cho cấu hình đang ráp. */
+  isEvaluated?: boolean;
   /** undefined khi cấu hình chưa được đánh giá lần nào. */
   stockIssues?: StockIssueDTO[];
   isHighlighted?: boolean;
@@ -108,7 +110,8 @@ function getRequiredBadgeClass(hint: SlotMetadata['required_hint']): string {
 function getContainerToneClass(
   status: SlotStatusLevel,
   hasItems: boolean,
-  isHighlighted: boolean
+  isHighlighted: boolean,
+  isUnchecked: boolean
 ): string {
   const highlightRing = isHighlighted
     ? status === 'ERROR'
@@ -120,6 +123,10 @@ function getContainerToneClass(
 
   if (!hasItems) {
     return `border-dashed border-slate-300 bg-white hover:border-smart-blue/60 ${highlightRing}`;
+  }
+
+  if (isUnchecked) {
+    return `border-slate-300 bg-white ${highlightRing}`;
   }
 
   switch (status) {
@@ -135,11 +142,23 @@ function getContainerToneClass(
   }
 }
 
-function renderStatusBadge(status: SlotStatusLevel, hasItems: boolean) {
+function renderStatusBadge(
+  status: SlotStatusLevel,
+  hasItems: boolean,
+  isUnchecked: boolean
+) {
   if (!hasItems) {
     return (
       <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400">
         Chưa chọn
+      </span>
+    );
+  }
+
+  if (isUnchecked) {
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+        Chưa kiểm tra
       </span>
     );
   }
@@ -236,6 +255,7 @@ export const BuilderSlotRow: React.FC<BuilderSlotRowProps> = ({
   config,
   items,
   diagnostic,
+  isEvaluated = true,
   stockIssues,
   isHighlighted = false,
   onOpenPicker,
@@ -244,6 +264,7 @@ export const BuilderSlotRow: React.FC<BuilderSlotRowProps> = ({
   renderViolationBanner,
 }) => {
   const hasItems = items.length > 0;
+  const isUnchecked = hasItems && (!isEvaluated || diagnostic?.status === 'EMPTY');
   const effectiveStatus: SlotStatusLevel = hasItems
     ? diagnostic?.status && diagnostic.status !== 'EMPTY'
       ? diagnostic.status
@@ -261,7 +282,8 @@ export const BuilderSlotRow: React.FC<BuilderSlotRowProps> = ({
       className={`rounded-2xl border p-4 transition-all duration-200 shadow-sm ${getContainerToneClass(
         effectiveStatus,
         hasItems,
-        isHighlighted
+        isHighlighted,
+        isUnchecked
       )}`}
     >
       {/* Row Header */}
@@ -292,7 +314,7 @@ export const BuilderSlotRow: React.FC<BuilderSlotRowProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
-          {renderStatusBadge(effectiveStatus, hasItems)}
+          {renderStatusBadge(effectiveStatus, hasItems, isUnchecked)}
         </div>
       </div>
 

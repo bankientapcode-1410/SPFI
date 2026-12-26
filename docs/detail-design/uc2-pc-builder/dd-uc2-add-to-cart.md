@@ -133,7 +133,7 @@ sequenceDiagram
   * Thay con số tĩnh `2` tại badge icon `ShoppingCart` ở Tầng 1 bằng `useCartStore((s) => s.totalItemsCount())`.
 
 ### 3.4. Xuất Bảng Báo giá In (`BuilderPrintSheetModal.tsx`)
-* Trình bày bảng kê chuẩn A4 (tên cấu hình, ngày giờ, bảng từng Slot: Tên linh kiện, Số lượng, Đơn giá, Thành tiền; khối tổng kết Công suất TDP, Chứng nhận Tương thích SmartPC Rule Engine). Sử dụng `window.print()` kết hợp CSS `@media print` ẩn Header/Sidebar ngoài modal.
+* Trình bày bảng kê chuẩn A4 (tên cấu hình, ngày giờ, bảng từng Slot: Tên linh kiện, Số lượng, Đơn giá, Thành tiền; khối tổng kết Công suất TDP, trạng thái tương thích). Tái sử dụng `PrintPreviewModal` (Portal tách khỏi `#root` + `@media print` cô lập) theo [dd-frontend-print-preview.md](../dd-frontend-print-preview.md).
 
 ---
 
