@@ -22,6 +22,8 @@ public class ProductFilterValidator {
             "price_desc"
     );
 
+    private static final int MAX_SEARCH_LENGTH = 200;
+
     private final CategorySpecSchemaRegistry schemaRegistry;
 
     public void validate(ProductFilterCriteria criteria) {
@@ -119,6 +121,12 @@ public class ProductFilterValidator {
         }
         if (criteria.getBrand() != null && criteria.getBrand().size() > 10) {
             errors.add(new FieldErrorDTO("brand", "Danh sách thương hiệu (brand) không được vượt quá 10 giá trị."));
+        }
+
+        // F7: search tối đa 200 ký tự
+        if (criteria.getSearch() != null && criteria.getSearch().trim().length() > MAX_SEARCH_LENGTH) {
+            errors.add(new FieldErrorDTO("search",
+                    "Từ khóa tìm kiếm không được vượt quá " + MAX_SEARCH_LENGTH + " ký tự."));
         }
 
         if (!errors.isEmpty()) {

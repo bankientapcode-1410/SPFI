@@ -26,6 +26,7 @@ public class ProductController {
             @RequestParam(value = "brand", required = false) List<String> brand,
             @RequestParam(value = "min_price", required = false) Integer minPrice,
             @RequestParam(value = "max_price", required = false) Integer maxPrice,
+            @RequestParam(value = "search", required = false) String search,
             @RequestParam(value = "sort", required = false, defaultValue = "newest") String sort,
             @RequestParam(value = "page", required = false, defaultValue = "0") Integer page,
             @RequestParam(value = "size", required = false, defaultValue = "12") Integer size,
@@ -60,6 +61,7 @@ public class ProductController {
                 .minPrice(minPrice)
                 .maxPrice(maxPrice)
                 .specs(specs)
+                .search(search)
                 .sort(sort)
                 .page(page)
                 .size(size)

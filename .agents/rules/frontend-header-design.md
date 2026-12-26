@@ -5,7 +5,7 @@ Mọi AI Agent khi phát triển hoặc chỉnh sửa giao diện Frontend của
 ## Cấu trúc 3 tầng bắt buộc:
 1. **Tầng 1 — Main Top Bar (`bg-white border-b border-slate-100`, `h-16`):**
    - **Trái:** Logo `SmartPC` (icon `Cpu` trên nền `bg-smart-blue p-2 rounded-xl text-white` + chữ `Smart` màu `text-smart-navy` và `PC` màu `text-smart-blue`).
-   - **Giữa:** Thanh tìm kiếm toàn cục (`rounded-full bg-slate-50 border border-slate-200`) đồng bộ với tham số `?search=` trên URL, kèm nút submit `Tìm kiếm` (`bg-smart-blue text-white rounded-full`).
+   - **Giữa:** Thanh tìm kiếm toàn cục (`rounded-full bg-slate-50 border border-slate-200`) đồng bộ với tham số `?search=` trên URL, có công tắc 2 chế độ `AI | Thường` ở đầu ô (component `SearchModeToggle`, hiện từ `md`; `AI` mở `/ai-search?q=`, `Thường` mở `/products?search=`), kèm nút submit `Tìm kiếm` (`bg-smart-blue text-white rounded-full`).
    - **Phải:** Cụm tiện ích gồm Tổng đài tư vấn (`1900 8899`), bộ chọn ngôn ngữ (`VN`), bộ chuyển đổi chế độ `Store` / `Admin`, nút Giỏ hàng có badge số lượng (`bg-smart-red`), và nút `Đăng nhập`.
 
 2. **Tầng 2 — Secondary Navigation Bar (`bg-white border-b border-slate-200/70`, `h-11`):**

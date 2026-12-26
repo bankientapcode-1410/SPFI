@@ -1,4 +1,4 @@
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { useMemo, useCallback } from 'react';
 import { ProductFilterCriteria } from '../types/product.types';
 
@@ -13,7 +13,14 @@ function normalizeSort(raw: string | null): AllowedSort {
 }
 
 export function useProductFilter() {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const { state } = useLocation();
+  const [searchParams, setUrlParams] = useSearchParams();
+
+  // Lọc, sắp xếp, chuyển trang vẫn là cùng một lần tìm, nên giữ `state` cho `useSearchMode`
+  const setSearchParams = useCallback(
+    (params: URLSearchParams) => setUrlParams(params, { state }),
+    [setUrlParams, state]
+  );
 
   // Parse filters from URL
   const filters: ProductFilterCriteria = useMemo(() => {
@@ -79,7 +86,7 @@ export function useProductFilter() {
         current.delete('page');
       }
 
-      setSearchParams(current, { replace: false });
+      setSearchParams(current);
     },
     [searchParams, setSearchParams]
   );
@@ -182,7 +189,7 @@ export function useProductFilter() {
       }
     }
     current.delete('page');
-    setSearchParams(current, { replace: false });
+    setSearchParams(current);
   }, [searchParams, setSearchParams]);
 
   const setPriceRange = useCallback(

@@ -987,6 +987,7 @@ Bám sát mockup `docs/screens/screen1.png` và `docs/screens/screen3.png`:
 | F4 | `0 \le min\_price \le max\_price` | `PROD_INVALID_FILTER` |
 | F5 | `sort` $\in$ {`newest`, `oldest`, `price_asc`, `price_desc`}; mặc định `newest` | `PROD_INVALID_FILTER` |
 | F6 | `size` $\in [1, 48]$, `page \ge 0`, `brand` tối đa 10 giá trị | `PROD_INVALID_FILTER` |
+| F7 | `search` tối đa 200 ký tự ([dd-uc1-search-mode.md](uc1-ai-chat/dd-uc1-search-mode.md) Mục 4.4) | `PROD_INVALID_FILTER` |
 
 #### B. `ProductSpecifications` — ánh xạ key $\rightarrow$ cột
 * Key có virtual column (`socket_type`, `form_factor`, `memory_type`, `vram_gb`) $\rightarrow$ điều kiện trên cột `v_<key>` (dùng index).
@@ -995,7 +996,7 @@ Bám sát mockup `docs/screens/screen1.png` và `docs/screens/screen3.png`:
 * Luôn kèm `is_active = 1 AND deleted_at IS NULL` cho API công khai; sort luôn có khóa phụ `product_id` để phân trang ổn định.
 
 #### C. `ProductListCacheManager` — Cache trang đầu có kiểm soát
-* Chỉ cache `page = 0` của API công khai. Khóa: `prodlist:v{ns}:{sha1(canonicalQuery)}` — `canonicalQuery` là chuỗi tham số đã sắp xếp & chuẩn hóa (brand sắp xếp, uppercase).
+* Chỉ cache `page = 0` của API công khai. Khóa: `prodlist:v{ns}:{sha1(canonicalQuery)}` — `canonicalQuery` là chuỗi tham số đã sắp xếp & chuẩn hóa (brand sắp xếp, uppercase; `search` trim, lowercase).
 * `ns` là số nguyên lưu ở `prodlist:ns`. `evictAll()` = `INCR prodlist:ns` $\rightarrow$ toàn bộ khóa cũ tự vô hiệu (hết hạn theo TTL), không cần `KEYS/SCAN`.
 * `evictAll()` được gọi **sau commit** khi: tạo/sửa/soft delete sản phẩm, đổi `is_active`, đổi giá. Riêng trừ kho checkout (UC4) **không** evict — TTL ngắn **120 giây** chấp nhận được vì danh sách công khai chỉ hiển thị trạng thái `in_stock` (`true`/`false`), còn trạng thái sẵn sàng mua chính xác luôn được kiểm tra lại tại `GET /products/{id}` (không cache) và kiểm tra `stock_quantity >= qty` nguyên tử tại checkout.
 * Redis lỗi / offline $\rightarrow$ kích hoạt circuit-breaker cooldown (30 giây), log WARN một lần và chuyển trực tiếp sang `inMemoryCache` dự phòng để không làm chậm request hoặc spam log.
@@ -1035,6 +1036,7 @@ Mọi lỗi dùng cấu trúc `ApiResponse` lỗi chuẩn (`success=false`, `sta
   * `category=GPU` (mã `category_code`)
   * `brand=ASUS,MSI` (OR, tối đa 10)
   * `min_price=5000000`, `max_price=15000000`
+  * `search=card asus` (tùy chọn, tối đa 200 ký tự; xem [dd-uc1-search-mode.md](uc1-ai-chat/dd-uc1-search-mode.md) Mục 4, 6)
   * `specs[vram_gb]=8,12` (chỉ key `filterable`; frontend URL-encode thành `specs%5Bvram_gb%5D=8%2C12`)
   * `sort=price_asc` (`newest` | `oldest` | `price_asc` | `price_desc`)
   * `page=0&size=12` (`size` $\le 48$)

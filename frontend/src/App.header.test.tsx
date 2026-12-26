@@ -128,6 +128,11 @@ describe('Final Wave Integration: App Header Compliance (TC-UC2-30) & End-to-End
     expect(footer!.textContent).not.toMatch(/\bUC\d/i);
     expect(document.body.textContent).not.toContain('PC Profile');
 
+    // TC-CHAT-40: ô tìm kiếm ở Tầng 1 có công tắc chọn chế độ, mặc định AI
+    const searchMode = within(header!).getByRole('group', { name: 'Chế độ tìm kiếm' });
+    expect(within(searchMode).getByRole('button', { name: 'AI' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(searchMode).getByRole('button', { name: 'Thường' })).toHaveAttribute('aria-pressed', 'false');
+
     // Tier 1 cart badge displays live count 3 from useCartStore
     expect(screen.getByTestId('header-cart-badge')).toHaveTextContent('3');
   });

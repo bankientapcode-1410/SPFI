@@ -13,6 +13,7 @@ import com.smartpc.modules.product.entity.Category;
 import com.smartpc.modules.product.entity.Product;
 import com.smartpc.modules.product.mapper.ProductMapper;
 import com.smartpc.modules.product.repository.CategoryRepository;
+import com.smartpc.modules.product.repository.ProductKeywordQuery;
 import com.smartpc.modules.product.repository.ProductRepository;
 import com.smartpc.modules.product.repository.ProductSpecifications;
 import com.smartpc.modules.product.schema.CategorySpecSchemaRegistry;
@@ -23,6 +24,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -78,7 +80,7 @@ public class ProductService {
             }
         }
 
-        Page<Product> page = productRepository.findAll(ProductSpecifications.of(criteria), pageRequest);
+        Page<Product> page = findPage(criteria, pageRequest);
         PageResponse<ProductSummaryDTO> response = PageResponse.from(page, productMapper::toSummaryDto);
 
         // Cache page 0
@@ -87,6 +89,23 @@ public class ProductService {
         }
 
         return response;
+    }
+
+    /** Có từ khóa thì tìm sản phẩm khớp đủ mọi từ trước, không có mới nới điều kiện (DD-UC1-SEARCH-MODE Mục 4.3). */
+    private Page<Product> findPage(ProductFilterCriteria criteria, PageRequest pageRequest) {
+        String search = criteria.getSearch();
+        if (search == null || search.isBlank()) {
+            return productRepository.findAll(ProductSpecifications.of(criteria), pageRequest);
+        }
+
+        ProductKeywordQuery keywords = ProductKeywordQuery.parse(search, criteria.getCategory());
+        Specification<Product> filters = ProductSpecifications.of(criteria.toBuilder().search(null).build());
+
+        Page<Product> matches = productRepository.findAll(filters.and(keywords.matchingAll()), pageRequest);
+        if (matches.getTotalElements() > 0 || !keywords.canRelax()) {
+            return matches;
+        }
+        return productRepository.findAll(filters.and(keywords.matchingRelaxed()), pageRequest);
     }
 
     @Transactional(readOnly = true)

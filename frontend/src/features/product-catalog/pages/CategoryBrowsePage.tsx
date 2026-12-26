@@ -1,7 +1,9 @@
-import { useNavigate } from 'react-router-dom';
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { Search, Filter } from 'lucide-react';
 import { LoadErrorNotice } from '@/components/LoadErrorNotice';
+import { SearchModeToggle } from '@/components/SearchModeToggle';
+import { RetryNotice } from '@/features/ai-chat/components/RetryNotice';
+import { KEYWORD_PLACEHOLDER, useSearchMode } from '@/hooks/useSearchMode';
 import { extractErrorMessage } from '../../../services/authService';
 import { useCategoryStore } from '../../../stores/useCategoryStore';
 import { useProductFilter } from '../hooks/useProductFilter';
@@ -22,7 +24,7 @@ import { ProductGrid } from '../components/ProductGrid';
 import { PersonalizedRecommendationsStrip } from '@/features/personalization/components/PersonalizedRecommendationsStrip';
 
 export const CategoryBrowsePage: React.FC = () => {
-  const navigate = useNavigate();
+  const { mode: searchMode, failedQuestion, maxLength, search, changeMode } = useSearchMode();
   const { categories, error: categoryError, fetchCategories } = useCategoryStore();
   const {
     filters,
@@ -170,14 +172,9 @@ export const CategoryBrowsePage: React.FC = () => {
     fetchProducts();
   }, [fetchProducts]);
 
-  // Handle Search Submit -> Hỏi Chuyên gia AI
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (searchInput.trim()) {
-      navigate(`/ai-search?q=${encodeURIComponent(searchInput.trim())}`);
-    } else {
-      navigate('/ai-search');
-    }
+    search(searchInput);
   };
 
   return (
@@ -189,13 +186,18 @@ export const CategoryBrowsePage: React.FC = () => {
             Linh kiện máy tính &amp; kiểm tra tương thích phần cứng
           </h1>
 
+          <SearchModeToggle mode={searchMode} onChange={(next) => changeMode(next, searchInput)} />
+
           {/* Search bar */}
           <form onSubmit={handleSearchSubmit} className="relative max-w-xl pt-1">
             <div className="relative flex items-center">
               <Search className="w-4 h-4 text-ink-muted absolute left-3.5 pointer-events-none" strokeWidth={1.5} />
               <input
                 type="text"
-                placeholder="Tìm linh kiện hoặc nhập nhu cầu cấu hình"
+                placeholder={
+                  searchMode === 'keyword' ? KEYWORD_PLACEHOLDER : 'Tìm linh kiện hoặc nhập nhu cầu cấu hình'
+                }
+                maxLength={maxLength}
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 className="w-full h-11 pl-10 pr-28 bg-ink-bg focus:bg-white border border-slate-900/[0.1] focus:border-smart-blue rounded-[10px] text-sm text-ink-primary placeholder:text-ink-muted focus:outline-none transition-colors duration-150 ease-smooth"
@@ -203,33 +205,46 @@ export const CategoryBrowsePage: React.FC = () => {
               <button
                 type="submit"
                 className="absolute right-1.5 h-8 px-4 bg-smart-blue hover:bg-smart-blue-hover active:scale-[0.98] text-white rounded-[8px] text-xs font-medium transition-[background-color,transform] duration-150 ease-smooth"
-                title="Tìm kiếm và tư vấn cấu hình SmartPC"
+                title={
+                  searchMode === 'keyword' ? 'Tìm kiếm linh kiện' : 'Tìm kiếm và tư vấn cấu hình SmartPC'
+                }
               >
                 Tìm kiếm
               </button>
             </div>
           </form>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-ink-muted">Gợi ý:</span>
-            {[
-              '20 triệu build gì',
-              'Card chiến LOL ngon',
-              'Chip cho máy văn phòng',
-              'Cấu hình đồ họa 25 triệu',
-            ].map((prompt, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => navigate(`/ai-search?q=${encodeURIComponent(prompt)}`)}
-                className="text-xs px-2.5 py-1 rounded-[6px] bg-ink-bg hover:bg-ink-raised text-ink-secondary hover:text-ink-primary border border-slate-900/[0.08] transition-colors duration-150 ease-smooth"
-              >
-                {prompt}
-              </button>
-            ))}
-          </div>
+          {searchMode === 'ai' && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-ink-muted">Gợi ý:</span>
+              {[
+                '20 triệu build gì',
+                'Card chiến LOL ngon',
+                'Chip cho máy văn phòng',
+                'Cấu hình đồ họa 25 triệu',
+              ].map((prompt, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => search(prompt, 'ai')}
+                  className="text-xs px-2.5 py-1 rounded-[6px] bg-ink-bg hover:bg-ink-raised text-ink-secondary hover:text-ink-primary border border-slate-900/[0.08] transition-colors duration-150 ease-smooth"
+                >
+                  {prompt}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </section>
+
+      {failedQuestion && (
+        <RetryNotice
+          role="alert"
+          message="AI tạm thời không khả dụng, hiển thị kết quả tìm kiếm theo từ khóa."
+          actionLabel="Thử lại với AI"
+          onRetry={() => search(failedQuestion, 'ai')}
+        />
+      )}
 
       {/* Personalized Recommendations Strip (Members only — Zero-401 for Guests) */}
       <PersonalizedRecommendationsStrip />
@@ -294,11 +309,18 @@ export const CategoryBrowsePage: React.FC = () => {
             <div className="flex items-center gap-2">
               <Filter className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
               <span className="text-sm text-ink-secondary">
-                Tìm thấy{' '}
-                <span className="font-mono font-medium text-ink-primary tabular-nums">
-                  {totalElements}
-                </span>{' '}
-                sản phẩm
+                {isLoading && filters.search ? (
+                  `Đang tìm "${filters.search}"`
+                ) : (
+                  <>
+                    Tìm thấy{' '}
+                    <span className="font-mono font-medium text-ink-primary tabular-nums">
+                      {totalElements}
+                    </span>{' '}
+                    sản phẩm
+                    {filters.search && ` cho "${filters.search}"`}
+                  </>
+                )}
               </span>
               {filters.category && (
                 <span className="spec-tag text-smart-blue bg-smart-blue/[0.06] border-smart-blue/20">

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useSearchParams, Link } from 'react-router-dom';
+import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import {
   Bot,
   Search,
@@ -8,6 +8,8 @@ import {
   Cpu,
   Loader2,
 } from 'lucide-react';
+import { SearchModeToggle } from '@/components/SearchModeToggle';
+import { KEYWORD_PLACEHOLDER, searchPath, useSearchMode, type AiFallbackState } from '@/hooks/useSearchMode';
 import { aiChatService } from '../../../services/aiChatService';
 import { productService } from '../../../services/productService';
 import { ProductSummaryDTO } from '../../product-catalog/types/product.types';
@@ -25,15 +27,13 @@ const SAMPLE_PROMPTS = [
 ];
 
 interface SearchProducts {
-  advice: ChatAdvice | null;
+  advice: ChatAdvice;
   otherProducts: ProductSummaryDTO[];
   hasOthersError: boolean;
 }
 
 interface SearchResult extends SearchProducts {
-  /** `null` khi chat lỗi, lý do nằm ở `chatError`. */
-  response: ChatResponse | null;
-  chatError: string | null;
+  response: ChatResponse;
 }
 
 /**
@@ -42,16 +42,15 @@ interface SearchResult extends SearchProducts {
  */
 async function loadProducts(
   query: string,
-  response: ChatResponse | null,
+  response: ChatResponse,
   previous?: SearchProducts
 ): Promise<SearchProducts> {
   const advice =
-    response &&
-    (previous?.advice && !previous.advice.hasProductError
+    previous && !previous.advice.hasProductError
       ? previous.advice
-      : await resolveChatAdvice(response, previous?.advice));
+      : await resolveChatAdvice(response, previous?.advice);
   try {
-    const otherProducts = await productService.getOtherRecommendedProducts(query, advice?.products);
+    const otherProducts = await productService.getOtherRecommendedProducts(query, advice.products);
     return { advice, otherProducts, hasOthersError: false };
   } catch {
     return {
@@ -63,7 +62,9 @@ async function loadProducts(
 }
 
 export function AISearchPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const { mode: searchMode, maxLength, search, changeMode } = useSearchMode();
   const initialQuery = searchParams.get('q') || '';
 
   const [inputQuery, setInputQuery] = useState(initialQuery);
@@ -95,27 +96,33 @@ export function AISearchPage() {
       return;
     }
 
-    // Người dùng đã tìm câu khác thì bỏ kết quả của câu cũ
+    // Người dùng đã tìm câu khác hoặc rời trang thì bỏ kết quả của câu cũ
     let isCurrent = true;
     const executeAISearch = async () => {
       setIsLoading(true);
       let response: ChatResponse | null = null;
-      let chatError: string | null = null;
       try {
         response = await aiChatService.sendMessage({ message: q });
       } catch (err) {
-        chatError = (err as Error).message;
+        console.warn('[AISearchPage] AI không trả lời được, chuyển sang tìm kiếm thường:', err);
+      }
+      if (!isCurrent) return;
+      if (!response || response.is_fallback) {
+        // Thay URL để bấm Back không phải chờ AI lần nữa
+        const state: AiFallbackState = { failedQuestion: q };
+        navigate(searchPath('keyword', q), { replace: true, state });
+        return;
       }
       const products = await loadProducts(q, response);
       if (!isCurrent) return;
-      setResult({ response, chatError, ...products });
+      setResult({ response, ...products });
       setIsLoading(false);
     };
     void executeAISearch();
     return () => {
       isCurrent = false;
     };
-  }, [searchParams, retryCount]);
+  }, [searchParams, retryCount, navigate]);
 
   const retrySearch = () => setRetryCount((count) => count + 1);
 
@@ -127,18 +134,18 @@ export function AISearchPage() {
   };
 
   const advice = result?.advice;
-  const suggestions = result?.response?.suggestions ?? [];
+  const suggestions = result?.response.suggestions ?? [];
   const otherProducts = result?.otherProducts ?? [];
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!inputQuery.trim()) return;
-    setSearchParams({ q: inputQuery.trim() });
+    search(inputQuery);
   };
 
   const handlePromptClick = (prompt: string) => {
     setInputQuery(prompt);
-    setSearchParams({ q: prompt });
+    search(prompt, 'ai');
   };
 
   return (
@@ -150,6 +157,8 @@ export function AISearchPage() {
             Tìm kiếm &amp; tư vấn cấu hình phần cứng
           </h1>
 
+          <SearchModeToggle mode={searchMode} onChange={(next) => changeMode(next, inputQuery)} />
+
           <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-2.5 pt-1">
             <div className="relative flex-1">
               <Search className="w-4 h-4 text-ink-muted absolute left-3.5 top-1/2 -translate-y-1/2" strokeWidth={1.5} />
@@ -157,8 +166,12 @@ export function AISearchPage() {
                 type="text"
                 value={inputQuery}
                 onChange={(e) => setInputQuery(e.target.value)}
-                maxLength={2000}
-                placeholder="VD: Card đồ họa dưới 8 triệu, CPU dựng video Premiere"
+                maxLength={maxLength}
+                placeholder={
+                  searchMode === 'keyword'
+                    ? KEYWORD_PLACEHOLDER
+                    : 'VD: Card đồ họa dưới 8 triệu, CPU dựng video Premiere'
+                }
                 className="w-full h-11 bg-ink-bg focus:bg-white text-ink-primary placeholder:text-ink-muted text-sm rounded-[10px] pl-10 pr-4 border border-slate-900/[0.1] focus:border-smart-blue focus:outline-none transition-colors duration-150 ease-smooth"
               />
             </div>
@@ -173,24 +186,26 @@ export function AISearchPage() {
                   <span>Đang phân tích</span>
                 </>
               ) : (
-                <span>Phân tích cấu hình</span>
+                <span>{searchMode === 'keyword' ? 'Tìm kiếm' : 'Phân tích cấu hình'}</span>
               )}
             </button>
           </form>
 
           {/* Quick Prompts */}
-          <div className="pt-1 flex flex-wrap items-center gap-2">
-            <span className="text-xs text-ink-muted">Gợi ý:</span>
-            {SAMPLE_PROMPTS.map((p, idx) => (
-              <button
-                key={idx}
-                onClick={() => handlePromptClick(p)}
-                className="text-xs px-2.5 py-1 rounded-[6px] bg-ink-bg hover:bg-ink-raised text-ink-secondary hover:text-ink-primary border border-slate-900/[0.08] transition-colors duration-150 ease-smooth"
-              >
-                {p}
-              </button>
-            ))}
-          </div>
+          {searchMode === 'ai' && (
+            <div className="pt-1 flex flex-wrap items-center gap-2">
+              <span className="text-xs text-ink-muted">Gợi ý:</span>
+              {SAMPLE_PROMPTS.map((p, idx) => (
+                <button
+                  key={idx}
+                  onClick={() => handlePromptClick(p)}
+                  className="text-xs px-2.5 py-1 rounded-[6px] bg-ink-bg hover:bg-ink-raised text-ink-secondary hover:text-ink-primary border border-slate-900/[0.08] transition-colors duration-150 ease-smooth"
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
@@ -228,10 +243,6 @@ export function AISearchPage() {
             {elapsedSeconds >= 12 && 'Đang hoàn tất danh sách linh kiện đề xuất...'}
           </div>
         </div>
-      )}
-
-      {!isLoading && result?.chatError && (
-        <RetryNotice role="alert" message={result.chatError} onRetry={retrySearch} />
       )}
 
       {/* AI Analysis Panel */}
@@ -285,8 +296,7 @@ export function AISearchPage() {
         </div>
       )}
 
-      {/* Chat và danh sách này cùng lỗi thì chỉ hiện một thông báo ở trên */}
-      {!isLoading && !(result?.chatError && result.hasOthersError) && (
+      {!isLoading && (
         <div className="space-y-4">
           <div className="flex items-center justify-between gap-4">
             <h2 className="text-base font-medium text-ink-primary flex items-center gap-2">

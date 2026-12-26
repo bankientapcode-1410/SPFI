@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -26,6 +27,8 @@ public class ProductListCacheManager {
     private static final String NS_KEY = "prodlist:ns";
     private static final Duration CACHE_TTL = Duration.ofSeconds(120);
     private static final long REDIS_RETRY_COOLDOWN_MS = 30_000L;
+    /** Câu tìm là chữ tự do nên số khóa không có giới hạn tự nhiên. */
+    static final int MAX_IN_MEMORY_ENTRIES = 500;
 
     @Autowired(required = false)
     private StringRedisTemplate redisTemplate;
@@ -121,6 +124,13 @@ public class ProductListCacheManager {
                 }
             }
 
+            if (inMemoryCache.size() >= MAX_IN_MEMORY_ENTRIES) {
+                long now = System.currentTimeMillis();
+                inMemoryCache.values().removeIf(entry -> entry.expireAt() <= now);
+                if (inMemoryCache.size() >= MAX_IN_MEMORY_ENTRIES) {
+                    return;
+                }
+            }
             inMemoryCache.put(key, new CacheEntry(json, System.currentTimeMillis() + CACHE_TTL.toMillis()));
         } catch (Exception e) {
             log.warn("Error serializing product list cache entry: {}", e.getMessage());
@@ -161,12 +171,12 @@ public class ProductListCacheManager {
 
     private String buildCacheKey(long ns, ProductFilterCriteria criteria) {
         StringBuilder sb = new StringBuilder();
-        sb.append("cat=").append(criteria.getCategory() != null ? criteria.getCategory().trim().toUpperCase() : "").append("&");
+        sb.append("cat=").append(criteria.getCategory() != null ? encode(criteria.getCategory().trim().toUpperCase()) : "").append("&");
 
         if (criteria.getBrand() != null && !criteria.getBrand().isEmpty()) {
             List<String> sortedBrands = new ArrayList<>(criteria.getBrand().stream()
                     .filter(Objects::nonNull)
-                    .map(b -> b.trim().toUpperCase())
+                    .map(b -> encode(b.trim().toUpperCase()))
                     .toList());
             Collections.sort(sortedBrands);
             sb.append("brands=").append(String.join(",", sortedBrands)).append("&");
@@ -177,7 +187,11 @@ public class ProductListCacheManager {
 
         if (criteria.getSpecs() != null && !criteria.getSpecs().isEmpty()) {
             Map<String, String> sortedSpecs = new TreeMap<>(criteria.getSpecs());
-            sortedSpecs.forEach((k, v) -> sb.append(k).append("=").append(v).append("&"));
+            sortedSpecs.forEach((k, v) -> sb.append(encode(k)).append("=").append(encode(v)).append("&"));
+        }
+
+        if (criteria.getSearch() != null && !criteria.getSearch().isBlank()) {
+            sb.append("search=").append(encode(criteria.getSearch().trim().toLowerCase())).append("&");
         }
 
         sb.append("sort=").append(criteria.getSort() != null ? criteria.getSort().trim().toLowerCase() : "newest").append("&");
@@ -186,6 +200,11 @@ public class ProductListCacheManager {
         String canonical = sb.toString();
         String hash = sha1(canonical);
         return "prodlist:v" + ns + ":" + hash;
+    }
+
+    /** Giá trị do khách gửi có thể chứa "&" và "=", không mã hóa thì hai yêu cầu khác nhau trùng khóa. */
+    private static String encode(String value) {
+        return value == null ? "" : URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 
     private String sha1(String input) {

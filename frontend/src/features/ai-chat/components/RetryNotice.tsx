@@ -3,11 +3,12 @@ import { RefreshCw } from 'lucide-react';
 interface RetryNoticeProps {
   message: string;
   onRetry?: () => void;
+  actionLabel?: string;
   /** `alert` cho lỗi, để trình đọc màn hình đọc ngay. */
   role?: 'alert';
 }
 
-export function RetryNotice({ message, onRetry, role }: RetryNoticeProps) {
+export function RetryNotice({ message, onRetry, actionLabel = 'Thử lại', role }: RetryNoticeProps) {
   return (
     <div
       role={role}
@@ -21,7 +22,7 @@ export function RetryNotice({ message, onRetry, role }: RetryNoticeProps) {
           className="inline-flex items-center gap-1 font-medium text-smart-blue hover:underline"
         >
           <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.5} />
-          Thử lại
+          {actionLabel}
         </button>
       )}
     </div>

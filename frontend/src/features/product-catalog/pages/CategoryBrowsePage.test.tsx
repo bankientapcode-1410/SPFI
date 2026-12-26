@@ -106,6 +106,29 @@ describe('CategoryBrowsePage API errors (TC-PROD-40)', () => {
     expect(screen.getByText('Không tải được bộ lọc')).toBeInTheDocument();
   });
 
+  it('TC-CHAT-39: /products?search= gửi từ khóa lên server, hiện câu tìm, ẩn gợi ý dành cho AI', async () => {
+    let items: unknown[] = [PRODUCT];
+    const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url) =>
+      url === '/api/v1/products' ? pageOf(items) : ok([])
+    );
+
+    renderPage('/products?search=RTX%204060');
+
+    // Chưa có kết quả thì không ghép số lượng cũ với câu tìm mới
+    expect(screen.getByText('Đang tìm "RTX 4060"')).toBeInTheDocument();
+    expect(await screen.findByText('ASUS Dual RTX 4060')).toBeInTheDocument();
+    expect(getSpy).toHaveBeenCalledWith('/api/v1/products', { params: { search: 'RTX 4060' } });
+    expect(screen.getByText(/Tìm thấy/)).toHaveTextContent('Tìm thấy 1 sản phẩm cho "RTX 4060"');
+    expect(screen.getByRole('button', { name: 'Thường' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByText('Gợi ý:')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    cleanup();
+    items = [];
+    renderPage('/products?search=rtx%205090');
+    expect(await screen.findByText('Không tìm thấy linh kiện phù hợp')).toBeInTheDocument();
+  });
+
   it('yêu cầu cũ lỗi về trễ không đè lên danh sách mới vừa tải đúng', async () => {
     let rejectFirst!: (reason?: unknown) => void;
     let callCount = 0;

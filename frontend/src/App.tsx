@@ -38,6 +38,8 @@ import { AdminProductListPage } from './features/admin/products/pages/AdminProdu
 import { AdminCategoryPage } from './features/admin/categories/pages/AdminCategoryPage';
 import { AdminRuleListPage } from './features/admin/rules/pages/AdminRuleListPage';
 import { AdminUserListPage } from './features/admin/users/pages/AdminUserListPage';
+import { SearchModeToggle } from './components/SearchModeToggle';
+import { KEYWORD_PLACEHOLDER, useSearchMode } from './hooks/useSearchMode';
 import { AIChatWidget } from './features/ai-chat/components/AIChatWidget';
 import { AISearchPage } from './features/ai-chat/pages/AISearchPage';
 import { PCBuilderPage } from './features/pc-builder/pages/PCBuilderPage';
@@ -78,6 +80,7 @@ function Header() {
   const cartCount = useCartStore((s) => s.totalItemsCount());
 
   const [headerSearch, setHeaderSearch] = useState(urlSearch);
+  const { mode: searchMode, maxLength: maxSearchLength, search, changeMode } = useSearchMode();
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
   const { isAuthenticated, user, logout } = useAuthStore();
@@ -111,11 +114,7 @@ function Header() {
 
   const handleHeaderSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    if (headerSearch.trim()) {
-      navigate(`/ai-search?q=${encodeURIComponent(headerSearch.trim())}`);
-    } else {
-      navigate('/ai-search');
-    }
+    search(headerSearch);
   };
 
   return (
@@ -138,20 +137,32 @@ function Header() {
           {/* Center Global Search Bar */}
           <form
             onSubmit={handleHeaderSearch}
-            className="hidden sm:flex flex-1 max-w-xl items-center bg-ink-bg hover:bg-ink-raised/70 focus-within:bg-white border border-slate-900/[0.1] focus-within:border-smart-blue rounded-full pl-4 pr-1.5 py-1 transition-colors duration-150 ease-smooth"
+            className="hidden sm:flex flex-1 max-w-xl items-center bg-ink-bg hover:bg-ink-raised/70 focus-within:bg-white border border-slate-900/[0.1] focus-within:border-smart-blue rounded-full pl-4 md:pl-1.5 pr-1.5 py-1 transition-colors duration-150 ease-smooth"
           >
+            <SearchModeToggle
+              mode={searchMode}
+              onChange={(next) => changeMode(next, headerSearch)}
+              className="hidden md:inline-flex mr-3"
+            />
             <Search className="w-4 h-4 text-ink-muted mr-2.5 flex-shrink-0" strokeWidth={1.5} />
             <input
               type="text"
               value={headerSearch}
               onChange={(e) => setHeaderSearch(e.target.value)}
-              placeholder="Tìm linh kiện hoặc hỏi cấu hình theo ngân sách"
+              maxLength={maxSearchLength}
+              placeholder={
+                searchMode === 'keyword'
+                  ? KEYWORD_PLACEHOLDER
+                  : 'Tìm linh kiện hoặc hỏi cấu hình theo ngân sách'
+              }
               className="w-full bg-transparent text-sm text-ink-primary placeholder:text-ink-muted focus:outline-none"
             />
             <button
               type="submit"
               className="bg-smart-blue hover:bg-smart-blue-hover active:scale-[0.98] text-white text-xs font-medium px-4 py-1.5 rounded-full flex items-center gap-1.5 transition-[background-color,transform] duration-150 ease-smooth flex-shrink-0"
-              title="Tìm kiếm và tư vấn cấu hình SmartPC"
+              title={
+                searchMode === 'keyword' ? 'Tìm kiếm linh kiện' : 'Tìm kiếm và tư vấn cấu hình SmartPC'
+              }
             >
               <span>Tìm kiếm</span>
             </button>

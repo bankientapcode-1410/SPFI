@@ -10,6 +10,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -17,6 +18,45 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 class ProductListCacheManagerTest {
+
+    @Test
+    @DisplayName("TC-CHAT-32: Hai câu tìm khác nhau không dùng chung kết quả, khác hoa thường thì dùng chung")
+    void testSearchIsPartOfCacheKey() {
+        ProductListCacheManager cacheManager = new ProductListCacheManager(null);
+        PageResponse<ProductSummaryDTO> page = PageResponse.<ProductSummaryDTO>builder().content(List.of()).build();
+
+        cacheManager.put(ProductFilterCriteria.builder().search("RTX 4060").build(), page);
+
+        assertTrue(cacheManager.get(ProductFilterCriteria.builder().search(" rtx 4060 ").build()).isPresent());
+        assertTrue(cacheManager.get(ProductFilterCriteria.builder().search("RTX 4070").build()).isEmpty());
+        assertTrue(cacheManager.get(ProductFilterCriteria.builder().build()).isEmpty());
+    }
+
+    @Test
+    @DisplayName("TC-CHAT-32: Giá trị chứa & và = không làm hai yêu cầu khác nhau trùng khóa")
+    void testCacheKeyIsNotForgeable() {
+        ProductListCacheManager cacheManager = new ProductListCacheManager(null);
+        PageResponse<ProductSummaryDTO> empty = PageResponse.<ProductSummaryDTO>builder().content(List.of()).build();
+
+        cacheManager.put(ProductFilterCriteria.builder().specs(Map.of("form_factor", "ATX&search=asus")).build(), empty);
+
+        assertTrue(cacheManager.get(ProductFilterCriteria.builder()
+                .specs(Map.of("form_factor", "ATX")).search("asus").build()).isEmpty());
+    }
+
+    @Test
+    @DisplayName("TC-CHAT-32: Không có Redis thì số câu tìm được nhớ có giới hạn")
+    void testInMemoryCacheIsBounded() {
+        ProductListCacheManager cacheManager = new ProductListCacheManager(null);
+        PageResponse<ProductSummaryDTO> page = PageResponse.<ProductSummaryDTO>builder().content(List.of()).build();
+        for (int i = 0; i <= ProductListCacheManager.MAX_IN_MEMORY_ENTRIES; i++) {
+            cacheManager.put(ProductFilterCriteria.builder().search("q" + i).build(), page);
+        }
+
+        assertTrue(cacheManager.get(ProductFilterCriteria.builder().search("q0").build()).isPresent());
+        assertTrue(cacheManager.get(ProductFilterCriteria.builder()
+                .search("q" + ProductListCacheManager.MAX_IN_MEMORY_ENTRIES).build()).isEmpty());
+    }
 
     @Test
     @DisplayName("DEV-TC-14c: ProductListCacheManager fallback sang in-memory cache và không lặp lại lỗi Redis trong thời gian cooldown")

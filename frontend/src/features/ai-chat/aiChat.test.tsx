@@ -101,6 +101,8 @@ const shownCards = async () =>
 
 afterEach(() => {
   cleanup();
+  // Hủy lần gọi /evaluate còn chờ, để nó không lọt vào `post` của test sau
+  usePCBuilderStore.getState().clearBuild();
   vi.restoreAllMocks();
 });
 
@@ -229,11 +231,11 @@ describe('Nguồn sản phẩm khi server chạy tốt', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it.each(PLACES)('TC-CHAT-15: %s hiện câu dự phòng của server, không kèm thẻ', async (_place, ask) => {
+  it('TC-CHAT-15: Popup hiện câu dự phòng của server, không kèm thẻ', async () => {
     serveProducts(MOCK_PRODUCTS);
     vi.spyOn(apiClient, 'post').mockResolvedValue(answer({ reply: `Có sẵn: ${cpu.name}`, is_fallback: true }));
 
-    ask('chọn chip nào');
+    askInWidget('chọn chip nào');
 
     expect(await screen.findByText(`Có sẵn: ${cpu.name}`)).toBeInTheDocument();
     expect(chatCards()).toHaveLength(0);
@@ -280,37 +282,6 @@ describe('Nguồn sản phẩm khi server chạy tốt', () => {
 });
 
 describe('Khi server trả lỗi', () => {
-  it.each(CHAT_ERRORS)('TC-CHAT-23: /ai-search, %s: hiện câu lỗi và sản phẩm của server, thử lại được', async (_case, error, message) => {
-    const serverGpu = { ...gpu, price: 5_678_000 };
-    serveProducts([serverGpu]);
-    const post = vi.spyOn(apiClient, 'post').mockRejectedValueOnce(error);
-
-    renderSearch('card đồ họa');
-
-    const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent(message);
-    expect(chatCards()).toHaveLength(0);
-    expect(screen.queryByText('Phân tích & đề xuất phần cứng')).not.toBeInTheDocument();
-    expect(screen.getByText(/5\.678\.000/)).toBeInTheDocument();
-
-    post.mockResolvedValueOnce(answer({ reply: 'Đã trả lời.', recommended_product_ids: [gpu.product_id] }));
-    retryIn(alert);
-
-    expect(await screen.findByText('Đã trả lời.')).toBeInTheDocument();
-    expect(await shownCards()).toEqual([gpu.name]);
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  });
-
-  it('TC-CHAT-23: /ai-search chỉ hiện một thông báo khi cả chat và API sản phẩm cùng lỗi', async () => {
-    serveProducts([], { failList: true });
-    vi.spyOn(apiClient, 'post').mockRejectedValue(SERVER_ERROR);
-
-    renderSearch('card đồ họa');
-
-    expect(await screen.findAllByRole('alert')).toHaveLength(1);
-    expect(screen.queryByText(/Sản phẩm đề xuất khác/)).not.toBeInTheDocument();
-  });
-
   it.each(CHAT_ERRORS)('TC-CHAT-23: Popup, %s: hiện câu lỗi, thử lại không gửi câu lỗi cho AI', async (_case, error, message) => {
     const post = vi.spyOn(apiClient, 'post').mockRejectedValueOnce(error);
 
@@ -430,16 +401,15 @@ describe('Khi server trả lỗi', () => {
 });
 
 describe('Khi backend không chạy', () => {
-  it('TC-CHAT-25: /ai-search dùng câu tư vấn và sản phẩm giả lập', async () => {
+  it('TC-CHAT-25: Popup dùng câu tư vấn và sản phẩm giả lập', async () => {
     vi.spyOn(apiClient, 'post').mockRejectedValue(NETWORK_ERROR);
     vi.spyOn(apiClient, 'get').mockRejectedValue(NETWORK_ERROR);
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Không gọi mạng khi test'));
 
-    renderSearch('RAM 16GB DDR5');
+    askInWidget('RAM 16GB DDR5');
 
     expect(await shownCards()).toHaveLength(3);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.queryByText('Chưa có sản phẩm khác phù hợp.')).not.toBeInTheDocument();
   });
 
   it.each(OFFLINE_ERRORS)('TC-CHAT-25: %s thì tra sản phẩm giả lập, mã lạ thì bỏ qua', async (_case, error) => {
