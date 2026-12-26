@@ -37,6 +37,12 @@ public interface ProductRepository extends JpaRepository<Product, String>, JpaSp
                                    @Param("time") LocalDateTime time,
                                    Pageable pageable);
 
+    @Query("SELECT p FROM Product p JOIN FETCH p.category WHERE p.isActive = true AND p.deletedAt IS NULL")
+    List<Product> findAllActiveWithCategory();
+
+    @Query("SELECT p FROM Product p JOIN FETCH p.category WHERE p.productId = :id")
+    java.util.Optional<Product> findByIdWithCategory(@Param("id") String id);
+
     @Query("SELECT p FROM Product p JOIN FETCH p.category WHERE p.productId IN :ids AND p.isActive = true AND p.deletedAt IS NULL")
     List<Product> findAllActiveWithCategoryByIds(@Param("ids") java.util.Collection<String> ids);
 

@@ -19,13 +19,16 @@ import com.smartpc.modules.order.dto.request.CheckoutRequest.CheckoutItemInput;
 import com.smartpc.modules.order.dto.response.OrderResponseDTO;
 import com.smartpc.modules.order.entity.Order;
 import com.smartpc.modules.order.entity.OrderDetail;
+import com.smartpc.modules.order.entity.OrderStatusHistory;
 import com.smartpc.modules.order.event.OrderCreatedEvent;
 import com.smartpc.modules.order.mapper.OrderMapper;
 import com.smartpc.modules.order.model.EmailDeliveryStatus;
+import com.smartpc.modules.order.model.OrderActor;
 import com.smartpc.modules.order.model.OrderStatus;
 import com.smartpc.modules.order.model.PaymentMethod;
 import com.smartpc.modules.order.model.PaymentStatus;
 import com.smartpc.modules.order.repository.OrderRepository;
+import com.smartpc.modules.order.repository.OrderStatusHistoryRepository;
 import com.smartpc.modules.order.util.OrderCodeGenerator;
 import com.smartpc.modules.order.validator.OrderValidator;
 import com.smartpc.modules.payment.config.VNPayProperties;
@@ -61,6 +64,7 @@ public class OrderCheckoutService {
     private final CartItemRepository cartItemRepository;
     private final ProductRepository productRepository;
     private final OrderRepository orderRepository;
+    private final OrderStatusHistoryRepository historyRepository;
     private final CartCompatibilityService cartCompatibilityService;
     private final VoucherService voucherService;
     private final VNPayPaymentService vnpayPaymentService;
@@ -84,6 +88,7 @@ public class OrderCheckoutService {
             CartItemRepository cartItemRepository,
             ProductRepository productRepository,
             OrderRepository orderRepository,
+            OrderStatusHistoryRepository historyRepository,
             CartCompatibilityService cartCompatibilityService,
             VoucherService voucherService,
             VNPayPaymentService vnpayPaymentService,
@@ -102,6 +107,7 @@ public class OrderCheckoutService {
         this.cartItemRepository = cartItemRepository;
         this.productRepository = productRepository;
         this.orderRepository = orderRepository;
+        this.historyRepository = historyRepository;
         this.cartCompatibilityService = cartCompatibilityService;
         this.voucherService = voucherService;
         this.vnpayPaymentService = vnpayPaymentService;
@@ -404,6 +410,7 @@ public class OrderCheckoutService {
         }
 
         Order savedOrder = orderRepository.saveAndFlush(order);
+        recordOrderCreated(savedOrder);
 
         // 6. Initiate VNPAY Sandbox transaction if required
         String paymentUrl = null;
@@ -461,9 +468,29 @@ public class OrderCheckoutService {
             throw new BusinessException(ErrorCode.PAYMENT_RETRY_NOT_ALLOWED);
         }
 
-        expirationScheduler.cancelUnpaidOrderAndRestoreStock(orderId);
+        boolean cancelledByAdmin = isAdmin && !Objects.equals(order.getUserId(), currentUserIdOrNull);
+        expirationScheduler.cancelUnpaidOrderAndRestoreStock(
+                orderId,
+                cancelledByAdmin ? "Quản trị viên hủy đơn chưa thanh toán" : "Khách hàng hủy đơn trước khi thanh toán",
+                cancelledByAdmin
+                        ? OrderActor.admin(currentUserIdOrNull, null)
+                        : OrderActor.customer(order.getUserId(), order.getRecipientName())
+        );
         Order reloaded = orderRepository.findWithDetailsByOrderId(orderId).orElse(order);
         return orderMapper.toOrderResponseDto(reloaded);
+    }
+
+    private void recordOrderCreated(Order order) {
+        OrderActor customer = OrderActor.customer(order.getUserId(), order.getRecipientName());
+        historyRepository.save(OrderStatusHistory.builder()
+                .orderId(order.getOrderId())
+                .toStatus(order.getStatus())
+                .toPaymentStatus(order.getPaymentStatus())
+                .changedByUserId(customer.userId())
+                .changedByName(customer.name())
+                .actorType(customer.type())
+                .reason("Khách hàng tạo đơn hàng")
+                .build());
     }
 
     private PaymentChannel resolvePaymentChannel(PaymentMethod method, PaymentChannel requested) {

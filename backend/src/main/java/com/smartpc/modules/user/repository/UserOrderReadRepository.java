@@ -1,6 +1,7 @@
 package com.smartpc.modules.user.repository;
 
 import com.smartpc.common.response.PageResponse;
+import com.smartpc.modules.user.dto.UserOrderStats;
 import com.smartpc.modules.user.dto.response.UserOrderSummaryDTO;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -19,29 +20,31 @@ public class UserOrderReadRepository {
     @PersistenceContext
     private EntityManager entityManager;
 
-    public Map<String, Long> countOrdersByUserIds(List<String> userIds) {
+    /** Tài khoản chưa có đơn không nằm trong kết quả. */
+    public Map<String, UserOrderStats> countOrderStatsByUserIds(List<String> userIds) {
         if (userIds == null || userIds.isEmpty()) {
             return Collections.emptyMap();
         }
-        try {
-            @SuppressWarnings("unchecked")
-            List<Object[]> rows = entityManager.createNativeQuery(
-                            "SELECT user_id, COUNT(*) FROM orders WHERE user_id IN (:userIds) GROUP BY user_id")
-                    .setParameter("userIds", userIds)
-                    .getResultList();
+        @SuppressWarnings("unchecked")
+        List<Object[]> rows = entityManager.createNativeQuery("""
+                        SELECT user_id,
+                               COUNT(*),
+                               SUM(CASE WHEN status = 'CANCELLED' THEN 1 ELSE 0 END),
+                               SUM(CASE WHEN status = 'DELIVERED' THEN 1 ELSE 0 END),
+                               SUM(CASE WHEN status = 'CANCELLED' AND shipped_at IS NOT NULL THEN 1 ELSE 0 END)
+                        FROM orders
+                        WHERE user_id IN (:userIds)
+                        GROUP BY user_id
+                        """)
+                .setParameter("userIds", userIds)
+                .getResultList();
 
-            Map<String, Long> result = new HashMap<>();
-            for (Object[] row : rows) {
-                String uid = row[0] != null ? row[0].toString() : null;
-                long count = row[1] instanceof Number n ? n.longValue() : 0L;
-                if (uid != null) {
-                    result.put(uid, count);
-                }
-            }
-            return result;
-        } catch (Exception ex) {
-            return Collections.emptyMap();
+        Map<String, UserOrderStats> result = new HashMap<>();
+        for (Object[] row : rows) {
+            result.put(asString(row[0]),
+                    new UserOrderStats(asLong(row[1]), asLong(row[2]), asLong(row[3]), asLong(row[4])));
         }
+        return result;
     }
 
     public long countOrdersByUserId(String userId) {
@@ -81,7 +84,7 @@ public class UserOrderReadRepository {
                         SELECT o.order_id, o.status, o.payment_method, o.payment_status,
                                o.total_amount, o.discount_amount, o.shipping_address, o.phone,
                                COALESCE((SELECT SUM(od.quantity) FROM order_details od WHERE od.order_id = o.order_id), 0) AS item_count,
-                               o.created_at
+                               o.created_at, o.order_code, o.cancel_reason, o.shipping_carrier, o.tracking_code
                         FROM orders o
                         WHERE o.user_id = :userId
                         ORDER BY o.created_at DESC
@@ -97,12 +100,16 @@ public class UserOrderReadRepository {
                         .status(asString(row[1]))
                         .paymentMethod(asString(row[2]))
                         .paymentStatus(asString(row[3]))
-                        .totalAmount(asInt(row[4]))
-                        .discountAmount(asInt(row[5]))
+                        .totalAmount(asLong(row[4]))
+                        .discountAmount(asLong(row[5]))
                         .shippingAddress(asString(row[6]))
                         .phone(asString(row[7]))
                         .itemCount(asLong(row[8]))
                         .createdAt(asLocalDateTime(row[9]))
+                        .orderCode(asString(row[10]))
+                        .cancelReason(asString(row[11]))
+                        .shippingCarrier(asString(row[12]))
+                        .trackingCode(asString(row[13]))
                         .build())
                 .toList();
 
@@ -120,10 +127,6 @@ public class UserOrderReadRepository {
 
     private String asString(Object obj) {
         return obj != null ? obj.toString() : null;
-    }
-
-    private Integer asInt(Object obj) {
-        return obj instanceof Number n ? n.intValue() : 0;
     }
 
     private Long asLong(Object obj) {

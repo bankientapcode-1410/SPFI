@@ -22,6 +22,11 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { calculateLoyaltyPoints } from '@/features/personalization/utils/loyaltyPoints';
 import { isBuilderSlotCode } from '@/features/pc-builder/constants/slotConfig';
 import { getProductImageFallback } from '@/utils/productImageFallback';
+import {
+  getOrderStatusMeta,
+  getPaymentMethodLabel,
+  getPaymentStatusMeta,
+} from '@/utils/orderLabels';
 import type { OrderResponseDTO } from '../types/checkout.types';
 
 const formatVND = (amount: number) =>
@@ -170,6 +175,14 @@ export const OrderConfirmationPage: React.FC = () => {
   const isAwaitingIpn =
     isUnpaidPendingVNPay &&
     (location.state as { awaitingIpn?: boolean } | null)?.awaitingIpn === true;
+  const orderStatusMeta = getOrderStatusMeta(order.status);
+  const paymentStatusMeta = getPaymentStatusMeta(order.payment_status);
+  const bannerTitle =
+    order.status === 'PENDING'
+      ? 'Đặt hàng thành công!'
+      : order.status === 'CANCELLED'
+      ? 'Đơn hàng đã bị hủy'
+      : orderStatusMeta.label;
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-6 space-y-6">
@@ -194,17 +207,17 @@ export const OrderConfirmationPage: React.FC = () => {
             </div>
             <div>
               <h1 className="text-xl sm:text-2xl font-black text-smart-navy">
-                {order.status === 'CANCELLED'
-                  ? 'Đơn hàng đã bị hủy'
-                  : 'Đặt hàng thành công!'}
+                {bannerTitle}
               </h1>
-              <p className="text-xs sm:text-sm text-slate-600 mt-0.5 flex items-center gap-1.5">
-                <Mail className="w-3.5 h-3.5 text-smart-blue" />
-                <span>
-                  Email xác nhận sẽ được gửi tới{' '}
-                  <strong>{order.recipient_email}</strong>
-                </span>
-              </p>
+              {order.status === 'PENDING' && (
+                <p className="text-xs sm:text-sm text-slate-600 mt-0.5 flex items-center gap-1.5">
+                  <Mail className="w-3.5 h-3.5 text-smart-blue" />
+                  <span>
+                    Email xác nhận sẽ được gửi tới{' '}
+                    <strong>{order.recipient_email}</strong>
+                  </span>
+                </p>
+              )}
             </div>
           </div>
 
@@ -253,14 +266,15 @@ export const OrderConfirmationPage: React.FC = () => {
           <div>
             <span className="text-slate-500 block">Phương thức</span>
             <span className="font-bold text-slate-800">
-              {order.payment_method}
-              {order.payment_channel ? ` (${order.payment_channel})` : ''}
+              {getPaymentMethodLabel(order.payment_method)}
             </span>
           </div>
           <div>
             <span className="text-slate-500 block">Trạng thái</span>
-            <span className="inline-flex items-center gap-1 font-black text-smart-blue">
-              {order.status} • {order.payment_status}
+            <span className="inline-flex flex-wrap items-center gap-1 font-black text-smart-blue">
+              <span>{orderStatusMeta.label}</span>
+              <span>•</span>
+              <span>{paymentStatusMeta.label}</span>
             </span>
           </div>
         </div>
@@ -374,13 +388,24 @@ export const OrderConfirmationPage: React.FC = () => {
           </div>
         )}
 
+        {order.status === 'CANCELLED' && order.cancel_reason && (
+          <div
+            data-testid="confirm-cancel-reason-box"
+            className="bg-red-50 border border-red-200 rounded-2xl p-3.5 text-xs text-red-900 font-semibold"
+          >
+            Lý do hủy đơn: {order.cancel_reason}
+          </div>
+        )}
+
         {order.compatibility_bypassed && (
           <div className="bg-red-50 border border-red-200 rounded-2xl p-3.5 text-xs text-red-900 font-semibold">
             Lưu ý kỹ thuật: Đơn hàng này đã được xác nhận mua lẻ với cấu hình có cảnh báo không tương thích phần cứng.
           </div>
         )}
 
-        {isAuthenticated && (order.points_earned ?? 0) > 0 && (
+        {isAuthenticated &&
+          order.status !== 'CANCELLED' &&
+          (order.points_earned ?? 0) > 0 && (
           <div
             data-testid="confirm-loyalty-earned-badge"
             className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-emerald-800"
@@ -488,6 +513,16 @@ export const OrderConfirmationPage: React.FC = () => {
               <span className="text-slate-500">Địa chỉ:</span>{' '}
               <span className="text-slate-800">{order.shipping_address}</span>
             </div>
+            {(order.shipping_carrier || order.tracking_code) && (
+              <div data-testid="confirm-shipping-tracking">
+                <span className="text-slate-500">Vận chuyển:</span>{' '}
+                <strong className="text-slate-900 font-mono">
+                  {[order.shipping_carrier, order.tracking_code]
+                    .filter(Boolean)
+                    .join(' — ')}
+                </strong>
+              </div>
+            )}
             {order.note && (
               <div>
                 <span className="text-slate-500">Ghi chú:</span>{' '}

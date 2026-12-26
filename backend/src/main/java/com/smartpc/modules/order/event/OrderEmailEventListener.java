@@ -21,4 +21,10 @@ public class OrderEmailEventListener {
         }
         orderEmailService.sendOrderConfirmationEmail(event.orderId());
     }
+
+    @Async("orderMailExecutor")
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onOrderStatusChanged(OrderStatusChangedEvent event) {
+        orderEmailService.sendOrderStatusChangedEmail(event);
+    }
 }

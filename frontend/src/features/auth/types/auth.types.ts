@@ -83,6 +83,7 @@ export interface ChangePasswordPayload {
 
 export interface UserOrderSummary {
   order_id: string;
+  order_code?: string;
   status: 'PENDING' | 'CONFIRMED' | 'SHIPPING' | 'DELIVERED' | 'CANCELLED' | string;
   payment_method: string;
   payment_status: 'UNPAID' | 'PAID' | 'REFUNDED' | string;
@@ -91,6 +92,9 @@ export interface UserOrderSummary {
   shipping_address: string;
   phone: string;
   item_count: number;
+  shipping_carrier?: string | null;
+  tracking_code?: string | null;
+  cancel_reason?: string | null;
   created_at: string;
 }
 
@@ -108,6 +112,13 @@ export interface AdminUser {
   locked_until?: string | null;
   is_temp_locked: boolean;
   order_count: number;
+  cancelled_order_count?: number;
+  delivered_order_count?: number;
+  /** Đơn bị hủy sau khi đã giao cho vận chuyển. */
+  failed_delivery_count?: number;
+  high_cancel_risk?: boolean;
+  loyalty_points?: number;
+  member_tier?: 'SILVER' | 'GOLD' | 'PLATINUM';
   created_at: string;
   last_login_at?: string | null;
 }

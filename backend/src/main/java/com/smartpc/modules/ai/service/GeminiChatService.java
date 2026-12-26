@@ -11,6 +11,7 @@ import com.smartpc.modules.ai.service.LlmClient.ModelReply;
 import com.smartpc.modules.ai.service.LlmClient.Provider;
 import com.smartpc.modules.ai.service.LlmClient.Turn;
 import com.smartpc.modules.product.entity.Product;
+import com.smartpc.modules.product.repository.ProductKeywordQuery;
 import com.smartpc.modules.product.repository.ProductRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,6 +46,10 @@ public class GeminiChatService {
     /** Chỉ sửa khi câu đầu đến trong khoảng này, và lần sửa cũng không được lâu hơn. */
     private static final Duration CORRECTION_TIME_LIMIT = Duration.ofSeconds(8);
     private static final int MAX_HISTORY_MESSAGES = 6;
+    private static final int RAG_SINGLE_LIMIT = 24;
+    private static final int RAG_BUILD_PER_CATEGORY_LIMIT = 6;
+    private static final Pattern BUILD_QUERY_PATTERN = Pattern.compile(
+            "(?i)(?:build|cấu hình|cau hinh|dàn|lắp máy|lap may|ráp máy|rap may|trọn bộ|tron bo|nguyên bộ|nguyen bo)");
 
     private static final Pattern PRODUCT_IDS =
             Pattern.compile("\"recommended_product_ids\"\\s*:\\s*\\[([^\\]]*)");
@@ -138,6 +143,7 @@ public class GeminiChatService {
     private final BuildAdviceValidator buildAdviceValidator;
     private final BuildFeasibilityCalculator feasibilityCalculator;
     private final ProductRepository productRepository;
+    private final ProductSemanticSearchService semanticSearchService;
     private final List<ModelOption> modelChain;
     private final Duration totalTimeLimit;
 
@@ -152,9 +158,21 @@ public class GeminiChatService {
             LlmClient llmClient,
             BuildAdviceValidator buildAdviceValidator,
             BuildFeasibilityCalculator feasibilityCalculator,
+            ProductRepository productRepository,
+            @Autowired(required = false) ProductSemanticSearchService semanticSearchService
+    ) {
+        this(llmClient, buildAdviceValidator, feasibilityCalculator, productRepository,
+                semanticSearchService, MODEL_CHAIN, TOTAL_TIME_LIMIT);
+    }
+
+    public GeminiChatService(
+            LlmClient llmClient,
+            BuildAdviceValidator buildAdviceValidator,
+            BuildFeasibilityCalculator feasibilityCalculator,
             ProductRepository productRepository
     ) {
-        this(llmClient, buildAdviceValidator, feasibilityCalculator, productRepository, MODEL_CHAIN, TOTAL_TIME_LIMIT);
+        this(llmClient, buildAdviceValidator, feasibilityCalculator, productRepository,
+                null, MODEL_CHAIN, TOTAL_TIME_LIMIT);
     }
 
     GeminiChatService(
@@ -165,10 +183,24 @@ public class GeminiChatService {
             List<ModelOption> modelChain,
             Duration totalTimeLimit
     ) {
+        this(llmClient, buildAdviceValidator, feasibilityCalculator, productRepository,
+                null, modelChain, totalTimeLimit);
+    }
+
+    GeminiChatService(
+            LlmClient llmClient,
+            BuildAdviceValidator buildAdviceValidator,
+            BuildFeasibilityCalculator feasibilityCalculator,
+            ProductRepository productRepository,
+            ProductSemanticSearchService semanticSearchService,
+            List<ModelOption> modelChain,
+            Duration totalTimeLimit
+    ) {
         this.llmClient = llmClient;
         this.buildAdviceValidator = buildAdviceValidator;
         this.feasibilityCalculator = feasibilityCalculator;
         this.productRepository = productRepository;
+        this.semanticSearchService = semanticSearchService;
         this.modelChain = modelChain;
         this.totalTimeLimit = totalTimeLimit;
     }
@@ -194,7 +226,7 @@ public class GeminiChatService {
         Instant deadline = startedAt.plus(totalTimeLimit);
         BuildFeasibilityCalculator.Feasibility feasibility = feasibilityCalculator.assess(
                 userMessage, productRepository.findByIsActiveTrueAndDeletedAtIsNull());
-        String system = SYSTEM_INSTRUCTION_TEMPLATE.replace("{CATALOG}", getStoreCatalogContext())
+        String system = SYSTEM_INSTRUCTION_TEMPLATE.replace("{CATALOG}", resolveCatalogContext(userMessage, feasibility))
                 + feasibility.promptText();
         List<Turn> turns = buildTurns(userMessage, request.getHistory());
 
@@ -360,32 +392,84 @@ public class GeminiChatService {
         return turns;
     }
 
+    /**
+     * Ưu tiên chọn Top-K sản phẩm bằng Vector RAG (DD-UC1-VECTOR-RAG §3.2);
+     * khi chưa có vector hoặc thiếu key embedding thì tự fallback về toàn kho.
+     */
+    private String resolveCatalogContext(String userMessage, BuildFeasibilityCalculator.Feasibility feasibility) {
+        if (semanticSearchService == null) {
+            return getStoreCatalogContext();
+        }
+        try {
+            List<Product> retrieved;
+            if (isBuildQuery(userMessage)) {
+                Map<String, Product> merged = new LinkedHashMap<>();
+                for (Product p : semanticSearchService.retrieveForBuild(userMessage, RAG_BUILD_PER_CATEGORY_LIMIT)) {
+                    merged.putIfAbsent(p.getProductId(), p);
+                }
+                if (!merged.isEmpty() && feasibility != null && feasibility.cheapestParts() != null) {
+                    for (Product p : feasibility.cheapestParts()) {
+                        merged.putIfAbsent(p.getProductId(), p);
+                    }
+                }
+                retrieved = new ArrayList<>(merged.values());
+            } else {
+                retrieved = semanticSearchService.retrieveForQuery(userMessage, RAG_SINGLE_LIMIT);
+            }
+            if (retrieved != null && !retrieved.isEmpty()) {
+                log.debug("Sử dụng RAG catalog gồm {} sản phẩm cho câu hỏi AI", retrieved.size());
+                return formatCatalogLines(retrieved);
+            }
+        } catch (Exception e) {
+            log.warn("RAG retrieval lỗi ({}), fallback sang toàn kho.", e.getMessage());
+        }
+        return getStoreCatalogContext();
+    }
+
+    static boolean isBuildQuery(String userMessage) {
+        if (userMessage == null || userMessage.isBlank()) {
+            return false;
+        }
+        if (BUILD_QUERY_PATTERN.matcher(userMessage).find()) {
+            return true;
+        }
+        OptionalLong budget = BuildAdviceValidator.parseBudget(userMessage);
+        if (budget.isPresent() && budget.getAsLong() >= 8_000_000L) {
+            return ProductKeywordQuery.parse(userMessage, null).categories().isEmpty();
+        }
+        return false;
+    }
+
     public String getStoreCatalogContext() {
         if (productRepository != null) {
             try {
                 List<Product> products = productRepository.findByIsActiveTrueAndDeletedAtIsNull();
                 if (products != null && !products.isEmpty()) {
-                    StringBuilder sb = new StringBuilder();
-                    for (Product p : products) {
-                        String categoryName = (p.getCategory() != null && p.getCategory().getCategoryName() != null)
-                                ? p.getCategory().getCategoryName()
-                                : "Linh kiện";
-                        sb.append(String.format("- [ID: %s] [%s] %s | Thương hiệu: %s | Giá: %,d đ | Tồn kho: %d | Thông số: %s\n",
-                                p.getProductId() != null ? p.getProductId() : "",
-                                categoryName,
-                                p.getName(),
-                                p.getBrand(),
-                                p.getPrice() != null ? p.getPrice() : 0,
-                                p.getStockQuantity() != null ? p.getStockQuantity() : 0,
-                                formatSpecs(p.getSpecs())));
-                    }
-                    return sb.toString();
+                    return formatCatalogLines(products);
                 }
             } catch (Exception e) {
                 log.warn("Không thể tải danh mục từ ProductRepository ({}), sử dụng catalog mặc định.", e.getMessage());
             }
         }
         return DEFAULT_CATALOG_SNAPSHOT;
+    }
+
+    private String formatCatalogLines(List<Product> products) {
+        StringBuilder sb = new StringBuilder();
+        for (Product p : products) {
+            String categoryName = (p.getCategory() != null && p.getCategory().getCategoryName() != null)
+                    ? p.getCategory().getCategoryName()
+                    : "Linh kiện";
+            sb.append(String.format("- [ID: %s] [%s] %s | Thương hiệu: %s | Giá: %,d đ | Tồn kho: %d | Thông số: %s\n",
+                    p.getProductId() != null ? p.getProductId() : "",
+                    categoryName,
+                    p.getName(),
+                    p.getBrand(),
+                    p.getPrice() != null ? p.getPrice() : 0,
+                    p.getStockQuantity() != null ? p.getStockQuantity() : 0,
+                    formatSpecs(p.getSpecs())));
+        }
+        return sb.toString();
     }
 
     private String formatSpecs(Map<String, Object> specs) {

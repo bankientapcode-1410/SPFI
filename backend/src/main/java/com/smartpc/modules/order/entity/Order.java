@@ -51,6 +51,12 @@ public class Order {
     @Builder.Default
     private ShippingMethod shippingMethod = ShippingMethod.SMARTSPEED_2H;
 
+    @Column(name = "shipping_carrier", length = 100)
+    private String shippingCarrier;
+
+    @Column(name = "tracking_code", length = 100)
+    private String trackingCode;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "payment_method", nullable = false, length = 32)
     @Builder.Default
@@ -69,6 +75,21 @@ public class Order {
 
     @Column(name = "paid_at")
     private LocalDateTime paidAt;
+
+    @Column(name = "confirmed_at")
+    private LocalDateTime confirmedAt;
+
+    @Column(name = "shipped_at")
+    private LocalDateTime shippedAt;
+
+    @Column(name = "delivered_at")
+    private LocalDateTime deliveredAt;
+
+    @Column(name = "cancelled_at")
+    private LocalDateTime cancelledAt;
+
+    @Column(name = "refunded_at")
+    private LocalDateTime refundedAt;
 
     @Column(name = "payment_expires_at")
     private LocalDateTime paymentExpiresAt;
@@ -100,9 +121,22 @@ public class Order {
     @Column(name = "note", columnDefinition = "text")
     private String note;
 
+    /** Khách đọc được trên trang đơn hàng và trong email hủy đơn. */
+    @Column(name = "cancel_reason", length = 500)
+    private String cancelReason;
+
+    /** Ghi chú nội bộ, không đưa vào email hay DTO của khách. */
+    @Column(name = "admin_note", columnDefinition = "text")
+    private String adminNote;
+
     @Column(name = "compatibility_bypassed", nullable = false)
     @Builder.Default
     private Boolean compatibilityBypassed = false;
+
+    /** Chống cộng lại tồn kho 2 lần khi hủy đơn. */
+    @Column(name = "stock_restored", nullable = false)
+    @Builder.Default
+    private Boolean stockRestored = false;
 
     @Column(name = "compatibility_snapshot", columnDefinition = "json")
     private String compatibilitySnapshot;
@@ -174,6 +208,9 @@ public class Order {
         }
         if (this.compatibilityBypassed == null) {
             this.compatibilityBypassed = false;
+        }
+        if (this.stockRestored == null) {
+            this.stockRestored = false;
         }
         if (this.pointsEarned == null) {
             this.pointsEarned = 0L;

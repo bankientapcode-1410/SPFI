@@ -120,4 +120,27 @@ describe('TC-PROD-37: AdminProductListPage báo lỗi của server', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Lỗi tải danh mục admin.');
     expect(screen.getByRole('button', { name: 'Thêm linh kiện' })).toBeDisabled();
   });
+
+  it('TC-PROD-53: nút Đồng bộ tất cả gọi reindex-search và báo đúng lỗi server', async () => {
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValueOnce(
+      ok({ job_id: 'j-1', total_products: 12, elasticsearch_available: false })
+    );
+    render(<AdminProductListPage />);
+    await screen.findByText(PRODUCT.name);
+
+    const btn = screen.getByRole('button', { name: 'Đồng bộ tất cả' });
+    fireEvent.click(btn);
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith('/api/v1/admin/products/reindex-search')
+    );
+    await waitFor(() =>
+      expect(alertSpy).toHaveBeenCalledWith(
+        'Đã tiếp nhận đồng bộ 12 sản phẩm. Tiến trình đang chạy ngầm.'
+      )
+    );
+
+    post.mockRejectedValueOnce(serverError(500, 'INTERNAL_SERVER_ERROR', 'Lỗi đồng bộ toàn bộ'));
+    fireEvent.click(btn);
+    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith('Lỗi đồng bộ toàn bộ'));
+  });
 });

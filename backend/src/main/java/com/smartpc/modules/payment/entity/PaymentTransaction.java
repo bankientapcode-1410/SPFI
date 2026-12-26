@@ -40,6 +40,10 @@ public class PaymentTransaction {
     @Column(name = "vnp_txn_ref", length = 64, nullable = false, unique = true)
     private String vnpTxnRef;
 
+    /** {@code vnp_CreateDate} đã gửi lúc thanh toán; API hoàn tiền phải gửi lại đúng giá trị này. */
+    @Column(name = "vnp_create_date", length = 14)
+    private String vnpCreateDate;
+
     @Column(name = "amount", nullable = false)
     private Long amount;
 

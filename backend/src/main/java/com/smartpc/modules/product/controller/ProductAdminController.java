@@ -5,6 +5,7 @@ import com.smartpc.common.response.PageResponse;
 import com.smartpc.modules.product.dto.request.*;
 import com.smartpc.modules.product.dto.response.AdminProductDTO;
 import com.smartpc.modules.product.dto.response.BatchSyncAcceptedDTO;
+import com.smartpc.modules.product.dto.response.SearchReindexAcceptedDTO;
 import com.smartpc.modules.product.dto.response.VectorSyncResultDTO;
 import com.smartpc.modules.product.entity.ProductSyncStatus;
 import com.smartpc.modules.product.service.ProductAdminService;
@@ -121,6 +122,20 @@ public class ProductAdminController {
                         .success(true)
                         .statusCode(HttpStatus.ACCEPTED.value())
                         .message("Đã tiếp nhận yêu cầu đồng bộ lại " + result.getAccepted() + " sản phẩm")
+                        .data(result)
+                        .timestamp(java.time.LocalDateTime.now())
+                        .build()
+        );
+    }
+
+    @PostMapping("/reindex-search")
+    public ResponseEntity<ApiResponse<SearchReindexAcceptedDTO>> reindexSearch() {
+        SearchReindexAcceptedDTO result = productAdminService.triggerReindexSearch();
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(
+                ApiResponse.<SearchReindexAcceptedDTO>builder()
+                        .success(true)
+                        .statusCode(HttpStatus.ACCEPTED.value())
+                        .message("Đã tiếp nhận yêu cầu đồng bộ toàn bộ dữ liệu tìm kiếm")
                         .data(result)
                         .timestamp(java.time.LocalDateTime.now())
                         .build()

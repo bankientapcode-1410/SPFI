@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -22,6 +23,8 @@ public interface PaymentTransactionRepository extends JpaRepository<PaymentTrans
     Optional<PaymentTransaction> findByVnpTxnRef(String vnpTxnRef);
 
     long countByOrder_OrderId(String orderId);
+
+    List<PaymentTransaction> findByOrder_OrderIdOrderByCreatedAtDesc(String orderId);
 
     Optional<PaymentTransaction> findFirstByOrder_OrderIdAndStatusOrderByCreatedAtDesc(
             String orderId,

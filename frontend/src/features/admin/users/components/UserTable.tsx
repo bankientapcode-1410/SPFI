@@ -1,5 +1,6 @@
 import React from 'react';
-import { Lock, Unlock, Eye, ShieldAlert, KeyRound } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Lock, Unlock, Eye, ShieldAlert, KeyRound, ShoppingBag, AlertTriangle } from 'lucide-react';
 import { AdminUser, UserRole } from '../../../auth/types/auth.types';
 import { UserStatusBadge } from './UserStatusBadge';
 
@@ -96,8 +97,21 @@ export const UserTable: React.FC<UserTableProps> = ({
                     <UserStatusBadge user={u} />
                   </td>
 
-                  <td className="py-3.5 px-3 text-center font-bold text-slate-700">
-                    {u.order_count}
+                  <td className="py-3.5 px-3 text-center">
+                    <div className="font-bold text-slate-700 font-mono tabular-nums">
+                      {u.order_count}
+                    </div>
+                    {(u.cancelled_order_count ?? 0) > 0 && (
+                      <div className="text-[11px] text-slate-500">
+                        Hủy: {u.cancelled_order_count}
+                      </div>
+                    )}
+                    {u.high_cancel_risk && (
+                      <span className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-50 border border-red-200 text-smart-red text-[10px] font-bold whitespace-nowrap">
+                        <AlertTriangle className="w-3 h-3" />
+                        <span>Hay không nhận hàng</span>
+                      </span>
+                    )}
                   </td>
 
                   <td className="py-3.5 px-3 text-xs text-slate-500 whitespace-nowrap">
@@ -148,6 +162,16 @@ export const UserTable: React.FC<UserTableProps> = ({
                           </>
                         )}
                       </button>
+
+                      <Link
+                        to={`/admin/orders?user_id=${encodeURIComponent(u.user_id)}`}
+                        state={{ userName: u.name }}
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-blue-50 hover:border-blue-200 hover:text-smart-blue text-slate-600 text-xs font-bold inline-flex items-center gap-1 transition"
+                        title="Xem đơn hàng"
+                      >
+                        <ShoppingBag className="w-3.5 h-3.5" />
+                        <span>Xem đơn hàng</span>
+                      </Link>
 
                       <button
                         type="button"

@@ -241,7 +241,7 @@ Khi phân hệ đã chia thành **Master DD + Sub-DD**, áp dụng mô hình **C
    * **Huy hiệu cam kết bên phải:** `Chính hãng 100%` (icon `CheckCircle2` màu `text-emerald-600`) | `Giao nhanh 2h` (icon `Zap` màu `text-amber-500`, chữ `text-smart-blue`).
 4. **Tầng 3 — Thanh Ngữ cảnh theo Route (Storefront vs Admin):**
    * **Trên các route Storefront:** Thanh danh mục phổ biến (`bg-slate-50/90 px-4 py-2`) hiển thị nhãn `Phổ biến:` kèm danh sách 8 danh mục chuẩn (`CPU`, `GPU`, `MOTHERBOARD`, `RAM`, `SSD_M2`, `PSU`, `CASE`, `CPU_COOLER`) dẫn tới `/products?category=<code>`, bên phải là `Bảo hành 36T 1 đổi 1 tận nơi` (đã bỏ badge `AI Compatibility Engine`, không thêm lại).
-   * **Trên các route Admin (`/admin/*`):** Thanh submenu quản trị nền vàng sáng (`bg-amber-50/90 border-t border-amber-200/80`) gồm nhãn `Portal Quản Trị:` và các lối tắt `Linh kiện & Vector Specs` (`/admin/products`), `Cây Danh Mục (2 Cấp)` (`/admin/categories`), `Tập Luật Tương Thích` (`/admin/rules`) — **tuyệt đối không gắn mã nội bộ (`UCx`, `WBS ...`) lên nhãn/mô tả hiển thị trên web**.
+   * **Trên các route Admin (`/admin/*`):** Thanh submenu quản trị nền vàng sáng (`bg-amber-50/90 border-t border-amber-200/80`) gồm nhãn `Portal Quản Trị:` và các lối tắt `Linh kiện & Vector Specs` (`/admin/products`), `Cây Danh Mục (2 Cấp)` (`/admin/categories`), `Tập Luật Tương Thích` (`/admin/rules`), `Quản lý đơn hàng` (`/admin/orders`), `Quản lý tài khoản` (`/admin/users`) — **tuyệt đối không gắn mã nội bộ (`UCx`, `WBS ...`) lên nhãn/mô tả hiển thị trên web**.
 
 ---
 

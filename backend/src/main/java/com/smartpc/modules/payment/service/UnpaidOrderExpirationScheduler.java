@@ -1,16 +1,12 @@
 package com.smartpc.modules.payment.service;
 
-import com.smartpc.modules.cart.repository.VoucherRepository;
-import com.smartpc.modules.loyalty.service.LoyaltyService;
 import com.smartpc.modules.order.entity.Order;
-import com.smartpc.modules.order.entity.OrderDetail;
+import com.smartpc.modules.order.model.OrderActor;
 import com.smartpc.modules.order.model.OrderStatus;
 import com.smartpc.modules.order.model.PaymentStatus;
 import com.smartpc.modules.order.repository.OrderRepository;
+import com.smartpc.modules.order.service.OrderCancellationService;
 import com.smartpc.modules.payment.config.VNPayProperties;
-import com.smartpc.modules.payment.repository.PaymentTransactionRepository;
-import com.smartpc.modules.product.entity.Product;
-import com.smartpc.modules.product.repository.ProductRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
@@ -21,36 +17,29 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
-import java.util.*;
+import java.util.List;
 
 @Slf4j
 @Service
 public class UnpaidOrderExpirationScheduler {
 
+    private static final String EXPIRED_REASON = "Đơn hàng quá hạn thanh toán VNPAY";
+
     private final VNPayProperties properties;
     private final OrderRepository orderRepository;
-    private final ProductRepository productRepository;
-    private final VoucherRepository voucherRepository;
-    private final PaymentTransactionRepository transactionRepository;
-    private final LoyaltyService loyaltyService;
+    private final OrderCancellationService cancellationService;
     private final TransactionTemplate requiresNewTxTemplate;
 
     @Autowired
     public UnpaidOrderExpirationScheduler(
             VNPayProperties properties,
             OrderRepository orderRepository,
-            ProductRepository productRepository,
-            VoucherRepository voucherRepository,
-            PaymentTransactionRepository transactionRepository,
-            LoyaltyService loyaltyService,
+            OrderCancellationService cancellationService,
             PlatformTransactionManager transactionManager
     ) {
         this.properties = properties;
         this.orderRepository = orderRepository;
-        this.productRepository = productRepository;
-        this.voucherRepository = voucherRepository;
-        this.transactionRepository = transactionRepository;
-        this.loyaltyService = loyaltyService;
+        this.cancellationService = cancellationService;
         this.requiresNewTxTemplate = new TransactionTemplate(transactionManager);
         this.requiresNewTxTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
@@ -72,7 +61,8 @@ public class UnpaidOrderExpirationScheduler {
         for (String orderId : expiredIds) {
             try {
                 boolean cancelled = Boolean.TRUE.equals(
-                        requiresNewTxTemplate.execute(status -> cancelUnpaidOrderAndRestoreStock(orderId))
+                        requiresNewTxTemplate.execute(status ->
+                                cancelUnpaidOrderAndRestoreStock(orderId, EXPIRED_REASON, OrderActor.system()))
                 );
                 if (cancelled) {
                     cancelledCount++;
@@ -84,7 +74,8 @@ public class UnpaidOrderExpirationScheduler {
         return cancelledCount;
     }
 
-    public boolean cancelUnpaidOrderAndRestoreStock(String orderId) {
+    /** Chỉ hủy khi đơn còn chờ xử lý và chưa thanh toán; phải gọi trong transaction. */
+    public boolean cancelUnpaidOrderAndRestoreStock(String orderId, String reason, OrderActor actor) {
         if (orderId == null || orderId.isBlank()) {
             return false;
         }
@@ -95,52 +86,7 @@ public class UnpaidOrderExpirationScheduler {
         if (order.getStatus() != OrderStatus.PENDING || order.getPaymentStatus() != PaymentStatus.UNPAID) {
             return false;
         }
-
-        order.setStatus(OrderStatus.CANCELLED);
-        orderRepository.save(order);
-        transactionRepository.expirePendingByOrderId(order.getOrderId());
-
-        List<OrderDetail> details = order.getOrderDetails() != null ? order.getOrderDetails() : Collections.emptyList();
-        if (!details.isEmpty()) {
-            Map<String, Integer> qtyToRestore = new LinkedHashMap<>();
-            for (OrderDetail detail : details) {
-                if (detail == null || detail.getProductId() == null) {
-                    continue;
-                }
-                int qty = detail.getQuantity() != null ? Math.max(0, detail.getQuantity()) : 0;
-                if (qty > 0) {
-                    qtyToRestore.merge(detail.getProductId(), qty, Integer::sum);
-                }
-            }
-
-            if (!qtyToRestore.isEmpty()) {
-                List<String> sortedIds = qtyToRestore.keySet().stream().sorted().toList();
-                List<Product> lockedProducts = productRepository.findAllByIdsForUpdateOrderByIdAsc(sortedIds);
-                if (lockedProducts != null) {
-                    for (Product product : lockedProducts) {
-                        Integer restoreQty = qtyToRestore.get(product.getProductId());
-                        if (restoreQty != null && restoreQty > 0) {
-                            int current = product.getStockQuantity() != null ? product.getStockQuantity() : 0;
-                            product.setStockQuantity(current + restoreQty);
-                        }
-                    }
-                    productRepository.saveAll(lockedProducts);
-                }
-            }
-        }
-
-        if (order.getVoucherCode() != null && !order.getVoucherCode().isBlank()) {
-            voucherRepository.releaseVoucherAtomically(order.getVoucherCode());
-        }
-
-        if (loyaltyService != null
-                && order.getPointsAwardedAt() != null
-                && order.getPointsEarned() != null
-                && order.getPointsEarned() > 0L) {
-            loyaltyService.reversePointsForOrder(order);
-        }
-
-        log.info("Cancelled unpaid VNPAY order {} and restored stock", order.getOrderCode());
+        cancellationService.cancelLockedOrder(order, reason, actor);
         return true;
     }
 }

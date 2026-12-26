@@ -25,6 +25,11 @@ public class VNPayProperties {
     private long expirationScanMs = 60000L;
     /** Thời gian chờ thêm sau hạn thanh toán trước khi hủy đơn, vì IPN có thể về trễ hoặc được VNPAY gọi lại sau 5 phút. */
     private int expirationGraceMinutes = 10;
+    /** API hoàn tiền; để trống thì chỉ suy ra được từ {@code payUrl} của máy chủ thử. */
+    private String apiUrl = "";
+    private String serverIp = "127.0.0.1";
+    private boolean refundRecoveryEnabled = true;
+    private long refundRecoveryMs = 60000L;
 
     public boolean isConfigured() {
         return tmnCode != null && !tmnCode.isBlank()

@@ -19,6 +19,7 @@ import {
   Phone,
   User,
   Users,
+  ClipboardList,
   LogOut,
   CheckCircle2,
   Zap,
@@ -38,6 +39,7 @@ import { AdminProductListPage } from './features/admin/products/pages/AdminProdu
 import { AdminCategoryPage } from './features/admin/categories/pages/AdminCategoryPage';
 import { AdminRuleListPage } from './features/admin/rules/pages/AdminRuleListPage';
 import { AdminUserListPage } from './features/admin/users/pages/AdminUserListPage';
+import { AdminOrderListPage } from './features/admin/orders/pages/AdminOrderListPage';
 import { SearchModeToggle } from './components/SearchModeToggle';
 import { KEYWORD_PLACEHOLDER, useSearchMode } from './hooks/useSearchMode';
 import { AIChatWidget } from './features/ai-chat/components/AIChatWidget';
@@ -265,13 +267,22 @@ function Header() {
                       <span>Gợi ý cho bạn</span>
                     </Link>
                     {user.role === 'ADMIN' && (
-                      <Link
-                        to="/admin/users"
-                        className="flex items-center gap-2 px-3.5 py-2 text-ink-secondary hover:bg-ink-bg hover:text-ink-primary font-medium transition-colors duration-150 ease-smooth"
-                      >
-                        <Users className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
-                        <span>Quản lý tài khoản</span>
-                      </Link>
+                      <>
+                        <Link
+                          to="/admin/orders"
+                          className="flex items-center gap-2 px-3.5 py-2 text-ink-secondary hover:bg-ink-bg hover:text-ink-primary font-medium transition-colors duration-150 ease-smooth"
+                        >
+                          <ClipboardList className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
+                          <span>Quản lý đơn hàng</span>
+                        </Link>
+                        <Link
+                          to="/admin/users"
+                          className="flex items-center gap-2 px-3.5 py-2 text-ink-secondary hover:bg-ink-bg hover:text-ink-primary font-medium transition-colors duration-150 ease-smooth"
+                        >
+                          <Users className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
+                          <span>Quản lý tài khoản</span>
+                        </Link>
+                      </>
                     )}
                     <button
                       type="button"
@@ -403,6 +414,17 @@ function Header() {
             >
               <Sliders className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
               <span>Tập Luật Tương Thích</span>
+            </Link>
+            <Link
+              to="/admin/orders"
+              className={`flex items-center gap-1.5 px-3 py-1 rounded-lg transition-colors duration-150 ease-smooth whitespace-nowrap ${
+                location.pathname === '/admin/orders'
+                  ? 'bg-white text-ink-primary border border-slate-900/[0.1] shadow-ink-xs'
+                  : 'text-ink-secondary hover:text-ink-primary hover:bg-white/70'
+              }`}
+            >
+              <ClipboardList className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
+              <span>Quản lý đơn hàng</span>
             </Link>
             <Link
               to="/admin/users"
@@ -596,6 +618,14 @@ export default function App() {
               element={
                 <AdminRouteGuard>
                   <AdminRuleListPage />
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/admin/orders"
+              element={
+                <AdminRouteGuard>
+                  <AdminOrderListPage />
                 </AdminRouteGuard>
               }
             />

@@ -96,4 +96,20 @@ class ProductServiceKeywordSearchTest {
         assertThat(search("   ").getTotalElements()).isEqualTo(1);
         verify(productRepository, times(1)).findAll(anySpec(), any(PageRequest.class));
     }
+
+    @Test
+    @DisplayName("TC-CHAT-46: Elasticsearch trả kết quả thì dùng luôn; trả empty thì fallback MySQL")
+    void usesElasticsearchOrFallsBackToMysql() {
+        var esService = mock(com.smartpc.modules.product.search.ElasticsearchProductSearchService.class);
+        productService.setEsSearchService(esService);
+
+        when(esService.search(any(), any(), any())).thenReturn(Optional.of(ONE_PRODUCT));
+        assertThat(search("corsar").getTotalElements()).isEqualTo(1);
+        verify(productRepository, never()).findAll(anySpec(), any(PageRequest.class));
+
+        when(esService.search(any(), any(), any())).thenReturn(Optional.empty());
+        when(productRepository.findAll(anySpec(), any(PageRequest.class))).thenReturn(ONE_PRODUCT);
+        assertThat(search("corsar").getTotalElements()).isEqualTo(1);
+        verify(productRepository, times(1)).findAll(anySpec(), any(PageRequest.class));
+    }
 }

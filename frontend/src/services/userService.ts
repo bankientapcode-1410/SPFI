@@ -35,6 +35,10 @@ function createApiError(status: number, errorCode: string, message: string) {
 
 function toAdminUser(u: MockUserRecord): AdminUser {
   const isTempLocked = Boolean(u.locked_until && new Date(u.locked_until).getTime() > Date.now());
+  const orders = MOCK_USER_ORDERS[u.user_id] || [];
+  const cancelledOrderCount = orders.filter((o) => o.status === 'CANCELLED').length;
+  const deliveredOrderCount = orders.filter((o) => o.status === 'DELIVERED').length;
+  const failedDeliveryCount = 0;
   return {
     user_id: u.user_id,
     name: u.name,
@@ -48,7 +52,13 @@ function toAdminUser(u: MockUserRecord): AdminUser {
     failed_login_attempts: u.failed_login_attempts || 0,
     locked_until: u.locked_until || null,
     is_temp_locked: isTempLocked,
-    order_count: (MOCK_USER_ORDERS[u.user_id] || []).length,
+    order_count: orders.length,
+    cancelled_order_count: cancelledOrderCount,
+    delivered_order_count: deliveredOrderCount,
+    failed_delivery_count: failedDeliveryCount,
+    high_cancel_risk: false,
+    loyalty_points: u.loyalty_points ?? 0,
+    member_tier: u.member_tier ?? 'SILVER',
     created_at: u.created_at || new Date().toISOString().slice(0, 19),
     last_login_at: u.last_login_at || null,
   };

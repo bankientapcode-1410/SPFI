@@ -36,6 +36,7 @@ $FrontendPort = 3000
 $BackendPort = 8080
 $MySqlPort = 3306
 $RedisPort = 6379
+$ElasticsearchPort = 9200
 
 function Import-DotEnv {
     $dotEnvPath = Join-Path $ProjectRoot ".env"
@@ -245,8 +246,9 @@ function Get-EnvironmentStatus {
         MySqlExe        = $mysqlExe
         MySqlService    = if ($mysqlSvc) { "$($mysqlSvc.Name) ($($mysqlSvc.Status))" } else { "Not Found" }
         MySqlRunning    = (Test-TcpPort -Port $MySqlPort)
-        RedisRunning    = (Test-TcpPort -Port $RedisPort)
-        FrontendRunning = (Test-TcpPort -Port $FrontendPort)
+        RedisRunning         = (Test-TcpPort -Port $RedisPort)
+        ElasticsearchRunning = (Test-TcpPort -Port $ElasticsearchPort)
+        FrontendRunning      = (Test-TcpPort -Port $FrontendPort)
         BackendRunning  = (Test-TcpPort -Port $BackendPort)
     }
 }
@@ -301,6 +303,12 @@ function Show-EnvironmentReport {
         Write-StatusLine "Redis Cache (6379)" "RUNNING" "Listening on localhost:6379" "Green"
     } else {
         Write-StatusLine "Redis Cache (6379)" "OFFLINE" "Optional for UI demo" "DarkGray"
+    }
+
+    if ($status.ElasticsearchRunning) {
+        Write-StatusLine "Elasticsearch (9200)" "RUNNING" "Listening on localhost:9200" "Green"
+    } else {
+        Write-StatusLine "Elasticsearch (9200)" "OFFLINE" "Optional (auto-falls back to MySQL)" "DarkGray"
     }
 
     if ($status.BackendRunning) {

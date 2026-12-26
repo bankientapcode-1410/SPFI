@@ -1,8 +1,9 @@
-# Stage 1: Build React SPA
+# Stage 1: Build React SPA (BuildKit cache mount keeps /root/.npm across rebuilds)
 FROM node:20-alpine AS builder
 WORKDIR /app
 COPY package*.json ./
-RUN npm install
+RUN --mount=type=cache,id=smartpc-npm,target=/root/.npm \
+    npm ci
 COPY . .
 RUN npm run build
 

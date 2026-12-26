@@ -5,9 +5,11 @@
 | Thuộc tính | Giá trị Chi tiết |
 | :--- | :--- |
 | **Mã tài liệu (Document ID)** | `DD-LOCAL-DEV-AUTOMATION` |
-| **Phiên bản (Version)** | `v1.5` (Nạp `.env` tự động cho Backend, phòng hộ `Get-Service`/`Start-Service`, làm sạch & flush `logs/backend-dev.log`, chờ cổng `3000` sẵn sàng trước khi mở trình duyệt, bind dual-stack Vite và fallback cache Redis khi Redis offline ở chế độ `dev full`) |
+| **Phiên bản (Version)** | `v1.6` (Bổ sung tối ưu Docker BuildKit cache mount cho Maven `/root/.m2` & npm `/root/.npm`, thêm `backend/.dockerignore` và `frontend/.dockerignore` để không tải lại thư viện khi rebuild) |
+| **Trạng thái** | Đã triển khai (2026-12-26) |
+| **DD Check** | PASS (2026-12-26) — đã đối chiếu: `sdd.md`, `docker-compose.yml`, `backend/Dockerfile`, `frontend/Dockerfile`, `frontend/package-lock.json`, `.gitignore` |
 | **Package Backend liên quan** | `com.smartpc.common.config` (`CacheConfig`), `com.smartpc.modules.product` & `com.smartpc` (Cross-cutting Developer Tooling, Migration & Seed) |
-| **Thư mục Script & Migrations** | `scripts/dev.ps1`, `scripts/seed-inventory.ps1`, `scripts/seed-products.sql`, `frontend/vite.config.ts`, `backend/src/main/java/com/smartpc/common/config/CacheConfig.java`, `backend/src/main/java/com/smartpc/modules/product/cache/ProductListCacheManager.java`, `backend/src/main/resources/application-dev.yml`, `backend/src/main/resources/db/migration/V5__seed_product_inventory.sql`, `dev.cmd`, `.vscode/launch.json`, `.vscode/tasks.json` |
+| **Thư mục Script & Migrations** | `backend/Dockerfile`, `backend/.dockerignore`, `frontend/Dockerfile`, `frontend/.dockerignore`, `scripts/dev.ps1`, `scripts/seed-inventory.ps1`, `scripts/seed-products.sql`, `frontend/vite.config.ts`, `backend/src/main/java/com/smartpc/common/config/CacheConfig.java`, `backend/src/main/java/com/smartpc/modules/product/cache/ProductListCacheManager.java`, `backend/src/main/resources/application-dev.yml`, `backend/src/main/resources/db/migration/V5__seed_product_inventory.sql`, `dev.cmd`, `.vscode/launch.json`, `.vscode/tasks.json` |
 | **Use-Case liên quan** | Cross-cutting Local Development, Demo, Infrastructure Bootstrap, UC1a (Catalog), UC2 (PC Builder), UC4 (Kho hàng & Giỏ hàng), UC5 (Specs) |
 | **Mã phân rã WBS** | `7.0` (Developer Experience, Localhost Demo & Runtime Orchestration) & `7.2.2` (Kho hàng & Sản phẩm mẫu) |
 | **Nền tảng mục tiêu** | Windows PowerShell 5.1+ / PowerShell 7+, Docker Compose, Node.js 20+, Java 25 LTS, MySQL 8.0 |
@@ -44,15 +46,20 @@ project1/
 │   ├── seed-products.sql                                  # SQL seed độc lập chứa 24+ linh kiện chuẩn có tồn kho
 │   └── seed-compat-rules.sql                              # SQL seed 10 quy tắc tương thích UC6
 ├── backend/
+│   ├── Dockerfile                                         # Multi-stage Maven + JRE 25 với BuildKit cache mount /root/.m2
+│   ├── .dockerignore                                      # Loại target/, logs, IDE files khỏi build context
 │   └── src/main/resources/db/migration/
 │       ├── V1__init_schema.sql                            # Khởi tạo bảng DDL gốc
 │       ├── V2__seed_rules.sql                             # Seed 8 danh mục gốc & 10 luật ban đầu
 │       ├── V3__product_catalog.sql                        # Virtual columns, audit fields, indexes
 │       ├── V4__compat_rules_enhancements.sql              # Nâng cấp bảng compat_rules
 │       └── V5__seed_product_inventory.sql                 # Seed tự động 24+ sản phẩm kho hàng khi khởi động Backend/Docker
+├── frontend/
+│   ├── Dockerfile                                         # Multi-stage Node 20 + Nginx với BuildKit cache mount /root/.npm
+│   └── .dockerignore                                      # Loại node_modules/, dist/, .env* khỏi build context
 └── docs/
     └── detail-design/
-        └── dd-local-dev-automation.md                     # Bản thiết kế chi tiết này (v1.2)
+        └── dd-local-dev-automation.md                     # Bản thiết kế chi tiết này (v1.6)
 ```
 
 ---
@@ -215,6 +222,23 @@ sequenceDiagram
 | `ENV-DEV-03` | Frontend Readiness & Port Conflict | Kiểm tra cổng `3000` trước khi khởi động Vite và poll cổng sẵn sàng trước khi mở trình duyệt | Nếu cổng `3000` đã chiếm dụng thì cảnh báo rõ PID/cách dừng (`.\dev.cmd stop`); khi khởi chạy mới, background job poll cổng `3000` (tối đa 20s) trước khi gọi `Start-Process` thay vì `Start-Sleep 2` cố định | `0` |
 | `ENV-DEV-04` | Redis Offline Resilience (`dev full`) | Chạy `dev.cmd full` không bật Redis (`localhost:6379`) | `CacheConfig` cung cấp `CacheErrorHandler` (log WARN & fallback truy vấn DB, không trả HTTP 500 trên `/api/v1/categories`), đồng thời `ProductListCacheManager` kích hoạt circuit-breaker cooldown 30s chuyển sang `inMemoryCache` | `0` |
 
+### 5.4. Tối ưu Docker Build Cache (BuildKit Cache Mount & `.dockerignore`)
+Để tránh tải lại toàn bộ thư viện Maven/npm mỗi lần rebuild container sau khi sửa code hoặc cập nhật `pom.xml`/`package.json`:
+1. **Backend (`backend/Dockerfile` + `backend/.dockerignore`):**
+   * Bỏ bước `mvn dependency:go-offline -B` (vốn hủy toàn bộ cache khi sửa `pom.xml` và gọi lặp tới repo milestone).
+   * Dùng BuildKit cache mount bền vững: `RUN --mount=type=cache,id=smartpc-m2,target=/root/.m2 mvn package -DskipTests -B`. Toàn bộ `.jar`/`.pom` trong `/root/.m2` được giữ lại giữa các lần build; khi thêm dependency mới chỉ tải đúng artifact mới.
+   * Tạo `backend/.dockerignore` loại bỏ `target/`, `*.log`, `.git/`, `.idea/`, `.vscode/`, `.DS_Store`, `Thumbs.db`.
+2. **Frontend (`frontend/Dockerfile` + `frontend/.dockerignore`):**
+   * Giữ thứ tự `COPY package*.json ./` trước `COPY . .`, nâng cấp bước cài đặt thành `RUN --mount=type=cache,id=smartpc-npm,target=/root/.npm npm ci` (dựa trên `frontend/package-lock.json` để cài chính xác và tái sử dụng tarball từ `/root/.npm`).
+   * Tạo `frontend/.dockerignore` loại bỏ `node_modules/`, `dist/`, `build/`, `coverage/`, `.env`, `.env.*`, `!.env.example`, `*.log`, `.git/`, `.vscode/`, `.DS_Store`, `Thumbs.db` để giảm dung lượng build context (từ ~55 MB xuống < 2 MB), tránh ghi đè `node_modules` Linux bằng bản Windows và không đóng gói file `.env` cục bộ vào image.
+3. **Yêu cầu tương thích:** Không dùng chỉ thị `# syntax=...` trỏ ra image ngoài để tránh lệ thuộc mạng khi kéo frontend BuildKit; Docker Desktop / Docker Engine hỗ trợ sẵn `--mount=type=cache` trong BuildKit mặc định. Giữ nguyên stage runtime (`eclipse-temurin:25-jre-alpine`, `nginx:alpine`), user non-root `spring`, cổng (`8080`, `80`) và cấu hình `docker-compose.yml`.
+
+### 5.5. Múi giờ của Backend Docker
+
+Image JRE mặc định chạy giờ GMT, nên giờ trả về API sớm hơn giờ Việt Nam 7 tiếng và bộ lọc theo ngày của trang quản lý đơn hàng tính sai ngày. Service `backend` trong `docker-compose.yml` đặt `TZ: Asia/Ho_Chi_Minh`; Java nhận biến này trực tiếp, image không cần cài `tzdata`.
+
+Không cần sửa dữ liệu cũ: URL JDBC có `serverTimezone=UTC` nên driver luôn lưu giờ UTC và đổi về giờ của JVM khi đọc.
+
 ---
 
 ## 6. Đặc tả Giao diện CLI & Tham số Kịch bản (CLI Specification)
@@ -332,3 +356,7 @@ INSERT IGNORE INTO products (
 | `DEV-TC-14` | Chạy `.\dev.cmd full` khi Redis (`6379`) tắt | Mở `http://localhost:3000/`, `/admin/categories`, `/products` | `GET /api/v1/categories` và `GET /api/v1/products` đều trả `HTTP 200` (không lỗi `500 RedisConnectionFailureException`); `ProductListCacheManager` fallback sang `inMemoryCache` trong thời gian cooldown mà không spam lỗi Redis trên mỗi request. |
 | `DEV-TC-15` | Khả năng truy cập Frontend qua cả `localhost` và `127.0.0.1` + nạp `.env` | `.\dev.cmd full` với `.env` chứa `DB_USER`/`DB_PASSWORD` và truy cập `http://127.0.0.1:3000` + `http://localhost:3000` | Backend nhận đúng biến từ `.env`, kết nối MySQL thành công; cả hai địa chỉ `localhost:3000` và `127.0.0.1:3000` đều phản hồi `HTTP 200`. |
 | `DEV-TC-16` | Nạp tài khoản demo UC7 | Chạy `.\dev.cmd seed-users` 2 lần, giữa 2 lần khóa/đổi vai trò một tài khoản demo | Có đủ 10 tài khoản `@demo.smartpc.vn`, không nhân đôi; lần 2 khôi phục trạng thái ban đầu; tài khoản khác giữ nguyên; lỗi SQL trả mã thoát khác `0`. |
+| `DEV-TC-17` | Build Docker backend dùng cache mount `/root/.m2` | Chạy `docker compose build backend` lần 1 để làm ấm cache, sau đó sửa 1 comment nhỏ trong `backend/src/` (hoặc rebuild có đổi input) và chạy lại `docker compose build backend` | Lần 2 hoàn tất nhanh, log Maven không tải lại thư viện đã có trong `/root/.m2`, đóng gói thành công `app.jar` và container `smartpc-backend` khởi động `HTTP 200` trên `/api/v1/products`. |
+| `DEV-TC-18` | Build Docker frontend dùng `npm ci` cache mount & `.dockerignore` | Chạy `docker compose build frontend` | Build context chuyển đi nhỏ (< 5 MB, không chứa `node_modules/`, `dist/`, `.env`), bước `npm ci` + `npm run build` thành công, container `smartpc-frontend` phục vụ `HTTP 200` trên cổng `3000` và proxy `/api/v1/products` trả `HTTP 200`. |
+| `DEV-TC-19` | Tái sử dụng layer `npm ci` khi chỉ sửa source Frontend | Chạy `docker compose build frontend` lần 2 khi `package*.json` không đổi | Layer `RUN --mount=type=cache,... npm ci` đạt `CACHED`, không chạy lại `npm ci`. |
+| `DEV-TC-20` | Múi giờ backend Docker | `docker compose up -d backend`, đặt 1 đơn | `created_at` của API trùng giờ Việt Nam |

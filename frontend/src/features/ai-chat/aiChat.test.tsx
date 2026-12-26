@@ -240,44 +240,70 @@ describe('Nguồn sản phẩm khi server chạy tốt', () => {
     expect(await screen.findByText(`Có sẵn: ${cpu.name}`)).toBeInTheDocument();
     expect(chatCards()).toHaveLength(0);
   });
+});
 
-  it('TC-CHAT-22: Sản phẩm khác lấy theo danh mục trong câu hỏi, không trùng sản phẩm đã đề xuất', async () => {
-    const get = serveProducts([repricedCpu, newGpu, { ...gpu, price: 7_000_000 }]);
-    const { products: recommended } = await productService.getRecommendedProducts([gpu.product_id]);
-    get.mockClear();
+const productSummary = (product: (typeof MOCK_PRODUCTS)[number]) => ({
+  product_id: product.product_id,
+  name: product.name,
+  brand: product.brand,
+  category_code: product.category.category_code,
+  category_name: product.category.category_name,
+  image_url: product.image_url || '',
+  price: product.price,
+  in_stock: product.stock_quantity > 0,
+  benchmark_score: product.benchmark_score,
+  key_specs: { ...product.specs },
+});
+
+const semanticResult = (products: (typeof MOCK_PRODUCTS)[number][], engine = 'ELASTICSEARCH_KNN') => ({
+  data: {
+    success: true,
+    status_code: 200,
+    message: 'OK',
+    data: {
+      engine,
+      items: products.map((p, idx) => ({ product: productSummary(p), score: 0.9 - idx * 0.05 })),
+    },
+  },
+});
+
+const mockAiPosts = ({
+  chat,
+  search,
+}: {
+  chat: (body: unknown) => Promise<unknown>;
+  search: (body: unknown) => Promise<unknown>;
+}) =>
+  vi.spyOn(apiClient, 'post').mockImplementation(((url: string, body: unknown) =>
+    url === '/api/v1/ai/search' ? search(body) : chat(body)) as never);
+
+describe('Sản phẩm đề xuất khác qua POST /api/v1/ai/search', () => {
+  const newGpu: AdminProductDTO = { ...gpu, product_id: 'server-only', name: 'Card màn hình Server Only X9', price: 5_678_000 };
+
+  it('TC-CHAT-22 & TC-CHAT-55: Gửi đúng query, limit=8, exclude_ids và trả giá từ server', async () => {
+    const post = mockAiPosts({
+      chat: () => Promise.resolve(answer(buildAnswer)),
+      search: () => Promise.resolve(semanticResult([newGpu])),
+    });
+    const recommended = [productSummary(gpu)];
 
     const others = await productService.getOtherRecommendedProducts('card đồ họa dưới 8 triệu', recommended);
 
-    expect(get.mock.calls.map(([url, config]) => [url, config?.params])).toEqual([
-      ['/api/v1/products', { category: 'GPU', size: 48 }],
-    ]);
+    expect(post).toHaveBeenCalledWith(
+      '/api/v1/ai/search',
+      { query: 'card đồ họa dưới 8 triệu', limit: 8, exclude_ids: [gpu.product_id] },
+      expect.objectContaining({ timeout: 10_000 })
+    );
     expect(others.map((p) => [p.product_id, p.price])).toEqual([[newGpu.product_id, 5_678_000]]);
   });
 
-  it('TC-CHAT-22: Câu hỏi không nêu danh mục thì theo danh mục của sản phẩm đã đề xuất', async () => {
-    const otherCpu = MOCK_PRODUCTS.find((p) => p.category.category_code === 'CPU' && p !== cpu)!;
-    const get = serveProducts([cpu, otherCpu, gpu]);
-    const { products: recommended } = await productService.getRecommendedProducts([cpu.product_id]);
-    get.mockClear();
+  it('TC-CHAT-55: Server trả items rỗng hoặc thiếu data.items thì trả mảng rỗng', async () => {
+    mockAiPosts({
+      chat: () => Promise.resolve(answer(buildAnswer)),
+      search: () => Promise.resolve({ data: { success: true, status_code: 200, message: 'OK', data: { engine: 'KEYWORD_FALLBACK', items: [] } } }),
+    });
 
-    const others = await productService.getOtherRecommendedProducts('tư vấn giúp mình', recommended);
-    expect(others.map((p) => p.product_id)).toEqual([otherCpu.product_id]);
-
-    await productService.getOtherRecommendedProducts('tư vấn giúp mình');
-    expect(get.mock.calls.map(([, config]) => config?.params)).toEqual([
-      { category: 'CPU', size: 48 },
-      { category: undefined, size: 48 },
-    ]);
-  });
-
-  it('TC-CHAT-22: Câu hỏi chỉ nêu hãng thì lấy sản phẩm của hãng đó', async () => {
-    const get = serveProducts(MOCK_PRODUCTS);
-
-    const others = await productService.getOtherRecommendedProducts('sản phẩm Lian Li');
-
-    expect(get.mock.calls[0][1]?.params).toMatchObject({ brand: 'LIAN LI,LIANLI' });
-    expect(others.length).toBeGreaterThan(0);
-    expect(others.every((p) => ['LIAN LI', 'LIANLI'].includes(p.brand))).toBe(true);
+    expect(await productService.getOtherRecommendedProducts('card lạ')).toEqual([]);
   });
 });
 
@@ -318,8 +344,12 @@ describe('Khi server trả lỗi', () => {
   });
 
   it('TC-CHAT-24: /ai-search giữ câu tư vấn và thẻ tải được, thử lại không hỏi lại AI', async () => {
-    serveProducts([cpu, gpu], { failingIds: [gpu.product_id], failList: true });
-    const post = vi.spyOn(apiClient, 'post').mockResolvedValue(answer(buildAnswer));
+    serveProducts([cpu, gpu], { failingIds: [gpu.product_id] });
+    let failSearch = true;
+    const post = mockAiPosts({
+      chat: () => Promise.resolve(answer(buildAnswer)),
+      search: () => (failSearch ? Promise.reject(SERVER_ERROR) : Promise.resolve(semanticResult([]))),
+    });
 
     renderSearch('build pc');
 
@@ -332,34 +362,43 @@ describe('Khi server trả lỗi', () => {
     ]);
 
     serveProducts([cpu, gpu]);
+    failSearch = false;
     retryIn(alerts[1]);
 
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
     expect(await shownCards()).toEqual([cpu.name, gpu.name]);
     expect(screen.getByText('Chưa có sản phẩm khác phù hợp.')).toBeInTheDocument();
-    expect(post).toHaveBeenCalledTimes(1);
+    expect(post.mock.calls.filter(([url]) => url === '/api/v1/ai/chat')).toHaveLength(1);
+    expect(post.mock.calls.filter(([url]) => url === '/api/v1/ai/search')).toHaveLength(2);
   });
 
   it('TC-CHAT-24: API sản phẩm quá giờ là lỗi, không dùng dữ liệu giả lập', async () => {
     serveProducts([], { failingIds: [gpu.product_id], failList: true, error: TIMEOUT_ERROR });
+    mockAiPosts({
+      chat: () => Promise.reject(TIMEOUT_ERROR),
+      search: () => Promise.reject(TIMEOUT_ERROR),
+    });
 
     expect(await productService.getRecommendedProducts([gpu.product_id])).toEqual({ products: [], hasProductError: true });
     await expect(productService.getOtherRecommendedProducts('card đồ họa')).rejects.toBe(TIMEOUT_ERROR);
   });
 
   it('TC-CHAT-24: Tải lại mà server vẫn lỗi thì giữ các thẻ đã có', async () => {
-    serveProducts([cpu, gpu], { failList: true });
-    vi.spyOn(apiClient, 'post').mockResolvedValue(answer(buildAnswer));
+    serveProducts([cpu, gpu]);
+    mockAiPosts({
+      chat: () => Promise.resolve(answer(buildAnswer)),
+      search: () => Promise.reject(SERVER_ERROR),
+    });
 
     renderSearch('build pc');
     expect(await shownCards()).toEqual([cpu.name, gpu.name]);
 
-    const get = serveProducts([], { failingIds: [cpu.product_id, gpu.product_id], failList: true });
+    const get = serveProducts([], { failingIds: [cpu.product_id, gpu.product_id] });
     retryIn(screen.getByRole('alert'));
 
-    await waitFor(() => expect(get).toHaveBeenCalled());
     await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(1));
     expect(await shownCards()).toEqual([cpu.name, gpu.name]);
+    expect(get).not.toHaveBeenCalledWith('/api/v1/products', expect.anything());
   });
 
   it('TC-CHAT-24: Popup tải lại được thẻ bị lỗi mà không hỏi lại AI', async () => {
@@ -379,10 +418,15 @@ describe('Khi server trả lỗi', () => {
 
   it('TC-CHAT-24: Thử lại "Sản phẩm đề xuất khác" không gọi lại mã 404 đã bỏ qua', async () => {
     const missingId = 'missing-404-id';
-    const get = serveProducts([cpu], { failList: true });
-    vi.spyOn(apiClient, 'post').mockResolvedValue(
-      answer({ reply: 'Gợi ý cho bạn.', recommended_product_ids: [cpu.product_id, missingId] })
-    );
+    const get = serveProducts([cpu]);
+    let failSearch = true;
+    const post = mockAiPosts({
+      chat: () =>
+        Promise.resolve(
+          answer({ reply: 'Gợi ý cho bạn.', recommended_product_ids: [cpu.product_id, missingId] })
+        ),
+      search: () => (failSearch ? Promise.reject(SERVER_ERROR) : Promise.resolve(semanticResult([gpu]))),
+    });
 
     renderSearch('build pc');
 
@@ -392,11 +436,13 @@ describe('Khi server trả lỗi', () => {
 
     expect(get).toHaveBeenCalledWith(`/api/v1/products/${missingId}`, expect.anything());
     get.mockClear();
-    const retryGet = serveProducts([cpu, gpu]);
+    post.mockClear();
+    failSearch = false;
     retryIn(alert);
 
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
-    expect(retryGet.mock.calls.map(([url]) => url)).toEqual(['/api/v1/products']);
+    expect(post.mock.calls.map(([url]) => url)).toEqual(['/api/v1/ai/search']);
+    expect(get).not.toHaveBeenCalled();
   });
 });
 
@@ -414,6 +460,7 @@ describe('Khi backend không chạy', () => {
 
   it.each(OFFLINE_ERRORS)('TC-CHAT-25: %s thì tra sản phẩm giả lập, mã lạ thì bỏ qua', async (_case, error) => {
     vi.spyOn(apiClient, 'get').mockRejectedValue(error);
+    vi.spyOn(apiClient, 'post').mockRejectedValue(error);
 
     expect(await productService.getRecommendedProducts([gpu.product_id, 'khong-co'])).toEqual({
       products: [expect.objectContaining({ product_id: gpu.product_id, price: gpu.price, category_code: 'GPU' })],

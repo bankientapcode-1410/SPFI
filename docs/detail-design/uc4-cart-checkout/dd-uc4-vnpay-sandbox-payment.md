@@ -65,11 +65,9 @@ classDiagram
 
     class UnpaidOrderExpirationScheduler {
         -OrderRepository orderRepository
-        -ProductRepository productRepository
-        -VoucherRepository voucherRepository
-        -PaymentTransactionRepository transactionRepository
+        -OrderCancellationService cancellationService
         +expireUnpaidVNPayOrders() int
-        +cancelUnpaidOrderAndRestoreStock(String orderId) void
+        +cancelUnpaidOrderAndRestoreStock(String orderId, String reason, OrderActor actor) boolean
     }
 
     class VNPayProperties {
@@ -87,7 +85,7 @@ classDiagram
     VNPayPaymentService --> VNPayProperties
     VNPayPaymentService --> VNPayCryptoUtil
     VNPayPaymentService ..> OrderCreatedEvent : publishEvent when PAID
-    UnpaidOrderExpirationScheduler --> ProductRepository : sorted FOR UPDATE restore
+    UnpaidOrderExpirationScheduler --> OrderCancellationService : hủy đơn & hoàn kho (UC7)
 ```
 
 ### 2.2. Sequence Diagram: Thanh toán VNPAY Sandbox, ReturnURL / IPN & Retry
@@ -168,7 +166,7 @@ sequenceDiagram
    * **Thanh toán trùng:** khách trả tiền bằng cả link cũ lẫn link Retry $\rightarrow$ IPN thứ hai (khác `vnp_TxnRef`) vẫn được ghi `transaction.status = SUCCESS` + `vnp_transaction_no` và log `ERROR` để đối soát hoàn tiền; đơn giữ nguyên, trả `RspCode = "02"`.
 4. **Điều kiện thành công bắt buộc:** `"00".equals(vnpResponseCode) && "00".equals(vnpTransactionStatus)`.
    * Nếu đơn đang `status == PENDING`: cập nhật `transaction.status = SUCCESS`, lưu `vnp_transaction_no`, `vnp_bank_code`, `vnp_card_type`, `vnp_pay_date`, `raw_callback_params` (đã loại bỏ `vnp_SecureHash`); cập nhật `order.paymentStatus = PAID`, `order.paidAt = LocalDateTime.now()`; phát `OrderCreatedEvent` để `OrderEmailEventListener` (`7.7.5`) gửi email xác nhận sau khi commit.
-   * **Phòng vệ thanh toán trễ sau khi đơn đã hủy (`order.status == CANCELLED`):** Ghi nhận `transaction.status = SUCCESS` + log `ERROR` cảnh báo đối soát hoàn tiền (`late_payment_detected = true`), không tự mở lại đơn đã hoàn kho để tránh bán âm kho.
+   * **Phòng vệ thanh toán trễ sau khi đơn đã hủy (`order.status == CANCELLED`):** Ghi nhận `transaction.status = SUCCESS` + log `ERROR` cảnh báo đối soát hoàn tiền (`late_payment_detected = true`), không tự mở lại đơn đã hoàn kho để tránh bán âm kho. Đơn đã `PAID` rồi mới bị Admin hủy **không** phải trả tiền trễ, xem [DD-UC7 `7.8.2`](../uc7-order-user-admin/dd-uc7-order-lifecycle-cancel.md) §3.2.
 5. **Trường hợp thất bại / khách hủy (`vnp_ResponseCode != "00"`):** Cập nhật `transaction.status = FAILED`, giữ nguyên `order.status = PENDING`, `order.paymentStatus = UNPAID` để khách có thể bấm Retry hoặc hủy đơn thủ công.
 6. **Lỗi ngoài dự kiến $\rightarrow$ `RspCode = "99"`:** bắt ở `PaymentController.handleIpn`, **bên ngoài** `@Transactional`. Nhờ vậy transaction được rollback trọn vẹn và cả lỗi lúc commit cũng trả đúng JSON gốc `99` (HTTP 200) để VNPAY gọi lại, thay vì rơi vào `GlobalExceptionHandler` thành HTTP 500 bọc `ApiResponse`.
 
@@ -178,11 +176,13 @@ sequenceDiagram
 * **Ân hạn chờ IPN (`VNPAY_EXPIRATION_GRACE_MINUTES`, mặc định `10`):** `vnp_ExpireDate` trùng `payment_expires_at`, nên khách trả tiền ở phút cuối thì IPN về **sau** hạn; VNPAY lại gọi lại cách nhau 5 phút nếu lần đầu lỗi. Không có ân hạn, scheduler sẽ hủy đơn đã được trả tiền. Trong thời gian ân hạn, Retry vẫn bị chặn như cũ.
 * Với mỗi đơn, chạy trong transaction độc lập (`REQUIRES_NEW`):
   1. Khóa `Order` (`FOR UPDATE`), kiểm tra lại lần 2 vẫn là `PENDING` & `UNPAID` (tránh tranh chấp với IPN vừa về).
-  2. Đánh dấu `order.status = CANCELLED`, chuyển các `payment_transactions` đang `PENDING` của đơn sang `EXPIRED`.
-  3. Sắp xếp `product_id ASC` từ `order.orderDetails`, gọi `productRepository.findAllActiveForUpdateOrderByIdAsc(sortedIds)` và cộng hoàn `stockQuantity += detail.quantity`.
-  4. Nếu `order.voucherCode != null`, gọi `voucherRepository.releaseVoucherAtomically(order.voucherCode)` (`SET used_count = GREATEST(0, used_count - 1)`).
+  2. Gọi `OrderCancellationService.cancelLockedOrder(...)` (dùng chung với `UC7`, đặc tả tại [dd-uc7-order-lifecycle-cancel.md](../uc7-order-user-admin/dd-uc7-order-lifecycle-cancel.md)), thực hiện bước 3–5.
+  3. Đánh dấu `order.status = CANCELLED`, chuyển các `payment_transactions` đang `PENDING` của đơn sang `EXPIRED`.
+  4. Sắp xếp `product_id ASC` từ `order.orderDetails`, gọi `productRepository.findAllByIdsForUpdateOrderByIdAsc(sortedIds)` (gồm cả sản phẩm đã ngừng bán) và cộng hoàn `stockQuantity += detail.quantity`.
+  5. Nếu `order.voucherCode != null`, gọi `voucherRepository.releaseVoucherAtomically(order.voucherCode)` (`SET used_count = GREATEST(0, used_count - 1)`).
 * **Flush trước khi clear:** các bulk query `@Modifying` nằm trong luồng checkout/hủy đơn (`expirePendingByOrderId`, `consumeVoucherAtomically`, `releaseVoucherAtomically`, `deleteByCartIdAndIsSelectedTrue`) phải khai báo `flushAutomatically = true` cùng `clearAutomatically = true`. Thiếu flush, Hibernate bỏ mất thay đổi chưa ghi: đơn không chuyển `CANCELLED` nhưng kho bị cộng ở mỗi lần quét, `payment_transactions` của thành viên không được lưu (IPN trả `01`), đơn có voucher không trừ kho.
-* Hàm `cancelUnpaidOrderAndRestoreStock(orderId)` cũng được tái sử dụng cho nút **"Hủy đơn hàng"** của chủ đơn khi thanh toán VNPAY thất bại (`POST /api/v1/orders/{orderId}/cancel-unpaid`).
+* **Hoàn tiền:** `initiatePaymentForOrder` lưu `vnp_CreateDate` vào `payment_transactions.vnp_create_date` (`V21`) để `UC7` gọi API hoàn tiền; đặc tả tại [dd-uc7-vnpay-refund.md](../uc7-order-user-admin/dd-uc7-vnpay-refund.md).
+* Hàm `cancelUnpaidOrderAndRestoreStock(orderId, reason, actor)` cũng được tái sử dụng cho nút **"Hủy đơn hàng"** của chủ đơn khi thanh toán VNPAY thất bại (`POST /api/v1/orders/{orderId}/cancel-unpaid`).
 
 ### 3.4. Frontend khi chờ IPN (`awaiting_ipn`)
 * **`VNPayReturnPage`:** khi `awaiting_ipn=true`, gọi lại `verifyVNPayReturn` mỗi 3 giây, tối đa 10 lần; IPN về thì chuyển sang màn thành công. Hết lượt mà chưa về thì hiển thị thông báo giao dịch đã thành công, đang chờ xác nhận, **đừng thanh toán lại**.

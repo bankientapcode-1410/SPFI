@@ -55,6 +55,12 @@ public class OrderResponseDTO {
     @JsonProperty("shipping_method")
     private ShippingMethod shippingMethod;
 
+    @JsonProperty("shipping_carrier")
+    private String shippingCarrier;
+
+    @JsonProperty("tracking_code")
+    private String trackingCode;
+
     @JsonProperty("recipient_name")
     private String recipientName;
 
@@ -82,6 +88,9 @@ public class OrderResponseDTO {
     private String voucherCode;
 
     private String note;
+
+    @JsonProperty("cancel_reason")
+    private String cancelReason;
 
     @JsonProperty("compatibility_bypassed")
     private boolean compatibilityBypassed;

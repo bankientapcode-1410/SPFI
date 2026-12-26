@@ -158,4 +158,95 @@ describe('TC-UC4-30: OrderConfirmationPage Render, Builder Link & Print Modal', 
       await screen.findByTestId('confirm-vnpay-paid-badge')
     ).toBeInTheDocument();
   });
+
+  it('TC-UC7-34: shows tracking info for SHIPPING and hides earned points / uses Hoàn tiền for CANCELLED REFUNDED order', async () => {
+    const response = { success: true, status_code: 200, message: 'OK' };
+    vi.spyOn(orderService, 'getOrderById')
+      .mockResolvedValueOnce({
+        ...response,
+        data: {
+          order_id: 'o-ship-1',
+          order_code: 'SPC-SHIP-1',
+          status: 'SHIPPING',
+          payment_method: 'COD',
+          payment_status: 'UNPAID',
+          shipping_method: 'SMARTSPEED_2H',
+          shipping_carrier: 'GHN',
+          tracking_code: 'GHN777888',
+          recipient_name: 'Lê Minh',
+          phone: '0901234567',
+          recipient_email: 'minh@example.com',
+          shipping_address: 'Hà Nội',
+          subtotal_amount: 5000000,
+          discount_amount: 0,
+          shipping_fee: 30000,
+          total_amount: 5030000,
+          compatibility_bypassed: false,
+          email_status: 'SENT',
+          created_at: '2026-12-27T08:00:00',
+          items: [],
+        },
+      })
+      .mockResolvedValueOnce({
+        ...response,
+        data: {
+          order_id: 'o-cancel-1',
+          order_code: 'SPC-CANCEL-1',
+          status: 'CANCELLED',
+          payment_method: 'TRANSFER',
+          payment_status: 'REFUNDED',
+          shipping_method: 'SMARTSPEED_2H',
+          recipient_name: 'Lê Minh',
+          phone: '0901234567',
+          recipient_email: 'minh@example.com',
+          shipping_address: 'Hà Nội',
+          subtotal_amount: 5000000,
+          discount_amount: 0,
+          shipping_fee: 0,
+          total_amount: 5000000,
+          cancel_reason: 'Khách hàng yêu cầu hủy',
+          points_earned: 100,
+          compatibility_bypassed: false,
+          email_status: 'SENT',
+          created_at: '2026-12-27T08:00:00',
+          items: [],
+        },
+      });
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/orders/o-ship-1/confirmation']}>
+        <Routes>
+          <Route
+            path="/orders/:orderId/confirmation"
+            element={<OrderConfirmationPage />}
+          />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Đang giao hàng' })).toBeInTheDocument();
+    expect(screen.queryByText(/Email xác nhận sẽ được gửi tới/i)).not.toBeInTheDocument();
+    expect(screen.getByTestId('confirm-shipping-tracking')).toHaveTextContent('GHN — GHN777888');
+    expect(screen.getByText('Chưa thanh toán')).toBeInTheDocument();
+    unmount();
+
+    render(
+      <MemoryRouter initialEntries={['/orders/o-cancel-1/confirmation']}>
+        <Routes>
+          <Route
+            path="/orders/:orderId/confirmation"
+            element={<OrderConfirmationPage />}
+          />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Đơn hàng đã bị hủy' })).toBeInTheDocument();
+    expect(screen.getByTestId('confirm-cancel-reason-box')).toHaveTextContent(
+      'Khách hàng yêu cầu hủy'
+    );
+    expect(screen.queryByTestId('confirm-loyalty-earned-badge')).not.toBeInTheDocument();
+    expect(screen.getByText('Hoàn tiền')).toBeInTheDocument();
+    expect(screen.queryByText('Đã hoàn tiền')).not.toBeInTheDocument();
+  });
 });

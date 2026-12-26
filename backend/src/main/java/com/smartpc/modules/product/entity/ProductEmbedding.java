@@ -34,7 +34,7 @@ public class ProductEmbedding {
 
     @Column(name = "embedding_model", length = 100, nullable = false)
     @Builder.Default
-    private String embeddingModel = "text-embedding-004";
+    private String embeddingModel = "gemini-embedding-001";
 
     @JdbcTypeCode(SqlTypes.SMALLINT)
     @Column(name = "dimensions", columnDefinition = "smallint unsigned", nullable = false)

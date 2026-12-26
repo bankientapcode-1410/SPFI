@@ -213,7 +213,7 @@ CREATE INDEX idx_user_watch_user_last_viewed ON user_watch_history (user_id, las
 | File dùng chung | Người tạo (Wave) | Sub-DD mở rộng theo thứ tự | Ghi chú |
 | :--- | :--- | :--- | :--- |
 | `V15__member_benefits_and_personalization.sql`, `ErrorCode.java` | Coordinator (`Wave 0`) | — | Chốt DDL & 4 mã lỗi 1 lần duy nhất |
-| `V18__loyalty_rate_50k.sql` | `7.9.2` (v1.1) | — | Quy đổi điểm đã cộng theo tỷ lệ mới; merge trước `V19` của UC7 |
+| `V18__loyalty_rate_50k.sql` | `7.9.2` (v1.1) | — | Quy đổi điểm đã cộng theo tỷ lệ mới; merge trước `V20` của UC7 |
 | `User.java`, `Order.java`, `UserRepository.java` (`findByIdForUpdate`), `OrderRepository.java`, Entities/Repos `loyalty` & `personalization`, `personalization.types.ts`, `auth.types.ts`, `checkout.types.ts` | Coordinator (`Wave 0`) | — | Chuẩn bị contract chung trước khi chạy Wave 1–3 |
 | `OrderCheckoutService.java`, `VNPayPaymentService.java`, `OrderConfirmationPage.tsx` | `7.9.1` (`Wave 1`) | `7.9.2` (`Wave 2a`) | Tuần tự hóa, không chạy song song |
 | `PersonalizationController.java`, `personalizationService.ts` | Coordinator (`Wave 0`: skeleton) | `7.9.3` (`Wave 2b`) $\rightarrow$ `7.9.4` (`Wave 3`) | Append-only theo Wave |

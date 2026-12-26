@@ -36,8 +36,18 @@ smartpc:
   ai:
     gemini:
       api-key: ${GEMINI_API_KEY:}
+    embedding:
+      model: ${GEMINI_EMBEDDING_MODEL:gemini-embedding-001}
+      dimensions: ${GEMINI_EMBEDDING_DIMENSIONS:768}
+      timeout-ms: ${GEMINI_EMBEDDING_TIMEOUT_MS:10000}
     deepseek:
       api-key: ${DEEPSEEK_API_KEY:}
+  elasticsearch:
+    enabled: ${ELASTICSEARCH_ENABLED:true}
+    url: ${ELASTICSEARCH_URL:http://localhost:9200}
+    index: ${ELASTICSEARCH_INDEX:smartpc_products}
+    timeout-ms: ${ELASTICSEARCH_TIMEOUT_MS:3000}
+    circuit-breaker-seconds: 30
   checkout:
     allow-demo-user-fallback: false
   mail:
@@ -57,3 +67,7 @@ smartpc:
     expiration-scheduler-enabled: ${VNPAY_EXPIRATION_SCHEDULER_ENABLED:true}
     expiration-scan-ms: ${VNPAY_EXPIRATION_SCAN_MS:60000}
     expiration-grace-minutes: ${VNPAY_EXPIRATION_GRACE_MINUTES:10}
+    api-url: ${VNPAY_API_URL:}
+    server-ip: ${VNPAY_SERVER_IP:127.0.0.1}
+    refund-recovery-enabled: ${VNPAY_REFUND_RECOVERY_ENABLED:true}
+    refund-recovery-ms: 60000

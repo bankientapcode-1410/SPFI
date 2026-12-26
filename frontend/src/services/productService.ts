@@ -535,40 +535,55 @@ export const productService = {
   },
 
   /**
-   * Tối đa 8 sản phẩm khác hợp với câu hỏi, không trùng sản phẩm AI đã đề xuất (DD-UC1 §4.4).
+   * Tối đa 8 sản phẩm khác hợp với câu hỏi, không trùng sản phẩm AI đã đề xuất (DD-UC1-VECTOR-RAG §3.3).
+   * Ưu tiên gọi POST /api/v1/ai/search; chỉ dùng dữ liệu giả lập khi backend offline.
    */
   async getOtherRecommendedProducts(
     query: string,
     recommended: ProductSummaryDTO[] = []
   ): Promise<ProductSummaryDTO[]> {
-    const explicitCategories = detectExplicitCategories(query);
-    const categories = explicitCategories.length > 0
-      ? explicitCategories
-      : [...new Set(recommended.map((p) => p.category_code))];
-    const pool = categories.length > 0
-      ? (await Promise.all(categories.map((category) => fetchNewestProducts({ category })))).flat()
-      : await fetchNewestProducts({ brands: detectExplicitBrands(query) });
+    const excludeIds = recommended.map((p) => p.product_id);
+    try {
+      const response = await apiClient.post<
+        ApiResponse<{ engine: string; items?: { product: ProductSummaryDTO; score: number }[] }>
+      >(
+        '/api/v1/ai/search',
+        { query: query.trim() || 'linh kiện máy tính', limit: 8, exclude_ids: excludeIds },
+        { timeout: PRODUCT_TIMEOUT_MS }
+      );
+      const items = response.data?.data?.items;
+      return Array.isArray(items) ? items.map((item) => item.product) : [];
+    } catch (error) {
+      if (!canUseSampleData(error)) {
+        throw error;
+      }
+      const explicitCategories = detectExplicitCategories(query);
+      const categories = explicitCategories.length > 0
+        ? explicitCategories
+        : [...new Set(recommended.map((p) => p.category_code))];
+      const pool = (
+        categories.length > 0
+          ? MOCK_PRODUCTS.filter((p) => p.is_active && !p.deleted_at && categories.includes(p.category.category_code))
+          : MOCK_PRODUCTS.filter((p) => p.is_active && !p.deleted_at)
+      ).map(toProductSummary);
 
-    const recommendedIds = new Set(recommended.map((p) => p.product_id));
-    const candidates = pool.filter((p) => !recommendedIds.has(p.product_id));
-    const matches = applySemanticIntentFilter(pool.map(toIntentProduct), query)
-      .map((item) => item.summary)
-      .filter((p) => !recommendedIds.has(p.product_id));
+      const recommendedIds = new Set(excludeIds);
+      const candidates = pool.filter((p) => !recommendedIds.has(p.product_id));
+      const matches = applySemanticIntentFilter(pool.map(toIntentProduct), query)
+        .map((item) => item.summary)
+        .filter((p) => !recommendedIds.has(p.product_id));
 
-    // Chưa đủ 8 thì chỉ bổ sung sản phẩm cùng danh mục, không trộn danh mục khác
-    if (categories.length > 0) {
-      const matchedIds = new Set(matches.map((p) => p.product_id));
-      const sameCategory = candidates
-        .filter((p) => !matchedIds.has(p.product_id))
-        .sort((a, b) => (b.benchmark_score || 0) - (a.benchmark_score || 0));
-      return [...matches, ...sameCategory].slice(0, 8);
+      if (categories.length > 0) {
+        const matchedIds = new Set(matches.map((p) => p.product_id));
+        const sameCategory = candidates
+          .filter((p) => !matchedIds.has(p.product_id))
+          .sort((a, b) => (b.benchmark_score || 0) - (a.benchmark_score || 0));
+        return [...matches, ...sameCategory].slice(0, 8);
+      }
+      return (matches.length > 0 ? matches : candidates).slice(0, 8);
     }
-    return (matches.length > 0 ? matches : candidates).slice(0, 8);
   },
 };
-
-/** Số sản phẩm mỗi trang lớn nhất mà `GET /products` cho phép. */
-const MAX_PAGE_SIZE = 48;
 
 const PRODUCT_TIMEOUT_MS = 10_000;
 
@@ -618,35 +633,6 @@ async function fetchProductSummary(productId: string): Promise<ProductSummaryDTO
     benchmark_score: detail.benchmark_score,
     key_specs: { ...detail.specs },
   };
-}
-
-/** Sản phẩm đang bán, mới nhất trước; không truyền điều kiện nào thì lấy mọi sản phẩm. */
-async function fetchNewestProducts({
-  category,
-  brands = [],
-}: {
-  category?: string;
-  brands?: string[];
-}): Promise<ProductSummaryDTO[]> {
-  // Dữ liệu có cả "LIAN LI" và "LIANLI"; Backend chỉ cho phép tối đa 10 brand
-  const brandNames = [...new Set(brands.flatMap((brand) => [brand, brand.replace(/\s/g, '')]))].slice(0, 10);
-  let response: AxiosResponse<ApiResponse<PageResponse<ProductSummaryDTO>>>;
-  try {
-    response = await apiClient.get('/api/v1/products', {
-      params: { category, brand: brandNames.join(',') || undefined, size: MAX_PAGE_SIZE },
-      timeout: PRODUCT_TIMEOUT_MS,
-    });
-  } catch (error) {
-    if (!canUseSampleData(error)) throw error;
-    return MOCK_PRODUCTS.filter(
-      (p) =>
-        p.is_active &&
-        !p.deleted_at &&
-        (!category || p.category.category_code === category) &&
-        (brandNames.length === 0 || brandNames.includes(p.brand.toUpperCase()))
-    ).map(toProductSummary);
-  }
-  return response.data.data.content;
 }
 
 /** Phần thông tin sản phẩm mà bộ lọc theo câu hỏi cần. */

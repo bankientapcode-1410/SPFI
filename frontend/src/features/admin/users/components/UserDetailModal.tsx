@@ -1,5 +1,6 @@
 import React from 'react';
-import { X, Mail, Phone, MapPin, Shield, Clock, ShoppingBag } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { X, Mail, Phone, MapPin, Shield, Clock, ShoppingBag, Award, AlertTriangle } from 'lucide-react';
 import { AdminUser } from '../../../auth/types/auth.types';
 import { UserStatusBadge } from './UserStatusBadge';
 
@@ -55,6 +56,19 @@ export const UserDetailModal: React.FC<UserDetailModalProps> = ({ user, onClose 
                 <ShoppingBag className="w-3.5 h-3.5 text-emerald-600" />
                 <span>{user.order_count} đơn hàng</span>
               </div>
+              <div className="text-[11px] text-slate-500">
+                Giao: {user.delivered_order_count ?? 0} • Hủy: {user.cancelled_order_count ?? 0} • Không nhận: {user.failed_delivery_count ?? 0}
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
+              <span className="text-slate-400 font-bold uppercase text-[10px]">Hạng &amp; Điểm thành viên</span>
+              <div className="font-bold text-amber-800 flex items-center gap-1.5">
+                <Award className="w-3.5 h-3.5 text-amber-600" />
+                <span>
+                  {user.member_tier || 'SILVER'} • {(user.loyalty_points ?? 0).toLocaleString('vi-VN')} điểm
+                </span>
+              </div>
             </div>
 
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
@@ -74,12 +88,31 @@ export const UserDetailModal: React.FC<UserDetailModalProps> = ({ user, onClose 
             </div>
           </div>
 
+          {user.high_cancel_risk && (
+            <div className="flex items-center gap-2 p-3 rounded-xl bg-red-50 border border-red-200 text-smart-red text-xs font-bold">
+              <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+              <span>Hay không nhận hàng</span>
+            </div>
+          )}
+
           <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1 text-xs">
             <span className="text-slate-400 font-bold uppercase text-[10px]">Địa chỉ mặc định</span>
             <p className="font-medium text-slate-700 flex items-start gap-1.5">
               <MapPin className="w-3.5 h-3.5 text-slate-400 mt-0.5 flex-shrink-0" />
               <span>{user.address || 'Chưa cập nhật địa chỉ'}</span>
             </p>
+          </div>
+
+          <div className="flex justify-end">
+            <Link
+              to={`/admin/orders?user_id=${encodeURIComponent(user.user_id)}`}
+              state={{ userName: user.name }}
+              onClick={onClose}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-smart-blue hover:bg-blue-700 text-white text-xs font-bold transition"
+            >
+              <ShoppingBag className="w-3.5 h-3.5" />
+              <span>Xem đơn hàng</span>
+            </Link>
           </div>
 
           <div className="flex items-center justify-between text-[11px] text-slate-400 pt-2 border-t border-slate-100">

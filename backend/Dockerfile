@@ -2,14 +2,13 @@
 # Multi-stage Dockerfile for Spring Boot Core
 # ==========================================
 
-# Stage 1: Build JAR with Maven
+# Stage 1: Build JAR with Maven (BuildKit cache mount keeps /root/.m2 across rebuilds)
 FROM maven:3.9.13-eclipse-temurin-25-alpine AS builder
 WORKDIR /app
 COPY pom.xml .
-# Cache dependencies
-RUN mvn dependency:go-offline -B
 COPY src ./src
-RUN mvn clean package -DskipTests
+RUN --mount=type=cache,id=smartpc-m2,target=/root/.m2 \
+    mvn package -DskipTests -B
 
 # Stage 2: Runtime Image with JRE 25 Alpine
 FROM eclipse-temurin:25-jre-alpine

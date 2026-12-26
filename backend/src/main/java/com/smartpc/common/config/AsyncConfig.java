@@ -47,4 +47,19 @@ public class AsyncConfig {
         executor.initialize();
         return executor;
     }
+
+    /**
+     * Thread Pool gọi API hoàn tiền VNPAY (WBS 7.8.6). Việc bị bỏ khi hàng đợi đầy vẫn PENDING và được RefundRecoveryJob gửi sau.
+     */
+    @Bean(name = "refundExecutor")
+    public Executor refundExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(1);
+        executor.setMaxPoolSize(2);
+        executor.setQueueCapacity(100);
+        executor.setThreadNamePrefix("vnpay-refund-");
+        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.DiscardPolicy());
+        executor.initialize();
+        return executor;
+    }
 }

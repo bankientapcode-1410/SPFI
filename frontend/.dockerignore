@@ -1,0 +1,14 @@
+# Ignore local dependencies, build outputs, env secrets, and IDE files
+node_modules/
+dist/
+build/
+coverage/
+.env
+.env.*
+!.env.example
+*.log
+.git/
+.gitignore
+.vscode/
+.DS_Store
+Thumbs.db

@@ -10,9 +10,11 @@ import com.smartpc.modules.product.dto.request.UpdateProductRequest;
 import com.smartpc.modules.product.dto.response.AdminProductDTO;
 import com.smartpc.modules.product.dto.response.BatchRejectedItem;
 import com.smartpc.modules.product.dto.response.BatchSyncAcceptedDTO;
+import com.smartpc.modules.product.dto.response.SearchReindexAcceptedDTO;
 import com.smartpc.modules.product.dto.response.VectorSyncResultDTO;
 import com.smartpc.modules.product.entity.Category;
 import com.smartpc.modules.product.entity.Product;
+import com.smartpc.modules.product.entity.ProductEmbedding;
 import com.smartpc.modules.product.entity.ProductSyncStatus;
 import com.smartpc.modules.product.event.ProductSavedEvent;
 import com.smartpc.modules.product.mapper.ProductMapper;
@@ -21,10 +23,12 @@ import com.smartpc.modules.product.repository.ProductEmbeddingRepository;
 import com.smartpc.modules.product.repository.ProductRepository;
 import com.smartpc.modules.product.repository.ProductSpecifications;
 import com.smartpc.modules.product.schema.CategorySpecSchemaRegistry;
+import com.smartpc.modules.product.search.ElasticsearchProductClient;
 import com.smartpc.modules.product.validator.SpecSchemaValidator;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -32,6 +36,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
 import java.util.*;
@@ -51,6 +57,13 @@ public class ProductAdminService {
     private final ProductVectorSyncService syncService;
     private final ProductListCacheManager listCache;
     private final CategorySpecSchemaRegistry schemaRegistry;
+
+    @Autowired(required = false)
+    private ElasticsearchProductClient elasticsearchClient;
+
+    public void setElasticsearchClient(ElasticsearchProductClient elasticsearchClient) {
+        this.elasticsearchClient = elasticsearchClient;
+    }
 
     @Transactional(readOnly = true)
     public PageResponse<AdminProductDTO> getAdminProducts(ProductFilterCriteria criteria, Pageable pageable) {
@@ -162,13 +175,16 @@ public class ProductAdminService {
 
         Product saved = productRepository.save(existing);
         listCache.evictAll();
+        if (!semanticChange) {
+            scheduleElasticsearchUpsert(saved);
+        }
 
         return productMapper.toAdminDto(saved);
     }
 
     @Transactional
     public void updateStatus(String productId, boolean isActive) {
-        Product existing = productRepository.findById(productId)
+        Product existing = productRepository.findByIdWithCategory(productId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PROD_NOT_FOUND,
                         "Không tìm thấy sản phẩm với ID: " + productId));
 
@@ -177,8 +193,9 @@ public class ProductAdminService {
         }
 
         existing.setIsActive(isActive);
-        productRepository.save(existing);
+        Product saved = productRepository.save(existing);
         listCache.evictAll();
+        scheduleElasticsearchUpsert(saved);
     }
 
     @Transactional
@@ -204,6 +221,61 @@ public class ProductAdminService {
         }
 
         listCache.evictAll();
+        scheduleElasticsearchDelete(productId);
+    }
+
+    public SearchReindexAcceptedDTO triggerReindexSearch() {
+        int totalActive = productRepository.findByIsActiveTrueAndDeletedAtIsNull().size();
+        String jobId = UUID.randomUUID().toString();
+        syncService.processReindexAllAsync(jobId);
+        boolean esAvailable = elasticsearchClient != null && elasticsearchClient.isAvailable();
+        return SearchReindexAcceptedDTO.builder()
+                .jobId(jobId)
+                .totalProducts(totalActive)
+                .elasticsearchAvailable(esAvailable)
+                .build();
+    }
+
+    private void scheduleElasticsearchUpsert(Product saved) {
+        if (elasticsearchClient == null) {
+            return;
+        }
+        List<Float> existingVector = embeddingRepository.findById(saved.getProductId())
+                .map(ProductEmbedding::getEmbeddingVector)
+                .orElse(null);
+        runAfterCommit(() -> {
+            try {
+                elasticsearchClient.upsertProduct(saved, existingVector);
+            } catch (Exception e) {
+                log.warn("Best-effort ES upsert failed for {}: {}", saved.getProductId(), e.getMessage());
+            }
+        });
+    }
+
+    private void scheduleElasticsearchDelete(String productId) {
+        if (elasticsearchClient == null) {
+            return;
+        }
+        runAfterCommit(() -> {
+            try {
+                elasticsearchClient.deleteProduct(productId);
+            } catch (Exception e) {
+                log.warn("Best-effort ES delete failed for {}: {}", productId, e.getMessage());
+            }
+        });
+    }
+
+    private static void runAfterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+        } else {
+            action.run();
+        }
     }
 
     @Transactional

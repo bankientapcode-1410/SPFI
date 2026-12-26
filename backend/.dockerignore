@@ -1,0 +1,10 @@
+# Ignore local build outputs, logs, and IDE files from Docker build context
+target/
+*.log
+.git/
+.gitignore
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db

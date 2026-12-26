@@ -7,6 +7,7 @@ import {
   UpdateCategoryRequest,
   VectorSyncResultDTO,
   BatchSyncAcceptedDTO,
+  SearchReindexAcceptedDTO,
   ApiResponse,
   PageResponse,
   CategoryTreeDTO,
@@ -244,7 +245,7 @@ export const productAdminService = {
         data: {
           product_id: id,
           sync_status: 'SYNCED',
-          embedding_model: 'text-embedding-004',
+          embedding_model: 'gemini-embedding-001',
           vector_dimensions: 768,
           synced_at: new Date().toISOString(),
         },
@@ -282,6 +283,36 @@ export const productAdminService = {
           job_id: `job-${Date.now()}`,
           accepted: accepted.length,
           rejected,
+        },
+      };
+    }
+  },
+
+  /**
+   * POST /api/v1/admin/products/reindex-search
+   * Đồng bộ lại toàn bộ danh mục đang bán
+   */
+  async triggerReindexSearch(): Promise<ApiResponse<SearchReindexAcceptedDTO>> {
+    try {
+      const response = await apiClient.post<ApiResponse<SearchReindexAcceptedDTO>>(
+        '/api/v1/admin/products/reindex-search'
+      );
+      return response.data;
+    } catch (error) {
+      if (!isBackendOfflineError(error)) throw error;
+      console.warn('[productAdminService.triggerReindexSearch] API failed, using mock response:', error);
+      const active = inMemoryProducts.filter((p) => p.is_active && !p.deleted_at);
+      active.forEach((p) => {
+        p.sync_status = 'SYNCED';
+      });
+      return {
+        success: true,
+        status_code: 202,
+        message: 'Đã tiếp nhận yêu cầu đồng bộ toàn bộ dữ liệu tìm kiếm',
+        data: {
+          job_id: `reindex-${Date.now()}`,
+          total_products: active.length,
+          elasticsearch_available: false,
         },
       };
     }

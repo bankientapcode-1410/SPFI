@@ -224,7 +224,7 @@ SET points_earned = total_amount DIV 50000
 WHERE points_awarded_at IS NOT NULL AND points_earned > 0;
 ```
 
-> **Số migration:** UC7 đã nhường `V18` và chuyển sang `V19__admin_order_management.sql` ([DD-UC7](../dd-uc7-order-user-admin.md)). Flyway từ chối file có số nhỏ hơn bản đã áp dụng, nên phải merge theo thứ tự `V17` $\rightarrow$ `V18` $\rightarrow$ `V19`.
+> **Số migration:** UC7 đã nhường `V18`, rồi nhường `V19` cho UC5, và dùng `V20__admin_order_management.sql` ([DD-UC7](../dd-uc7-order-user-admin.md)). Flyway từ chối file có số nhỏ hơn bản đã áp dụng, nên phải merge theo thứ tự `V17` $\rightarrow$ `V18` $\rightarrow$ `V19` $\rightarrow$ `V20`.
 
 ---
 

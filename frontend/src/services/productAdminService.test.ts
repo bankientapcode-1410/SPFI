@@ -126,3 +126,23 @@ describe('TC-CAT-08: updateCategory xử lý đúng lỗi và mất kết nối'
     ).rejects.toBe(conflict);
   });
 });
+
+describe('TC-PROD-53: triggerReindexSearch gọi đúng API và không nuốt lỗi server', () => {
+  it('trả về SearchReindexAcceptedDTO khi 202 và ném nguyên lỗi khi 500', async () => {
+    const post = vi.spyOn(api, 'post').mockResolvedValueOnce({
+      data: {
+        success: true,
+        status_code: 202,
+        message: 'OK',
+        data: { job_id: 'job-1', total_products: 97, elasticsearch_available: true },
+      },
+    });
+    const res = await service.triggerReindexSearch();
+    expect(post).toHaveBeenCalledWith('/api/v1/admin/products/reindex-search');
+    expect(res.data.total_products).toBe(97);
+
+    const err = serverError(500, 'INTERNAL_SERVER_ERROR', 'Lỗi server khi đồng bộ');
+    post.mockRejectedValueOnce(err);
+    await expect(service.triggerReindexSearch()).rejects.toBe(err);
+  });
+});

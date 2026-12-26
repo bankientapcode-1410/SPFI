@@ -18,4 +18,4 @@ Mọi AI Agent khi phát triển hoặc chỉnh sửa giao diện Frontend của
 
 3. **Tầng 3 — Context Bar (Storefront vs Admin):**
    - **Storefront:** Thanh `Phổ biến:` (`bg-slate-50/90`) liệt kê 8 danh mục chuẩn (`CPU`, `GPU`, `MOTHERBOARD`, `RAM`, `SSD_M2`, `PSU`, `CASE`, `CPU_COOLER`), kèm `Bảo hành 36T 1 đổi 1 tận nơi` (đã bỏ badge `AI Compatibility Engine`, không thêm lại).
-   - **Admin (`/admin/*`):** Thanh `Portal Quản Trị:` (`bg-amber-50/90 border-t border-amber-200/80`) chứa liên kết điều hướng nhanh các phân hệ Admin (`Linh kiện & Vector Specs`, `Cây Danh Mục (2 Cấp)`, `Tập Luật Tương Thích`) — **không hiển thị mã nội bộ (`UCx`, `WBS`) trên giao diện web**.
+   - **Admin (`/admin/*`):** Thanh `Portal Quản Trị:` (`bg-amber-50/90 border-t border-amber-200/80`) chứa liên kết điều hướng nhanh các phân hệ Admin (`Linh kiện & Vector Specs`, `Cây Danh Mục (2 Cấp)`, `Tập Luật Tương Thích`, `Quản lý đơn hàng`, `Quản lý tài khoản`) — **không hiển thị mã nội bộ (`UCx`, `WBS`) trên giao diện web**.

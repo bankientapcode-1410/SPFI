@@ -67,6 +67,7 @@ export const AdminProductListPage: React.FC = () => {
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [editingProduct, setEditingProduct] = useState<AdminProductDTO | null>(null);
   const [batchSyncLoading, setBatchSyncLoading] = useState<boolean>(false);
+  const [reindexLoading, setReindexLoading] = useState<boolean>(false);
 
   useEffect(() => {
     fetchCategories();
@@ -143,6 +144,24 @@ export const AdminProductListPage: React.FC = () => {
     }
   };
 
+  // Full Reindex
+  const handleReindexAll = async () => {
+    setReindexLoading(true);
+    try {
+      const res = await productAdminService.triggerReindexSearch();
+      if (res.success) {
+        alert(
+          `Đã tiếp nhận đồng bộ ${res.data.total_products} sản phẩm. Tiến trình đang chạy ngầm.`
+        );
+        loadProducts();
+      }
+    } catch (err) {
+      alert(extractErrorMessage(err, 'Không thể bắt đầu đồng bộ'));
+    } finally {
+      setReindexLoading(false);
+    }
+  };
+
   // Toggle active status
   const handleToggleStatus = async (product: AdminProductDTO) => {
     try {
@@ -195,6 +214,15 @@ export const AdminProductListPage: React.FC = () => {
               <span>Đồng bộ ({selectedIds.length})</span>
             </button>
           )}
+
+          <button
+            onClick={handleReindexAll}
+            disabled={reindexLoading}
+            className="inline-flex items-center gap-2 h-10 px-4 rounded-[10px] text-xs font-medium bg-ink-raised hover:bg-slate-200/80 text-ink-primary border border-slate-900/[0.08] transition-colors duration-150 ease-smooth disabled:opacity-50"
+          >
+            <RefreshCw className={`w-4 h-4 ${reindexLoading ? 'animate-spin' : ''}`} strokeWidth={1.5} />
+            <span>Đồng bộ tất cả</span>
+          </button>
 
           <button
             disabled={leafCategories.length === 0}

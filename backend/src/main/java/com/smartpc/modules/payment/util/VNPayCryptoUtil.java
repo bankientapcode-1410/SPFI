@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.net.URLEncoder;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.text.Normalizer;
@@ -26,6 +27,15 @@ public final class VNPayCryptoUtil {
     }
 
     public static String hmacSha512(String secretKey, String data) {
+        return hmacSha512(secretKey, data, StandardCharsets.US_ASCII);
+    }
+
+    /** Dùng cho API hoàn tiền, vì {@code vnp_Message} trong phản hồi có thể có dấu tiếng Việt. */
+    public static String hmacSha512Utf8(String secretKey, String data) {
+        return hmacSha512(secretKey, data, StandardCharsets.UTF_8);
+    }
+
+    private static String hmacSha512(String secretKey, String data, Charset charset) {
         if (secretKey == null || data == null) {
             throw new IllegalArgumentException("secretKey and data must not be null");
         }
@@ -33,7 +43,7 @@ public final class VNPayCryptoUtil {
             Mac hmac512 = Mac.getInstance("HmacSHA512");
             SecretKeySpec secretKeySpec = new SecretKeySpec(secretKey.getBytes(StandardCharsets.UTF_8), "HmacSHA512");
             hmac512.init(secretKeySpec);
-            byte[] bytes = hmac512.doFinal(data.getBytes(StandardCharsets.US_ASCII));
+            byte[] bytes = hmac512.doFinal(data.getBytes(charset));
             StringBuilder sb = new StringBuilder(bytes.length * 2);
             for (byte b : bytes) {
                 sb.append(String.format("%02x", b & 0xff));

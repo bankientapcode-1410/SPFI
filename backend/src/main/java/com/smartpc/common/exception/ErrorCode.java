@@ -81,6 +81,16 @@ public enum ErrorCode {
     PAYMENT_ALREADY_COMPLETED(HttpStatus.CONFLICT, "Đơn hàng này đã được thanh toán trước đó"),
     PAYMENT_RETRY_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "Đơn hàng không thuộc trạng thái cho phép thanh toán lại hoặc hủy chưa thanh toán"),
 
+    // Admin Order Management Subsystem (UC7)
+    ORDER_INVALID_STATUS_TRANSITION(HttpStatus.CONFLICT, "Không thể chuyển trạng thái đơn hàng theo bước yêu cầu"),
+    ORDER_ALREADY_TERMINAL(HttpStatus.CONFLICT, "Đơn hàng đã giao thành công hoặc đã hủy, không thể thay đổi"),
+    ORDER_PAYMENT_NOT_VERIFIED(HttpStatus.CONFLICT, "Không thể xác nhận đơn hàng thanh toán qua VNPAY khi chưa hoàn tất thanh toán"),
+    ORDER_CANCEL_REASON_REQUIRED(HttpStatus.BAD_REQUEST, "Vui lòng nhập lý do hủy đơn hàng (từ 5 đến 500 ký tự)"),
+    ORDER_INVALID_FILTER(HttpStatus.BAD_REQUEST, "Tham số lọc, sắp xếp hoặc khoảng ngày đơn hàng không hợp lệ"),
+    REFUND_NOT_ALLOWED(HttpStatus.CONFLICT, "Giao dịch này không thể hoàn tiền"),
+    REFUND_ALREADY_PROCESSED(HttpStatus.CONFLICT, "Giao dịch này đã được gửi yêu cầu hoàn tiền"),
+    REFUND_CONFIRMATION_REQUIRED(HttpStatus.CONFLICT, "Chưa rõ kết quả lần hoàn tiền trước. Vui lòng kiểm tra trên trang quản trị VNPAY rồi xác nhận gửi lại"),
+
     // Auth & User Management Subsystem (UC0 & UC7)
     AUTH_INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "Email hoặc mật khẩu không chính xác"),
     AUTH_ACCOUNT_BANNED(HttpStatus.FORBIDDEN, "Tài khoản của bạn đã bị khóa do vi phạm chính sách. Vui lòng liên hệ Admin"),

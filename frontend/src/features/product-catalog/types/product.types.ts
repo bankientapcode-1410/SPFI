@@ -189,6 +189,12 @@ export interface BatchSyncAcceptedDTO {
   rejected: RejectedBatchItem[];
 }
 
+export interface SearchReindexAcceptedDTO {
+  job_id: string;
+  total_products: number;
+  elasticsearch_available: boolean;
+}
+
 export interface BatchResyncRequest {
   product_ids: string[];
 }

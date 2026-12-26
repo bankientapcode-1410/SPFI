@@ -113,6 +113,7 @@ public class VNPayPaymentService {
                 .gateway(PaymentGateway.VNPAY)
                 .bankCodeRequested(bankCode)
                 .vnpTxnRef(vnpTxnRef)
+                .vnpCreateDate(vnpParams.get("vnp_CreateDate"))
                 .amount(amountVnd)
                 .status(PaymentTransactionStatus.PENDING)
                 .expiresAt(localExpiresAt)
@@ -246,8 +247,14 @@ public class VNPayPaymentService {
         String txStatus = rawParams.get("vnp_TransactionStatus");
         boolean gatewaySuccess = "00".equals(rspCode) && "00".equals(txStatus);
         boolean latePaymentDetected = false;
+        // Khách đã trả tiền đúng hạn, sau đó Admin mới hủy đơn: không phải trả tiền trễ, không ghi lại giao dịch.
+        boolean cancelledAfterPayment = tx.getStatus() == PaymentTransactionStatus.SUCCESS
+                && order.getStatus() == OrderStatus.CANCELLED
+                && order.getPaymentStatus() == PaymentStatus.REFUNDED;
 
-        if (properties.isAllowReturnUrlConfirmation() && order.getPaymentStatus() != PaymentStatus.PAID) {
+        if (cancelledAfterPayment) {
+            log.info("VNPAY return opened for refunded orderCode={}", order.getOrderCode());
+        } else if (properties.isAllowReturnUrlConfirmation() && order.getPaymentStatus() != PaymentStatus.PAID) {
             ApplyOutcome outcome = applyVerifiedGatewayOutcome(tx, order, rawParams);
             latePaymentDetected = outcome.latePaymentDetected();
         } else if (order.getStatus() == OrderStatus.CANCELLED && gatewaySuccess) {
@@ -264,9 +271,14 @@ public class VNPayPaymentService {
                 && order.getPaymentStatus() == PaymentStatus.UNPAID
                 && (order.getPaymentExpiresAt() == null || !order.getPaymentExpiresAt().isBefore(LocalDateTime.now()));
 
-        String message = latePaymentDetected
-                ? "Đơn hàng đã hết hạn hoặc bị hủy trước khi giao dịch hoàn tất. Vui lòng liên hệ hỗ trợ để đối soát hoàn tiền."
-                : VNPayResponseCodeMapper.mapMessage(rspCode, txStatus);
+        String message;
+        if (cancelledAfterPayment) {
+            message = "Đơn hàng đã bị hủy sau khi thanh toán. SmartPC đang hoàn tiền cho bạn.";
+        } else if (latePaymentDetected) {
+            message = "Đơn hàng đã hết hạn hoặc bị hủy trước khi giao dịch hoàn tất. Vui lòng liên hệ hỗ trợ để đối soát hoàn tiền.";
+        } else {
+            message = VNPayResponseCodeMapper.mapMessage(rspCode, txStatus);
+        }
 
         return VNPayCallbackResultDTO.builder()
                 .signatureValid(true)

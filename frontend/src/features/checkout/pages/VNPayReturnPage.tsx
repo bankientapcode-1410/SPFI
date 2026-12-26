@@ -271,6 +271,39 @@ export const VNPayReturnPage: React.FC = () => {
             </Link>
           </div>
         </div>
+      ) : !result.payment_succeeded && result.order_status === 'CANCELLED' ? (
+        <div
+          data-testid="vnpay-return-cancelled"
+          className="bg-white rounded-3xl border border-red-200 p-8 space-y-6 shadow-sm"
+        >
+          <div className="text-center space-y-2">
+            <div className="w-16 h-16 rounded-2xl bg-red-50 text-smart-red mx-auto flex items-center justify-center">
+              <XCircle className="w-10 h-10" />
+            </div>
+            <h1 className="text-2xl font-black text-smart-navy">
+              Đơn hàng đã bị hủy
+            </h1>
+            <p className="text-sm font-semibold text-smart-red">
+              {result.response_message}
+            </p>
+            {result.order_code && (
+              <p className="text-xs text-slate-500">
+                Mã đơn hàng: <strong>#{result.order_code}</strong>
+              </p>
+            )}
+          </div>
+
+          {result.order_id && (
+            <div className="flex justify-center">
+              <Link
+                to={`/orders/${result.order_id}/confirmation`}
+                className="px-5 py-2.5 rounded-xl bg-smart-blue text-white text-sm font-bold hover:bg-blue-700 transition"
+              >
+                Xem trạng thái đơn hàng
+              </Link>
+            </div>
+          )}
+        </div>
       ) : (
         <div
           data-testid="vnpay-return-failed"

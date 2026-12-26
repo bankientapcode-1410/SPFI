@@ -5,6 +5,8 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.smartpc.modules.auth.entity.AuthProvider;
 import com.smartpc.modules.auth.entity.User;
 import com.smartpc.modules.auth.entity.UserRole;
+import com.smartpc.modules.loyalty.model.MemberTier;
+import com.smartpc.modules.user.dto.UserOrderStats;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -53,6 +55,25 @@ public class AdminUserDTO {
     @JsonProperty("order_count")
     private Long orderCount;
 
+    @JsonProperty("cancelled_order_count")
+    private Long cancelledOrderCount;
+
+    @JsonProperty("delivered_order_count")
+    private Long deliveredOrderCount;
+
+    /** Đơn bị hủy sau khi đã giao cho vận chuyển. */
+    @JsonProperty("failed_delivery_count")
+    private Long failedDeliveryCount;
+
+    @JsonProperty("high_cancel_risk")
+    private Boolean highCancelRisk;
+
+    @JsonProperty("loyalty_points")
+    private Long loyaltyPoints;
+
+    @JsonProperty("member_tier")
+    private MemberTier memberTier;
+
     @JsonProperty("created_at")
     @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
     private LocalDateTime createdAt;
@@ -61,7 +82,7 @@ public class AdminUserDTO {
     @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
     private LocalDateTime lastLoginAt;
 
-    public static AdminUserDTO fromEntity(User user, long orderCount) {
+    public static AdminUserDTO fromEntity(User user, UserOrderStats orders) {
         LocalDateTime now = LocalDateTime.now();
         return AdminUserDTO.builder()
                 .userId(user.getUserId())
@@ -76,7 +97,13 @@ public class AdminUserDTO {
                 .failedLoginAttempts(user.getFailedLoginAttempts())
                 .lockedUntil(user.getLockedUntil())
                 .isTempLocked(user.isCurrentlyTempLocked(now))
-                .orderCount(orderCount)
+                .orderCount(orders.total())
+                .cancelledOrderCount(orders.cancelled())
+                .deliveredOrderCount(orders.delivered())
+                .failedDeliveryCount(orders.failedDeliveries())
+                .highCancelRisk(orders.highCancelRisk())
+                .loyaltyPoints(user.getLoyaltyPoints())
+                .memberTier(user.getMemberTier())
                 .createdAt(user.getCreatedAt())
                 .lastLoginAt(user.getLastLoginAt())
                 .build();

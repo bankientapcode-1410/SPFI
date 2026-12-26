@@ -11,6 +11,7 @@ import com.smartpc.modules.auth.service.AuthEmailService;
 import com.smartpc.modules.user.dto.request.UpdateUserRoleRequest;
 import com.smartpc.modules.user.dto.request.UpdateUserStatusRequest;
 import com.smartpc.modules.user.dto.request.UserFilterCriteria;
+import com.smartpc.modules.user.dto.UserOrderStats;
 import com.smartpc.modules.user.dto.response.AdminUserDTO;
 import com.smartpc.modules.user.repository.UserOrderReadRepository;
 import com.smartpc.modules.user.repository.UserSpecifications;
@@ -42,16 +43,16 @@ public class UserAdminService {
 
         Page<User> userPage = userRepository.findAll(UserSpecifications.buildFilter(criteria), pageable);
         List<String> userIds = userPage.getContent().stream().map(User::getUserId).toList();
-        Map<String, Long> orderCounts = userOrderReadRepository.countOrdersByUserIds(userIds);
+        Map<String, UserOrderStats> orderStats = userOrderReadRepository.countOrderStatsByUserIds(userIds);
 
-        return PageResponse.from(userPage, u -> AdminUserDTO.fromEntity(u, orderCounts.getOrDefault(u.getUserId(), 0L)));
+        return PageResponse.from(userPage,
+                u -> AdminUserDTO.fromEntity(u, orderStats.getOrDefault(u.getUserId(), UserOrderStats.EMPTY)));
     }
 
     @Transactional(readOnly = true)
     public AdminUserDTO getUserDetail(String userId) {
         User user = findUserOrThrow(userId);
-        long orderCount = userOrderReadRepository.countOrdersByUserId(userId);
-        return AdminUserDTO.fromEntity(user, orderCount);
+        return toDto(user);
     }
 
     @Transactional
@@ -83,8 +84,7 @@ public class UserAdminService {
         User saved = userRepository.save(target);
         authEmailService.sendAccountStatusChangedEmail(saved.getEmail(), saved.getName(), nextActive, request.getReason());
 
-        long orderCount = userOrderReadRepository.countOrdersByUserId(targetUserId);
-        return AdminUserDTO.fromEntity(saved, orderCount);
+        return toDto(saved);
     }
 
     @Transactional
@@ -105,8 +105,7 @@ public class UserAdminService {
 
         target.setRole(nextRole);
         User saved = userRepository.save(target);
-        long orderCount = userOrderReadRepository.countOrdersByUserId(targetUserId);
-        return AdminUserDTO.fromEntity(saved, orderCount);
+        return toDto(saved);
     }
 
     @Transactional
@@ -115,8 +114,13 @@ public class UserAdminService {
         target.setFailedLoginAttempts(0);
         target.setLockedUntil(null);
         User saved = userRepository.save(target);
-        long orderCount = userOrderReadRepository.countOrdersByUserId(targetUserId);
-        return AdminUserDTO.fromEntity(saved, orderCount);
+        return toDto(saved);
+    }
+
+    private AdminUserDTO toDto(User user) {
+        UserOrderStats stats = userOrderReadRepository.countOrderStatsByUserIds(List.of(user.getUserId()))
+                .getOrDefault(user.getUserId(), UserOrderStats.EMPTY);
+        return AdminUserDTO.fromEntity(user, stats);
     }
 
     private User findUserOrThrow(String userId) {

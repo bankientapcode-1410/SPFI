@@ -25,6 +25,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
@@ -97,6 +98,11 @@ class VNPayPaymentServiceTest {
 
         VNPayPaymentInitDTO allInit = paymentService.initiatePaymentForOrder(order, PaymentChannel.ALL, "127.0.0.1");
         assertFalse(allInit.getPaymentUrl().contains("vnp_BankCode="));
+
+        // TC-UC7-48: API hoàn tiền phải gửi lại đúng vnp_CreateDate của lần thanh toán này
+        ArgumentCaptor<PaymentTransaction> saved = ArgumentCaptor.forClass(PaymentTransaction.class);
+        verify(transactionRepository, times(4)).save(saved.capture());
+        assertTrue(allInit.getPaymentUrl().contains("vnp_CreateDate=" + saved.getValue().getVnpCreateDate()));
 
         // Amount below 5000 VND -> 400 PAYMENT_AMOUNT_OUT_OF_RANGE
         BusinessException rangeEx = assertThrows(BusinessException.class,
@@ -276,6 +282,34 @@ class VNPayPaymentServiceTest {
         assertEquals(firstPaidAt, order.getPaidAt());
         verify(eventPublisher, times(1)).publishEvent(any(OrderCreatedEvent.class));
         verify(loyaltyService, times(1)).awardPointsForOrder(order);
+    }
+
+    @Test
+    @DisplayName("TC-UC7-52: Mở lại trang kết quả sau khi Admin hủy đơn đã trả tiền báo đang hoàn tiền, không báo trả tiền trễ")
+    void testReturnUrlAfterPaidOrderIsCancelled() {
+        Order order = unpaidVnpayOrder("o-5", 5_000_000L);
+        PaymentTransaction tx = pendingTransaction(order, "SPC2026112933333301AAAA");
+        when(transactionRepository.findByVnpTxnRefForUpdate(tx.getVnpTxnRef())).thenReturn(Optional.of(tx));
+        when(orderRepository.findByIdForUpdate("o-5")).thenReturn(Optional.of(order));
+        Map<String, String> params = signedCallbackParams(tx.getVnpTxnRef(), 5_000_000L, "00", "00", "NCB", "ATM");
+
+        tx.setStatus(PaymentTransactionStatus.SUCCESS);
+        order.setStatus(OrderStatus.CANCELLED);
+        order.setPaymentStatus(PaymentStatus.REFUNDED);
+        for (boolean allowReturn : new boolean[]{true, false}) {
+            properties.setAllowReturnUrlConfirmation(allowReturn);
+            VNPayCallbackResultDTO result = paymentService.processReturnCallback(params);
+            assertFalse(result.isLatePaymentDetected());
+            assertFalse(result.isPaymentSucceeded());
+            assertFalse(result.isCanRetry());
+            assertTrue(result.getResponseMessage().contains("đang hoàn tiền"));
+        }
+        verify(transactionRepository, never()).save(any());
+
+        // Tiền về sau khi đơn chưa trả đã bị hủy: vẫn là trả tiền trễ.
+        tx.setStatus(PaymentTransactionStatus.EXPIRED);
+        order.setPaymentStatus(PaymentStatus.UNPAID);
+        assertTrue(paymentService.processReturnCallback(params).isLatePaymentDetected());
     }
 
     private Order unpaidVnpayOrder(String orderId, long totalAmount) {

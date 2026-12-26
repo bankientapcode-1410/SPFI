@@ -21,8 +21,9 @@ public class BuildFeasibilityCalculator {
     /**
      * @param promptText      đoạn văn thêm vào cuối prompt; rỗng nếu kho không đủ linh kiện để ráp máy nào
      * @param budgetReachable false khi ngân sách khách nêu thấp hơn cả bộ PC rẻ nhất
+     * @param cheapestParts   danh sách linh kiện (dedup) thuộc bộ rẻ nhất có card rời và dùng iGPU
      */
-    public record Feasibility(String promptText, boolean budgetReachable) {}
+    public record Feasibility(String promptText, boolean budgetReachable, List<Product> cheapestParts) {}
 
     private record CheapestBuild(long price, List<Product> parts) {
         String describe() {
@@ -38,7 +39,7 @@ public class BuildFeasibilityCalculator {
         Optional<CheapestBuild> withGpu = cheapestBuild(inStock, true);
         Optional<CheapestBuild> withoutGpu = cheapestBuild(inStock, false);
         if (withGpu.isEmpty() && withoutGpu.isEmpty()) {
-            return new Feasibility("", true);
+            return new Feasibility("", true, List.of());
         }
 
         StringBuilder text = new StringBuilder("\n=== SỐ LIỆU NGÂN SÁCH DO HỆ THỐNG TÍNH SẴN (chỉ dùng khi khách hỏi build PC) ===\n");
@@ -54,7 +55,10 @@ public class BuildFeasibilityCalculator {
             text.append("- Ngân sách của khách: ").append(BuildAdviceValidator.money(budget.getAsLong())).append(". ")
                     .append(conclude(budget.getAsLong(), withGpu, withoutGpu)).append('\n');
         }
-        return new Feasibility(text.toString(), budgetReachable);
+        java.util.Map<String, Product> mergedParts = new java.util.LinkedHashMap<>();
+        withGpu.ifPresent(b -> b.parts().forEach(p -> mergedParts.putIfAbsent(p.getProductId(), p)));
+        withoutGpu.ifPresent(b -> b.parts().forEach(p -> mergedParts.putIfAbsent(p.getProductId(), p)));
+        return new Feasibility(text.toString(), budgetReachable, List.copyOf(mergedParts.values()));
     }
 
     private static String conclude(long budget, Optional<CheapestBuild> withGpu, Optional<CheapestBuild> withoutGpu) {

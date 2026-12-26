@@ -237,4 +237,58 @@ class ProductAdminServiceTest {
         assertTrue(response.getContent().get(0).getIsActive(), "Sản phẩm đầu tiên đang kinh doanh (is_active=true)");
         assertFalse(response.getContent().get(1).getIsActive(), "Sản phẩm thứ hai ngưng kinh doanh (is_active=false) được xếp sau");
     }
+
+    @Test
+    @DisplayName("TC-PROD-52: softDeleteProduct xóa ES doc, đổi giá cập nhật ES doc, triggerReindexSearch trả 202 payload")
+    void testElasticsearchSyncHooksAndReindex() {
+        var esClient = mock(com.smartpc.modules.product.search.ElasticsearchProductClient.class);
+        productAdminService.setElasticsearchClient(esClient);
+
+        Category cpuCat = Category.builder().categoryId("cat-cpu").categoryCode("CPU").categoryName("CPU").build();
+        Product existing = Product.builder()
+                .productId("p-1")
+                .name("Intel Core i5-12400F")
+                .brand("INTEL")
+                .category(cpuCat)
+                .description("CPU gaming")
+                .price(3190000)
+                .stockQuantity(10)
+                .specs(Map.of("socket_type", "LGA1700", "tdp_w", 65, "core_count", 6))
+                .isActive(true)
+                .syncStatus(ProductSyncStatus.SYNCED)
+                .version(1L)
+                .build();
+
+        UpdateProductRequest priceChange = UpdateProductRequest.builder()
+                .version(1L)
+                .name("Intel Core i5-12400F")
+                .brand("INTEL")
+                .categoryCode("CPU")
+                .description("CPU gaming")
+                .price(2990000)
+                .stockQuantity(10)
+                .specs(existing.getSpecs())
+                .build();
+
+        when(productRepository.findById("p-1")).thenReturn(Optional.of(existing));
+        when(categoryRepository.findByCategoryCode("CPU")).thenReturn(Optional.of(cpuCat));
+        when(specValidator.validateSpecs("CPU", priceChange.getSpecs())).thenReturn(existing.getSpecs());
+        when(productRepository.save(any(Product.class))).thenAnswer(i -> i.getArgument(0));
+        when(embeddingRepository.findById("p-1")).thenReturn(Optional.empty());
+
+        productAdminService.updateProduct("p-1", priceChange);
+        verify(esClient).upsertProduct(existing, null);
+
+        productAdminService.softDeleteProduct("p-1");
+        verify(embeddingRepository).deleteById("p-1");
+        verify(esClient).deleteProduct("p-1");
+
+        when(productRepository.findByIsActiveTrueAndDeletedAtIsNull()).thenReturn(java.util.List.of(existing));
+        when(esClient.isAvailable()).thenReturn(true);
+        var accepted = productAdminService.triggerReindexSearch();
+        assertEquals(1, accepted.getTotalProducts());
+        assertTrue(accepted.isElasticsearchAvailable());
+        assertNotNull(accepted.getJobId());
+        verify(syncService).processReindexAllAsync(accepted.getJobId());
+    }
 }

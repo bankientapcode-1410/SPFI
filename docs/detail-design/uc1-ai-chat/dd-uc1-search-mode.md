@@ -47,7 +47,7 @@ Khách tự chọn tìm bằng AI hoặc tìm thường. Khi AI không trả l�
 * **PC Builder và trang quản trị:** giữ bộ lọc từ khóa cũ. Các lỗi ở bảng trên vẫn còn ở hai nơi này, là việc riêng.
 * **Chat popup:** không có công tắc; vẫn hiện câu dự phòng của server khi AI lỗi (Parent DD Mục 4.8).
 * **Dữ liệu giả lập khi backend không chạy:** vẫn lọc bằng `applySemanticIntentFilter`.
-* **Elasticsearch / Vector DB** nêu trong `sdd.md`: chưa có trong dự án, tìm thường chạy trên MySQL.
+* **Elasticsearch / Vector DB** nêu trong `sdd.md`: được đặc tả riêng tại [dd-uc1-elasticsearch-fuzzy-search.md](dd-uc1-elasticsearch-fuzzy-search.md) (tìm mờ ES kèm fallback MySQL) và [dd-uc1-vector-semantic-rag.md](dd-uc1-vector-semantic-rag.md).
 
 ---
 

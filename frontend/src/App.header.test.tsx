@@ -6,7 +6,9 @@ import App from './App';
 import { PCBuilderPage } from './features/pc-builder/pages/PCBuilderPage';
 import { useCartStore } from './stores/useCartStore';
 import { usePCBuilderStore } from './stores/usePCBuilderStore';
+import { useAuthStore } from './stores/useAuthStore';
 import { pcBuilderService } from './services/pcBuilderService';
+import { orderAdminService } from './services/orderAdminService';
 import { CORE_SLOT_CONFIGS } from './features/pc-builder/constants/slotConfig';
 import type {
   PCBuilderEvaluateResponse,
@@ -54,10 +56,13 @@ function emptySlotStatuses(): Record<string, SlotDiagnosticDTO> {
 }
 
 describe('Final Wave Integration: App Header Compliance (TC-UC2-30) & End-to-End Smoke Flow', () => {
+  const initialAuthState = useAuthStore.getState();
+
   beforeEach(() => {
     localStorage.clear();
     useCartStore.getState().clearCart();
     usePCBuilderStore.getState().clearBuild();
+    useAuthStore.setState(initialAuthState, true);
     window.history.pushState({}, '', '/');
     if (!Element.prototype.scrollIntoView) {
       Element.prototype.scrollIntoView = vi.fn();
@@ -66,6 +71,7 @@ describe('Final Wave Integration: App Header Compliance (TC-UC2-30) & End-to-End
 
   afterEach(() => {
     vi.restoreAllMocks();
+    useAuthStore.setState(initialAuthState, true);
     window.history.pushState({}, '', '/');
   });
 
@@ -376,5 +382,75 @@ describe('Final Wave Integration: App Header Compliance (TC-UC2-30) & End-to-End
     expect(screen.getByTestId('builder-gate-feedback')).toHaveTextContent(
       /Đã thêm trọn bộ cấu hình/i
     );
+  });
+
+  it('TC-UC7-28: renders Admin Submenu with active "Quản lý đơn hàng" at /admin/orders and keeps standard Tier 2 nav', async () => {
+    vi.spyOn(orderAdminService, 'getOrderStats').mockResolvedValue({
+      success: true,
+      status_code: 200,
+      message: 'OK',
+      data: {
+        total_orders: 0,
+        pending_count: 0,
+        confirmed_count: 0,
+        shipping_count: 0,
+        delivered_count: 0,
+        cancelled_count: 0,
+        unpaid_vnpay_count: 0,
+        compatibility_bypassed_count: 0,
+        refund_attention_count: 0,
+      },
+    });
+    vi.spyOn(orderAdminService, 'getOrders').mockResolvedValue({
+      success: true,
+      status_code: 200,
+      message: 'OK',
+      data: {
+        content: [],
+        page: 0,
+        size: 20,
+        total_elements: 0,
+        total_pages: 0,
+        first: true,
+        last: true,
+      },
+    });
+
+    useAuthStore.setState({
+      isAuthenticated: true,
+      user: {
+        user_id: 'admin-1',
+        name: 'Admin SmartPC',
+        email: 'admin@smartpc.vn',
+        role: 'ADMIN',
+        auth_provider: 'LOCAL',
+        is_active: true,
+      },
+    });
+
+    window.history.pushState({}, '', '/admin/orders');
+    render(h(App));
+
+    expect(
+      await screen.findByRole('heading', { name: 'Quản lý đơn hàng' })
+    ).toBeInTheDocument();
+
+    const header = document.querySelector('header')!;
+    const navLinks = header.querySelectorAll('nav a');
+    expect(navLinks).toHaveLength(4);
+    expect(Array.from(navLinks).map((el) => el.textContent?.trim())).toEqual([
+      'Sản phẩm',
+      'Danh mục linh kiện',
+      'PC Builder',
+      'Hỗ trợ kỹ thuật',
+    ]);
+    expect(header.textContent).not.toContain('PC Builder (AI)');
+    expect(header.textContent).not.toMatch(/\bPRO\b/);
+    expect(header.textContent).not.toMatch(/\bUC\d/i);
+    expect(document.querySelector('footer')!.textContent).not.toMatch(/\bUC\d/i);
+
+    const ordersLink = within(header).getByRole('link', { name: 'Quản lý đơn hàng' });
+    expect(ordersLink).toHaveAttribute('href', '/admin/orders');
+    expect(ordersLink.className).toContain('bg-white');
   });
 });

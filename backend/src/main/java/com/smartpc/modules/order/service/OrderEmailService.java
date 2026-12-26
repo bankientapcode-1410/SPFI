@@ -1,8 +1,14 @@
 package com.smartpc.modules.order.service;
 
+import com.smartpc.common.mail.SmartPcEmailTemplate;
+import com.smartpc.common.mail.SmartPcEmailTemplate.CalloutTone;
+import com.smartpc.common.mail.SmartPcEmailTemplate.DetailRow;
 import com.smartpc.modules.order.entity.Order;
 import com.smartpc.modules.order.entity.OrderDetail;
+import com.smartpc.modules.order.event.OrderStatusChangedEvent;
 import com.smartpc.modules.order.model.EmailDeliveryStatus;
+import com.smartpc.modules.order.model.OrderStatus;
+import com.smartpc.modules.order.model.PaymentMethod;
 import com.smartpc.modules.order.model.PaymentStatus;
 import com.smartpc.modules.order.repository.OrderRepository;
 import com.smartpc.modules.payment.entity.PaymentTransaction;
@@ -23,6 +29,7 @@ import org.springframework.web.util.HtmlUtils;
 
 import java.nio.charset.StandardCharsets;
 import java.text.NumberFormat;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -190,6 +197,131 @@ public class OrderEmailService {
         }
         html.append("</div></div></body></html>");
         return html.toString();
+    }
+
+    public void sendOrderStatusChangedEmail(OrderStatusChangedEvent event) {
+        if (event == null || event.orderId() == null || event.toStatus() == null
+                || event.toStatus() == OrderStatus.PENDING) {
+            return;
+        }
+        if (event.recipientEmail() == null || event.recipientEmail().isBlank()) {
+            log.warn("No recipient for status email orderCode={}", event.orderCode());
+            return;
+        }
+        if (!mailEnabled || mailSender == null) {
+            log.info("Mail sending disabled or JavaMailSender missing; skipping status email for orderCode={}", event.orderCode());
+            updateEmailStatusIsolated(event.orderId(), EmailDeliveryStatus.FAILED);
+            return;
+        }
+
+        try {
+            Order order = orderRepository.findById(event.orderId()).orElse(null);
+            if (order == null) {
+                log.warn("Order not found for status email orderId={}", event.orderId());
+                return;
+            }
+            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
+            helper.setFrom(senderAddress);
+            helper.setTo(event.recipientEmail());
+            helper.setSubject(buildOrderStatusChangedSubject(event));
+            helper.setText(buildOrderStatusChangedHtml(order, event), true);
+
+            mailSender.send(message);
+            updateEmailStatusIsolated(event.orderId(), EmailDeliveryStatus.SENT);
+            log.info("Sent {} status email for orderCode={}", event.toStatus(), event.orderCode());
+        } catch (Exception ex) {
+            log.warn("Failed to send {} status email for orderCode={}: {}", event.toStatus(), event.orderCode(), ex.getMessage());
+            updateEmailStatusIsolated(event.orderId(), EmailDeliveryStatus.FAILED);
+        }
+    }
+
+    public String buildOrderStatusChangedSubject(OrderStatusChangedEvent event) {
+        String code = event.orderCode();
+        return switch (event.toStatus()) {
+            case CONFIRMED -> "[SmartPC] Đơn hàng #" + code + " đã được xác nhận";
+            case SHIPPING -> "[SmartPC] Đơn hàng #" + code + " đang được giao đến bạn";
+            case DELIVERED -> "[SmartPC] Giao hàng thành công đơn #" + code;
+            case CANCELLED -> "[SmartPC] Thông báo hủy đơn hàng #" + code;
+            case PENDING -> throw new IllegalArgumentException("PENDING has no status email");
+        };
+    }
+
+    /** Trạng thái lấy từ {@code event} (đúng thời điểm chuyển); địa chỉ, số tiền và điểm lấy từ {@code order}. */
+    public String buildOrderStatusChangedHtml(Order order, OrderStatusChangedEvent event) {
+        long total = order.getTotalAmount() != null ? order.getTotalAmount() : 0L;
+        String totalText = formatVnd(total);
+        List<DetailRow> rows = new ArrayList<>(List.of(
+                DetailRow.text("Mã đơn hàng", event.orderCode()),
+                DetailRow.multiline("Địa chỉ giao hàng", order.getShippingAddress()),
+                DetailRow.text("Tổng thanh toán", totalText),
+                DetailRow.text("Thanh toán", paymentStatusLabel(event.toPaymentStatus()))
+        ));
+
+        StringBuilder body = new StringBuilder(SmartPcEmailTemplate.greeting(event.recipientName()));
+        String subtitle = switch (event.toStatus()) {
+            case CONFIRMED -> {
+                body.append(SmartPcEmailTemplate.calloutText(CalloutTone.INFO, "Đơn hàng đã được xác nhận",
+                        "SmartPC đang đóng gói linh kiện và sẽ sớm bàn giao cho đơn vị vận chuyển."));
+                yield "Xác nhận đơn hàng";
+            }
+            case SHIPPING -> {
+                String message = "Đơn hàng của bạn đã được bàn giao cho đơn vị vận chuyển.";
+                if (order.getPaymentMethod() == PaymentMethod.COD
+                        && event.toPaymentStatus() == PaymentStatus.UNPAID && total > 0L) {
+                    message += "\nVui lòng chuẩn bị " + totalText + " để thanh toán khi nhận hàng.";
+                }
+                body.append(SmartPcEmailTemplate.calloutText(CalloutTone.INFO, "Đơn hàng đang được giao", message));
+                rows.add(DetailRow.text("Đơn vị vận chuyển", event.shippingCarrier()));
+                rows.add(DetailRow.text("Mã vận đơn", event.trackingCode()));
+                yield "Đang giao hàng";
+            }
+            case DELIVERED -> {
+                body.append(SmartPcEmailTemplate.calloutText(CalloutTone.SUCCESS, "Giao hàng thành công",
+                        "Cảm ơn bạn đã mua hàng tại SmartPC. Sản phẩm được bảo hành 36 tháng, 1 đổi 1."));
+                yield "Giao hàng thành công";
+            }
+            case CANCELLED -> {
+                body.append(SmartPcEmailTemplate.calloutText(CalloutTone.DANGER, "Đơn hàng đã bị hủy",
+                        "SmartPC rất tiếc phải thông báo đơn hàng của bạn đã bị hủy. Thành thật xin lỗi vì sự bất tiện này."));
+                rows.add(DetailRow.multiline("Lý do hủy", event.reason()));
+                if (order.getPointsAwardedAt() != null && order.getPointsEarned() != null && order.getPointsEarned() > 0L) {
+                    rows.add(DetailRow.text("Điểm thưởng đã trừ lại", formatNumber(order.getPointsEarned()) + " điểm"));
+                }
+                yield "Hủy đơn hàng";
+            }
+            case PENDING -> throw new IllegalArgumentException("PENDING has no status email");
+        };
+        body.append(SmartPcEmailTemplate.detailBox(rows));
+
+        boolean refunded = event.toStatus() == OrderStatus.CANCELLED
+                && event.fromPaymentStatus() == PaymentStatus.PAID
+                && event.toPaymentStatus() == PaymentStatus.REFUNDED;
+        if (refunded && total > 0L) {
+            body.append(SmartPcEmailTemplate.calloutText(CalloutTone.INFO, "Hoàn tiền",
+                    "SmartPC đang gửi yêu cầu hoàn " + totalText + " về phương thức thanh toán ban đầu. "
+                            + "Ngân hàng thường cần 3–5 ngày làm việc để xử lý."));
+        }
+        return SmartPcEmailTemplate.renderDocument(subtitle, body.toString(), null, SmartPcEmailTemplate.DEFAULT_MAX_WIDTH);
+    }
+
+    private static String paymentStatusLabel(PaymentStatus status) {
+        if (status == null) {
+            return null;
+        }
+        return switch (status) {
+            case PAID -> "Đã thanh toán";
+            case UNPAID -> "Chưa thanh toán";
+            case REFUNDED -> "Hoàn tiền";
+        };
+    }
+
+    private static String formatVnd(long amount) {
+        return formatNumber(amount) + "đ";
+    }
+
+    private static String formatNumber(long value) {
+        return NumberFormat.getInstance(Locale.forLanguageTag("vi-VN")).format(value);
     }
 
     private void updateEmailStatusIsolated(String orderId, EmailDeliveryStatus status) {

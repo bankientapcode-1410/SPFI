@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useLocation } from 'react-router-dom';
 import { CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 import { AdminUser, UserFilterCriteria, UserRole } from '../../../auth/types/auth.types';
 import { userService } from '../../../../services/userService';
@@ -7,6 +8,7 @@ import { useAuthStore } from '../../../../stores/useAuthStore';
 import { UserFilterBar } from '../components/UserFilterBar';
 import { UserTable } from '../components/UserTable';
 import { UserDetailModal } from '../components/UserDetailModal';
+import { LockCustomerModal } from '../../orders/components/LockCustomerModal';
 
 const DEFAULT_CRITERIA: UserFilterCriteria = {
   search: '',
@@ -18,13 +20,20 @@ const DEFAULT_CRITERIA: UserFilterCriteria = {
 };
 
 export function AdminUserListPage() {
+  const location = useLocation();
+  const initialSearch =
+    (location.state as { search?: string } | null)?.search || '';
   const { user: currentUser } = useAuthStore();
-  const [criteria, setCriteria] = useState<UserFilterCriteria>(DEFAULT_CRITERIA);
+  const [criteria, setCriteria] = useState<UserFilterCriteria>(() => ({
+    ...DEFAULT_CRITERIA,
+    search: initialSearch,
+  }));
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [totalElements, setTotalElements] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
   const [selectedUser, setSelectedUser] = useState<AdminUser | null>(null);
+  const [lockTarget, setLockTarget] = useState<AdminUser | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const fetchUsers = useCallback(async () => {
@@ -48,31 +57,43 @@ export function AdminUserListPage() {
 
   const handleToggleStatus = async (target: AdminUser) => {
     const nextActive = !target.is_active;
-    let reason: string | undefined;
     if (!nextActive) {
-      const promptRes = window.prompt(
-        `Xác nhận khóa tài khoản "${target.email}"? (Người dùng sẽ bị chặn đăng nhập)\nNhập lý do khóa (tùy chọn):`,
-        'Vi phạm chính sách đặt hàng / boom hàng'
-      );
-      if (promptRes === null) return;
-      reason = promptRes.trim() || undefined;
+      setLockTarget(target);
+      return;
     }
 
     setBusyUserId(target.user_id);
     setFeedback(null);
     try {
-      const res = await userService.updateUserStatus(target.user_id, nextActive, reason);
+      const res = await userService.updateUserStatus(target.user_id, true);
       if (res.success && res.data) {
         setUsers((prev) => prev.map((u) => (u.user_id === target.user_id ? res.data : u)));
         setFeedback({
           type: 'success',
-          text: nextActive
-            ? `Đã mở khóa tài khoản ${target.email}`
-            : `Đã khóa tài khoản ${target.email} và thu hồi phiên đăng nhập`,
+          text: `Đã mở khóa tài khoản ${target.email}`,
         });
       }
     } catch (err) {
       setFeedback({ type: 'error', text: extractErrorMessage(err, 'Không thể cập nhật trạng thái tài khoản') });
+    } finally {
+      setBusyUserId(null);
+    }
+  };
+
+  const handleConfirmLock = async (reason?: string) => {
+    if (!lockTarget) return;
+    setBusyUserId(lockTarget.user_id);
+    setFeedback(null);
+    try {
+      const res = await userService.updateUserStatus(lockTarget.user_id, false, reason);
+      if (res.success && res.data) {
+        setUsers((prev) => prev.map((u) => (u.user_id === lockTarget.user_id ? res.data : u)));
+        setFeedback({
+          type: 'success',
+          text: `Đã khóa tài khoản ${lockTarget.email} và thu hồi phiên đăng nhập`,
+        });
+      }
+      setLockTarget(null);
     } finally {
       setBusyUserId(null);
     }
@@ -197,6 +218,11 @@ export function AdminUserListPage() {
       )}
 
       <UserDetailModal user={selectedUser} onClose={() => setSelectedUser(null)} />
+      <LockCustomerModal
+        customer={lockTarget}
+        onClose={() => setLockTarget(null)}
+        onConfirm={handleConfirmLock}
+      />
     </div>
   );
 }

@@ -7,6 +7,7 @@
   * [`7.2.7` Bổ sung Ổ cứng SSD SATA 2.5" (`SSD_SATA`)](uc5-product-catalog/dd-uc5-ssd-sata.md) *(Migration `V12`, `CategorySpecSchemaRegistry`, Search Intent & UI Catalog/MockData)*
   * [Báo đúng lỗi API trên trang quản trị (UC5, UC6)](uc5-product-catalog/dd-uc5-admin-api-errors.md) *(`productAdminService`, `ruleAdminService` và các trang `/admin/products`, `/admin/categories`, `/admin/rules`)*
   * [Báo đúng lỗi API khi đọc sản phẩm và danh mục (UC1a, UC5)](uc5-product-catalog/dd-uc5-catalog-api-errors.md) *(`categoryService`, `productService`, trang khách và form quản trị)*
+  * [`7.2.4`, `7.2.6` Cấu hình Gemini `EmbeddingModel` & Đồng bộ Elasticsearch](uc5-product-catalog/dd-uc5-embedding-and-es-sync.md) *(bỏ `generateMockVector`, đồng bộ kép MySQL + ES 8, nút `"Đồng bộ tất cả"`)*
 * **Phân hệ (Package):** `com.smartpc.modules.product` (Backend) & `src/features/product-catalog`, `src/features/admin/products`, `src/features/admin/categories` (Frontend)
 * **Liên kết Use-Case:** 
   * `UC1a` (Duyệt sản phẩm theo danh mục & Quick Chips Filter)

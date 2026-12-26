@@ -17,13 +17,17 @@ import com.smartpc.modules.loyalty.service.LoyaltyService;
 import com.smartpc.modules.order.dto.request.CheckoutRequest;
 import com.smartpc.modules.order.dto.request.CheckoutRequest.CheckoutItemInput;
 import com.smartpc.modules.order.entity.Order;
+import com.smartpc.modules.order.entity.OrderStatusHistory;
 import com.smartpc.modules.order.event.OrderCreatedEvent;
 import com.smartpc.modules.order.mapper.OrderMapper;
+import com.smartpc.modules.order.model.OrderActor;
+import com.smartpc.modules.order.model.OrderActorType;
 import com.smartpc.modules.order.model.OrderStatus;
 import com.smartpc.modules.order.model.PaymentMethod;
 import com.smartpc.modules.order.model.PaymentStatus;
 import com.smartpc.modules.order.model.ShippingMethod;
 import com.smartpc.modules.order.repository.OrderRepository;
+import com.smartpc.modules.order.repository.OrderStatusHistoryRepository;
 import com.smartpc.modules.order.service.OrderCheckoutService;
 import com.smartpc.modules.order.service.OrderCheckoutService.CheckoutOutcome;
 import com.smartpc.modules.order.util.OrderCodeGenerator;
@@ -43,6 +47,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
@@ -74,6 +79,9 @@ class OrderCheckoutServiceTest {
 
     @Mock
     private OrderRepository orderRepository;
+
+    @Mock
+    private OrderStatusHistoryRepository historyRepository;
 
     @Mock
     private CartCompatibilityService cartCompatibilityService;
@@ -118,6 +126,7 @@ class OrderCheckoutServiceTest {
                 cartItemRepository,
                 productRepository,
                 orderRepository,
+                historyRepository,
                 cartCompatibilityService,
                 voucherService,
                 vnpayPaymentService,
@@ -207,6 +216,42 @@ class OrderCheckoutServiceTest {
         verify(cartItemRepository).deleteByCartIdAndIsSelectedTrue("cart-1");
         verify(loyaltyService).awardPointsForOrder(any(Order.class));
         verify(eventPublisher).publishEvent(any(OrderCreatedEvent.class));
+
+        // TC-UC7-29a: đơn mới có mốc lịch sử đầu tiên của khách
+        ArgumentCaptor<OrderStatusHistory> history = ArgumentCaptor.forClass(OrderStatusHistory.class);
+        verify(historyRepository).save(history.capture());
+        assertNull(history.getValue().getFromStatus());
+        assertEquals(OrderStatus.PENDING, history.getValue().getToStatus());
+        assertEquals(PaymentStatus.UNPAID, history.getValue().getToPaymentStatus());
+        assertEquals(OrderActorType.CUSTOMER, history.getValue().getActorType());
+        assertEquals("u-1", history.getValue().getChangedByUserId());
+        assertEquals("Nguyễn Thành Long", history.getValue().getChangedByName());
+    }
+
+    @Test
+    @DisplayName("TC-UC7-29b: Hủy đơn chưa thanh toán ghi đúng người hủy và lý do")
+    void testCancelUnpaidOrderRecordsActor() {
+        Order order = Order.builder()
+                .orderId("o-1").userId("u-1").recipientName("Nguyễn Thành Long")
+                .status(OrderStatus.PENDING).paymentStatus(PaymentStatus.UNPAID).paymentGateway("VNPAY")
+                .build();
+        when(orderRepository.findByIdForUpdate("o-1")).thenReturn(Optional.of(order));
+        String byCustomer = "Khách hàng hủy đơn trước khi thanh toán";
+
+        checkoutService.cancelUnpaidOrder("o-1", "u-1", false);
+        verify(expirationScheduler).cancelUnpaidOrderAndRestoreStock(
+                "o-1", byCustomer, OrderActor.customer("u-1", "Nguyễn Thành Long"));
+
+        checkoutService.cancelUnpaidOrder("o-1", "a-1", true);
+        verify(expirationScheduler).cancelUnpaidOrderAndRestoreStock(
+                "o-1", "Quản trị viên hủy đơn chưa thanh toán", OrderActor.admin("a-1", null));
+
+        String guestToken = currentUserResolver.generateGuestToken();
+        order.setUserId(null);
+        order.setGuestAccessTokenHash(currentUserResolver.hashGuestToken(guestToken));
+        checkoutService.cancelUnpaidOrder("o-1", null, false, guestToken);
+        verify(expirationScheduler).cancelUnpaidOrderAndRestoreStock(
+                "o-1", byCustomer, OrderActor.customer(null, "Nguyễn Thành Long"));
     }
 
     @Test

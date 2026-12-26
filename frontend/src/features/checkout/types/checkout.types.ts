@@ -72,6 +72,8 @@ export interface OrderResponseDTO {
   paid_at?: string | null;
   vnp_transaction_no?: string | null;
   shipping_method: ShippingMethod;
+  shipping_carrier?: string | null;
+  tracking_code?: string | null;
   recipient_name: string;
   phone: string;
   recipient_email: string;
@@ -82,6 +84,7 @@ export interface OrderResponseDTO {
   total_amount: number;
   voucher_code?: string | null;
   note?: string | null;
+  cancel_reason?: string | null;
   compatibility_bypassed: boolean;
   email_status: EmailDeliveryStatus;
   points_earned?: number;

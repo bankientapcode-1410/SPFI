@@ -186,4 +186,47 @@ describe('TC-UC4-38: VNPayReturnPage Verification & Retry Flow', () => {
       'https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html?vnp_BankCode=VNBANK'
     );
   });
+
+  it('TC-UC7-53: shows cancelled heading and backend message when order_status is CANCELLED', async () => {
+    vi.spyOn(paymentService, 'verifyVNPayReturn').mockResolvedValue({
+      success: true,
+      status_code: 200,
+      message: 'OK',
+      data: {
+        signature_valid: true,
+        payment_succeeded: false,
+        order_id: 'o-cancel-vnp',
+        order_code: 'SPC-20261227-9999',
+        payment_status: 'REFUNDED',
+        order_status: 'CANCELLED',
+        amount: 5000000,
+        vnp_txn_ref: 'SPC202612279999',
+        vnp_transaction_no: '14599999',
+        vnp_bank_code: 'NCB',
+        vnp_card_type: 'ATM',
+        vnp_response_code: '00',
+        response_message: 'Đơn hàng đã bị hủy sau khi thanh toán. SmartPC đang hoàn tiền cho bạn.',
+        paid_at: null,
+        can_retry: false,
+        late_payment_detected: false,
+        awaiting_ipn: false,
+      },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/payments/vnpay/return?vnp_ResponseCode=00']}>
+        <Routes>
+          <Route path="/payments/vnpay/return" element={<VNPayReturnPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const card = await screen.findByTestId('vnpay-return-cancelled');
+    expect(card).toHaveTextContent('Đơn hàng đã bị hủy');
+    expect(card).toHaveTextContent(
+      'Đơn hàng đã bị hủy sau khi thanh toán. SmartPC đang hoàn tiền cho bạn.'
+    );
+    expect(document.body.textContent).not.toContain('Thanh toán VNPAY chưa hoàn tất');
+    expect(document.body.textContent).not.toContain('vẫn giữ hàng cho bạn');
+  });
 });

@@ -4,11 +4,16 @@ import com.smartpc.modules.cart.repository.VoucherRepository;
 import com.smartpc.modules.loyalty.service.LoyaltyService;
 import com.smartpc.modules.order.entity.Order;
 import com.smartpc.modules.order.entity.OrderDetail;
+import com.smartpc.modules.order.entity.OrderStatusHistory;
+import com.smartpc.modules.order.model.OrderActorType;
 import com.smartpc.modules.order.model.OrderStatus;
 import com.smartpc.modules.order.model.PaymentStatus;
 import com.smartpc.modules.order.repository.OrderRepository;
+import com.smartpc.modules.order.repository.OrderStatusHistoryRepository;
+import com.smartpc.modules.order.service.OrderCancellationService;
 import com.smartpc.modules.payment.config.VNPayProperties;
 import com.smartpc.modules.payment.repository.PaymentTransactionRepository;
+import com.smartpc.modules.payment.service.PaymentRefundService;
 import com.smartpc.modules.payment.service.UnpaidOrderExpirationScheduler;
 import com.smartpc.modules.product.entity.Product;
 import com.smartpc.modules.product.repository.ProductRepository;
@@ -29,7 +34,11 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.*;
 
@@ -38,6 +47,9 @@ class UnpaidOrderExpirationSchedulerTest {
 
     @Mock
     private OrderRepository orderRepository;
+
+    @Mock
+    private OrderStatusHistoryRepository historyRepository;
 
     @Mock
     private ProductRepository productRepository;
@@ -52,6 +64,9 @@ class UnpaidOrderExpirationSchedulerTest {
     private LoyaltyService loyaltyService;
 
     @Mock
+    private PaymentRefundService refundService;
+
+    @Mock
     private PlatformTransactionManager transactionManager;
 
     private UnpaidOrderExpirationScheduler scheduler;
@@ -63,7 +78,11 @@ class UnpaidOrderExpirationSchedulerTest {
         VNPayProperties props = new VNPayProperties();
         props.setExpirationSchedulerEnabled(true);
         scheduler = new UnpaidOrderExpirationScheduler(
-                props, orderRepository, productRepository, voucherRepository, transactionRepository, loyaltyService, transactionManager
+                props,
+                orderRepository,
+                new OrderCancellationService(orderRepository, historyRepository, productRepository,
+                        voucherRepository, transactionRepository, loyaltyService, refundService),
+                transactionManager
         );
     }
 
@@ -100,6 +119,49 @@ class UnpaidOrderExpirationSchedulerTest {
         verify(transactionRepository).expirePendingByOrderId("o-exp-1");
         verify(productRepository).saveAll(anyList());
         verify(voucherRepository).releaseVoucherAtomically("SMARTAI500");
+    }
+
+    @Test
+    @DisplayName("TC-UC7-30: Đơn quá hạn ghi lý do, mốc hủy và lịch sử SYSTEM; đơn đã hoàn kho không cộng kho lần hai")
+    void recordsSystemCancellationAndSkipsRestoredStock() {
+        Order fresh = expiredOrder("o-1", false);
+        Order restored = expiredOrder("o-2", true);
+        Product product = Product.builder().productId("p-a").stockQuantity(4).build();
+        when(orderRepository.findExpiredUnpaidVNPayOrderIds(any(LocalDateTime.class), any()))
+                .thenReturn(List.of("o-1", "o-2"));
+        when(orderRepository.findByIdForUpdate("o-1")).thenReturn(Optional.of(fresh));
+        when(orderRepository.findByIdForUpdate("o-2")).thenReturn(Optional.of(restored));
+        when(productRepository.findAllByIdsForUpdateOrderByIdAsc(List.of("p-a"))).thenReturn(List.of(product));
+
+        assertEquals(2, scheduler.expireUnpaidVNPayOrders());
+
+        assertEquals(5, product.getStockQuantity());
+        assertTrue(fresh.getStockRestored());
+        assertNotNull(fresh.getCancelledAt());
+        assertEquals("Đơn hàng quá hạn thanh toán VNPAY", fresh.getCancelReason());
+        assertEquals(OrderStatus.CANCELLED, restored.getStatus());
+        verify(productRepository, times(1)).findAllByIdsForUpdateOrderByIdAsc(anyCollection());
+
+        ArgumentCaptor<OrderStatusHistory> history = ArgumentCaptor.forClass(OrderStatusHistory.class);
+        verify(historyRepository, times(2)).save(history.capture());
+        OrderStatusHistory first = history.getAllValues().get(0);
+        assertEquals(OrderActorType.SYSTEM, first.getActorType());
+        assertNull(first.getChangedByUserId());
+        assertEquals(OrderStatus.PENDING, first.getFromStatus());
+        assertEquals(OrderStatus.CANCELLED, first.getToStatus());
+    }
+
+    private static Order expiredOrder(String orderId, boolean stockRestored) {
+        Order order = Order.builder()
+                .orderId(orderId)
+                .orderCode("SPC-" + orderId)
+                .status(OrderStatus.PENDING)
+                .paymentStatus(PaymentStatus.UNPAID)
+                .paymentGateway("VNPAY")
+                .stockRestored(stockRestored)
+                .build();
+        order.addOrderDetail(OrderDetail.builder().productId("p-a").quantity(1).build());
+        return order;
     }
 
     @Test

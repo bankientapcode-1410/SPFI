@@ -5,7 +5,10 @@
 * **Phiên bản:** `v1.3` (2026-12-26): FPT AI Factory thay DeepSeek làm lớp dự phòng (Mục 4.5). **Trạng thái v1.3:** TẠM HOÃN, chưa code (User chốt 2026-12-26: chỉ dùng Gemini, vì FPT hay treo). Code hiện tại xem ghi chú ở Mục 4.5.
   * `v1.2` (2026-12-26): thẻ sản phẩm và "Sản phẩm đề xuất khác" lấy từ API, server lỗi thì hiện câu lỗi (Mục 4.8). Đã triển khai (2026-12-26), chỉ sửa Frontend.
   * `v1.1` (2026-12-24): sửa câu trả lời bị cắt, giảm thời gian chờ, kiểm tra cấu hình ở server, chat popup hiển thị giống trang tìm kiếm AI, DeepSeek làm lớp dự phòng.
-* **Sub-DD:** [Chuyển đổi giữa tìm kiếm AI và tìm kiếm thường](uc1-ai-chat/dd-uc1-search-mode.md): công tắc `AI | Thường`, thuật toán tìm thường, và việc tự chuyển sang tìm thường khi AI lỗi trên `/ai-search`.
+* **Sub-DD:**
+  * [Chuyển đổi giữa tìm kiếm AI và tìm kiếm thường](uc1-ai-chat/dd-uc1-search-mode.md): công tắc `AI | Thường`, thuật toán tìm thường, và việc tự chuyển sang tìm thường khi AI lỗi trên `/ai-search`.
+  * [Tìm kiếm từ khóa mờ bằng Elasticsearch](uc1-ai-chat/dd-uc1-elasticsearch-fuzzy-search.md): nối Elasticsearch Fuzzy Search vào `GET /api/v1/products?search=...` kèm fallback MySQL.
+  * [Tìm kiếm ngữ nghĩa Vector (kNN) & RAG cho AI Chat](uc1-ai-chat/dd-uc1-vector-semantic-rag.md): `POST /api/v1/ai/search` và RAG retrieval 3 tầng cho `GeminiChatService`.
 * **Phân hệ (Package):** `com.smartpc.modules.ai` (Backend) & `src/features/ai-chat` (Frontend)
 * **Liên kết Use-Case:** `UC1` (Chat với AI & Tư vấn cấu hình phần cứng thông minh).
 * **Liên kết WBS:** `7.3 Tìm kiếm Ngữ nghĩa & AI Chat (UC1)` (`7.3.1` $\rightarrow$ `7.3.4`).

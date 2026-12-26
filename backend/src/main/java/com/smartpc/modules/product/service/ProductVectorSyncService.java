@@ -2,6 +2,8 @@ package com.smartpc.modules.product.service;
 
 import com.smartpc.common.exception.BusinessException;
 import com.smartpc.common.exception.ErrorCode;
+import com.smartpc.modules.ai.service.GeminiEmbeddingModel;
+import com.smartpc.modules.product.cache.ProductListCacheManager;
 import com.smartpc.modules.product.dto.response.VectorSyncResultDTO;
 import com.smartpc.modules.product.entity.Product;
 import com.smartpc.modules.product.entity.ProductEmbedding;
@@ -10,41 +12,81 @@ import com.smartpc.modules.product.repository.ProductEmbeddingRepository;
 import com.smartpc.modules.product.repository.ProductRepository;
 import com.smartpc.modules.product.schema.CategorySpecSchemaRegistry;
 import com.smartpc.modules.product.schema.FieldDefinition;
+import com.smartpc.modules.product.search.ElasticsearchProductClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.function.Supplier;
 
 @Service
 public class ProductVectorSyncService {
 
     private static final Logger log = LoggerFactory.getLogger(ProductVectorSyncService.class);
-    private static final String EMBEDDING_MODEL_NAME = "text-embedding-004";
-    private static final int TARGET_DIMENSIONS = 768;
-
-    @Autowired(required = false)
-    private EmbeddingModel embeddingModel;
+    private static final String DEFAULT_EMBEDDING_MODEL = "gemini-embedding-001";
+    private static final int DEFAULT_TARGET_DIMENSIONS = 768;
 
     private final ProductRepository productRepository;
     private final ProductEmbeddingRepository embeddingRepository;
     private final CategorySpecSchemaRegistry schemaRegistry;
+    private final EmbeddingModel embeddingModel;
+    private final ElasticsearchProductClient elasticsearchClient;
+    private final ProductListCacheManager listCache;
+    private final String embeddingModelName;
+    private final int targetDimensions;
 
-    public ProductVectorSyncService(ProductRepository productRepository,
-                                  ProductEmbeddingRepository embeddingRepository,
-                                  CategorySpecSchemaRegistry schemaRegistry) {
+    @Autowired(required = false)
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    public ProductVectorSyncService(
+            ProductRepository productRepository,
+            ProductEmbeddingRepository embeddingRepository,
+            CategorySpecSchemaRegistry schemaRegistry,
+            @Autowired(required = false) EmbeddingModel embeddingModel,
+            @Autowired(required = false) ElasticsearchProductClient elasticsearchClient,
+            @Autowired(required = false) ProductListCacheManager listCache,
+            @Value("${smartpc.ai.embedding.model:gemini-embedding-001}") String embeddingModelName,
+            @Value("${smartpc.ai.embedding.dimensions:768}") int targetDimensions
+    ) {
         this.productRepository = productRepository;
         this.embeddingRepository = embeddingRepository;
         this.schemaRegistry = schemaRegistry;
+        this.embeddingModel = embeddingModel;
+        this.elasticsearchClient = elasticsearchClient;
+        this.listCache = listCache;
+        this.embeddingModelName = (embeddingModelName == null || embeddingModelName.isBlank())
+                ? DEFAULT_EMBEDDING_MODEL : embeddingModelName;
+        this.targetDimensions = targetDimensions > 0 ? targetDimensions : DEFAULT_TARGET_DIMENSIONS;
+    }
+
+    public ProductVectorSyncService(
+            ProductRepository productRepository,
+            ProductEmbeddingRepository embeddingRepository,
+            CategorySpecSchemaRegistry schemaRegistry
+    ) {
+        this(productRepository, embeddingRepository, schemaRegistry, null, null, null,
+                DEFAULT_EMBEDDING_MODEL, DEFAULT_TARGET_DIMENSIONS);
+    }
+
+    public String getEmbeddingModelName() {
+        return embeddingModelName;
+    }
+
+    public int getTargetDimensions() {
+        return targetDimensions;
     }
 
     public String buildEmbeddingContent(Product p) {
@@ -78,7 +120,7 @@ public class ProductVectorSyncService {
     }
 
     public String computeContentHash(String content) {
-        String input = EMBEDDING_MODEL_NAME + "|" + content;
+        String input = embeddingModelName + "|" + content;
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
             byte[] digest = md.digest(input.getBytes(StandardCharsets.UTF_8));
@@ -92,9 +134,8 @@ public class ProductVectorSyncService {
         }
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public VectorSyncResultDTO syncProductVector(String productId) {
-        Product product = productRepository.findById(productId)
+        Product product = productRepository.findByIdWithCategory(productId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PROD_NOT_FOUND, "Không tìm thấy sản phẩm"));
 
         if (product.getDeletedAt() != null) {
@@ -104,84 +145,109 @@ public class ProductVectorSyncService {
         String content = buildEmbeddingContent(product);
         String hash = computeContentHash(content);
 
-        // Check if content hash matches existing embedding
+        // Nếu hash & model khớp thì không gọi lại Gemini, nhưng vẫn đẩy best-effort lên Elasticsearch.
         Optional<ProductEmbedding> existingOpt = embeddingRepository.findById(productId);
-        if (existingOpt.isPresent() && hash.equals(existingOpt.get().getContentHash())) {
+        if (existingOpt.isPresent()
+                && hash.equals(existingOpt.get().getContentHash())
+                && embeddingModelName.equals(existingOpt.get().getEmbeddingModel())
+                && Objects.equals(targetDimensions, existingOpt.get().getDimensions())) {
             log.info("Content hash unchanged for productId: {}. Updating sync_status to SYNCED", productId);
-            productRepository.updateSyncStatus(productId, ProductSyncStatus.SYNCED, LocalDateTime.now());
+            updateSyncStatusInNewTx(productId, ProductSyncStatus.SYNCED);
+            syncToElasticsearchBestEffort(product, existingOpt.get().getEmbeddingVector());
             return VectorSyncResultDTO.builder()
                     .productId(productId)
                     .syncStatus(ProductSyncStatus.SYNCED)
-                    .embeddingModel(EMBEDDING_MODEL_NAME)
+                    .embeddingModel(embeddingModelName)
                     .vectorDimensions(existingOpt.get().getDimensions())
                     .syncedAt(existingOpt.get().getSyncedAt())
                     .build();
         }
 
-        // Generate embedding vector
+        if (embeddingModel == null) {
+            log.warn("EmbeddingModel bean is not configured. Marking productId {} as FAILED", productId);
+            updateSyncStatusInNewTx(productId, ProductSyncStatus.FAILED);
+            throw new BusinessException(ErrorCode.PROD_AI_GATEWAY_ERROR,
+                    "Dịch vụ AI Embedding chưa được cấu hình");
+        }
+
+        // Gọi HTTP tới Gemini nằm ngoài DB transaction để không giữ kết nối MySQL trong lúc chờ AI
         List<Float> vector;
         try {
-            if (embeddingModel != null) {
-                float[] response = embeddingModel.embed(content);
-                vector = new ArrayList<>(response.length);
-                for (float f : response) {
-                    vector.add(f);
-                }
-            } else {
-                vector = generateMockVector(hash, TARGET_DIMENSIONS);
+            float[] response = (embeddingModel instanceof GeminiEmbeddingModel gemini)
+                    ? gemini.embedDocument(content)
+                    : embeddingModel.embed(content);
+            if (response == null) {
+                throw new IllegalStateException("EmbeddingModel trả về null");
+            }
+            vector = new ArrayList<>(response.length);
+            for (float f : response) {
+                vector.add(f);
             }
         } catch (Exception ex) {
             log.warn("AI Embedding generation failed for productId: {}: {}", productId, ex.getMessage());
-            productRepository.updateSyncStatus(productId, ProductSyncStatus.FAILED, LocalDateTime.now());
+            updateSyncStatusInNewTx(productId, ProductSyncStatus.FAILED);
             String msg = ex.getMessage() != null ? ex.getMessage() : "";
-            if (msg.contains("timeout") || msg.contains("Timeout") || ex instanceof java.util.concurrent.TimeoutException) {
-                throw new BusinessException(ErrorCode.PROD_AI_GATEWAY_TIMEOUT, "Dịch vụ AI Embedding phản hồi quá chậm");
+            if (msg.contains("timeout") || msg.contains("Timeout")
+                    || ex instanceof java.util.concurrent.TimeoutException
+                    || ex.getCause() instanceof java.util.concurrent.TimeoutException) {
+                throw new BusinessException(ErrorCode.PROD_AI_GATEWAY_TIMEOUT,
+                        "Dịch vụ AI Embedding phản hồi quá chậm");
             }
-            throw new BusinessException(ErrorCode.PROD_AI_GATEWAY_ERROR, "Không thể kết nối đến dịch vụ AI Embedding: " + msg);
-        }
-
-        if (vector.size() != TARGET_DIMENSIONS) {
-            log.error("AI Embedding returned invalid dimensions for productId {}: expected {}, got {}",
-                    productId, TARGET_DIMENSIONS, vector.size());
-            productRepository.updateSyncStatus(productId, ProductSyncStatus.FAILED, LocalDateTime.now());
             throw new BusinessException(ErrorCode.PROD_AI_GATEWAY_ERROR,
-                    "Kích thước vector không hợp lệ (yêu cầu " + TARGET_DIMENSIONS + " chiều)");
+                    "Không thể kết nối đến dịch vụ AI Embedding: " + msg);
         }
 
-        // Re-read product to guard against concurrent modification during AI generation
-        Product currentProduct = productRepository.findById(productId).orElse(null);
-        if (currentProduct != null && currentProduct.getDeletedAt() == null) {
-            String currentHash = computeContentHash(buildEmbeddingContent(currentProduct));
-            if (hash.equals(currentHash)) {
-                ProductEmbedding embedding = ProductEmbedding.builder()
-                        .productId(productId)
-                        .product(currentProduct)
-                        .embeddingVector(vector)
-                        .embeddingModel(EMBEDDING_MODEL_NAME)
-                        .dimensions(TARGET_DIMENSIONS)
-                        .contentHash(hash)
-                        .syncedAt(LocalDateTime.now())
-                        .build();
-                embeddingRepository.save(embedding);
-                productRepository.updateSyncStatus(productId, ProductSyncStatus.SYNCED, LocalDateTime.now());
+        if (vector.size() != targetDimensions) {
+            log.error("AI Embedding returned invalid dimensions for productId {}: expected {}, got {}",
+                    productId, targetDimensions, vector.size());
+            updateSyncStatusInNewTx(productId, ProductSyncStatus.FAILED);
+            throw new BusinessException(ErrorCode.PROD_AI_GATEWAY_ERROR,
+                    "Kích thước vector không hợp lệ (yêu cầu " + targetDimensions + " chiều)");
+        }
 
-                return VectorSyncResultDTO.builder()
-                        .productId(productId)
-                        .syncStatus(ProductSyncStatus.SYNCED)
-                        .embeddingModel(EMBEDDING_MODEL_NAME)
-                        .vectorDimensions(TARGET_DIMENSIONS)
-                        .syncedAt(embedding.getSyncedAt())
-                        .build();
-            } else {
-                log.info("Product {} changed concurrently while generating embedding; discarding obsolete vector", productId);
+        // Đọc lại kèm category và ghi DB trong một transaction REQUIRES_NEW (an toàn cả khi self-invocation từ @Async)
+        record PersistedEmbedding(Product product, LocalDateTime syncedAt) {}
+        PersistedEmbedding persisted = inNewTransaction(() -> {
+            Product currentProduct = productRepository.findByIdWithCategory(productId).orElse(null);
+            if (currentProduct == null || currentProduct.getDeletedAt() != null) {
+                return null;
             }
+            String currentHash = computeContentHash(buildEmbeddingContent(currentProduct));
+            if (!hash.equals(currentHash)) {
+                log.info("Product {} changed concurrently while generating embedding; discarding obsolete vector", productId);
+                return null;
+            }
+            LocalDateTime now = LocalDateTime.now();
+            ProductEmbedding embedding = embeddingRepository.findById(productId)
+                    .orElseGet(() -> ProductEmbedding.builder().product(currentProduct).build());
+            embedding.setProduct(currentProduct);
+            embedding.setEmbeddingVector(vector);
+            embedding.setEmbeddingModel(embeddingModelName);
+            embedding.setDimensions(targetDimensions);
+            embedding.setContentHash(hash);
+            embedding.setSyncedAt(now);
+            // saveAndFlush bắt buộc: updateSyncStatus có clearAutomatically = true sẽ xóa PC trước khi flush
+            embeddingRepository.saveAndFlush(embedding);
+            productRepository.updateSyncStatus(productId, ProductSyncStatus.SYNCED, now);
+            return new PersistedEmbedding(currentProduct, now);
+        });
+
+        if (persisted != null) {
+            syncToElasticsearchBestEffort(persisted.product(), vector);
+            return VectorSyncResultDTO.builder()
+                    .productId(productId)
+                    .syncStatus(ProductSyncStatus.SYNCED)
+                    .embeddingModel(embeddingModelName)
+                    .vectorDimensions(targetDimensions)
+                    .syncedAt(persisted.syncedAt())
+                    .build();
         }
 
         return VectorSyncResultDTO.builder()
                 .productId(productId)
                 .syncStatus(ProductSyncStatus.PENDING)
-                .embeddingModel(EMBEDDING_MODEL_NAME)
-                .vectorDimensions(TARGET_DIMENSIONS)
+                .embeddingModel(embeddingModelName)
+                .vectorDimensions(targetDimensions)
                 .syncedAt(LocalDateTime.now())
                 .build();
     }
@@ -198,7 +264,58 @@ public class ProductVectorSyncService {
     @Async("vectorSyncExecutor")
     public void processBatchSyncAsync(String jobId, List<String> productIds) {
         log.info("Starting batch vector sync job: {} with {} products", jobId, productIds.size());
+        runBatchedSync(jobId, productIds);
+        log.info("Finished batch vector sync job: {}", jobId);
+    }
 
+    @Async("vectorSyncExecutor")
+    public void processReindexAllAsync(String jobId) {
+        log.info("Starting full search reindex job: {}", jobId);
+        List<Product> activeProducts = productRepository.findAllActiveWithCategory();
+        if (activeProducts.isEmpty()) {
+            log.info("No active products to reindex for job: {}", jobId);
+            return;
+        }
+
+        List<String> allIds = activeProducts.stream().map(Product::getProductId).toList();
+        Map<String, ProductEmbedding> existingById = new HashMap<>();
+        for (ProductEmbedding emb : embeddingRepository.findAllById(allIds)) {
+            existingById.put(emb.getProductId(), emb);
+        }
+
+        List<String> needEmbedding = new ArrayList<>();
+        int pushedExisting = 0;
+        for (Product product : activeProducts) {
+            String pid = product.getProductId();
+            String hash = computeContentHash(buildEmbeddingContent(product));
+            ProductEmbedding existing = existingById.get(pid);
+            if (existing != null
+                    && hash.equals(existing.getContentHash())
+                    && embeddingModelName.equals(existing.getEmbeddingModel())
+                    && Objects.equals(targetDimensions, existing.getDimensions())) {
+                syncToElasticsearchBestEffort(product, existing.getEmbeddingVector());
+                if (product.getSyncStatus() != ProductSyncStatus.SYNCED) {
+                    updateSyncStatusInNewTx(pid, ProductSyncStatus.SYNCED);
+                }
+                pushedExisting++;
+            } else {
+                needEmbedding.add(pid);
+            }
+        }
+
+        log.info("Reindex job {}: pushed {} existing embeddings to ES, {} products need embedding",
+                jobId, pushedExisting, needEmbedding.size());
+
+        if (!needEmbedding.isEmpty()) {
+            runBatchedSync(jobId, needEmbedding);
+        }
+        if (listCache != null) {
+            listCache.evictAll();
+        }
+        log.info("Finished full search reindex job: {}", jobId);
+    }
+
+    private void runBatchedSync(String jobId, List<String> productIds) {
         int batchSize = 10;
         for (int i = 0; i < productIds.size(); i += batchSize) {
             int end = Math.min(i + batchSize, productIds.size());
@@ -222,7 +339,7 @@ public class ProductVectorSyncService {
             if (quotaExceeded) {
                 log.warn("AI Quota (429) hit during batch sync {}. Marking remaining products as FAILED", jobId);
                 for (int j = i; j < productIds.size(); j++) {
-                    productRepository.updateSyncStatus(productIds.get(j), ProductSyncStatus.FAILED, LocalDateTime.now());
+                    updateSyncStatusInNewTx(productIds.get(j), ProductSyncStatus.FAILED);
                 }
                 break;
             }
@@ -236,16 +353,33 @@ public class ProductVectorSyncService {
                 }
             }
         }
-        log.info("Finished batch vector sync job: {}", jobId);
     }
 
-    private List<Float> generateMockVector(String seed, int dimensions) {
-        long s = seed.hashCode();
-        Random random = new Random(s);
-        List<Float> vector = new ArrayList<>(dimensions);
-        for (int i = 0; i < dimensions; i++) {
-            vector.add((float) random.nextGaussian());
+    private void updateSyncStatusInNewTx(String productId, ProductSyncStatus status) {
+        inNewTransaction(() -> {
+            productRepository.updateSyncStatus(productId, status, LocalDateTime.now());
+            return null;
+        });
+    }
+
+    private <T> T inNewTransaction(Supplier<T> action) {
+        if (transactionManager == null) {
+            return action.get();
         }
-        return vector;
+        TransactionTemplate txTemplate = new TransactionTemplate(transactionManager);
+        txTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return txTemplate.execute(status -> action.get());
+    }
+
+    private void syncToElasticsearchBestEffort(Product product, List<Float> vector) {
+        if (elasticsearchClient == null) {
+            return;
+        }
+        try {
+            elasticsearchClient.upsertProduct(product, vector);
+        } catch (Exception e) {
+            log.warn("Best-effort Elasticsearch upsert failed for productId {}: {}",
+                    product.getProductId(), e.getMessage());
+        }
     }
 }

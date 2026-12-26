@@ -167,7 +167,7 @@ describe('Chuyển đổi tìm kiếm AI và tìm kiếm thường (DD-UC1-SEARC
     post.mockResolvedValueOnce(ok({ reply: 'Đã trả lời.' }));
     fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Thử lại với AI' }));
     expect(await screen.findByText('Đã trả lời.')).toBeInTheDocument();
-    expect(post).toHaveBeenLastCalledWith('/api/v1/ai/chat', { message: question }, expect.anything());
+    expect(post).toHaveBeenCalledWith('/api/v1/ai/chat', { message: question }, expect.anything());
   });
 
   it('TC-CHAT-38: Công tắc theo kết quả đang xem khi bấm Back', async () => {

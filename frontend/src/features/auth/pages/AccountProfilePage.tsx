@@ -44,6 +44,11 @@ import {
   validateDeliveryAddress,
   type DeliveryAddressParts,
 } from '@/utils/vietnamAddress';
+import {
+  getOrderStatusMeta,
+  getPaymentMethodLabel,
+  getPaymentStatusMeta,
+} from '@/utils/orderLabels';
 
 const PROFILE_FIELDS = ['profileName', 'profilePhone', ...ADDRESS_FIELDS] as const;
 const PASSWORD_FIELDS = ['currentPassword', 'newPassword', 'confirmPassword'] as const;
@@ -67,14 +72,6 @@ const VALID_TABS: AccountTabKey[] = [
   'watch-history',
   'for-you',
 ];
-
-const ORDER_STATUS_BADGE: Record<string, { label: string; cls: string }> = {
-  PENDING: { label: 'Chờ xác nhận', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
-  CONFIRMED: { label: 'Đã xác nhận', cls: 'bg-blue-50 text-smart-blue border-blue-200' },
-  SHIPPING: { label: 'Đang giao hàng', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
-  DELIVERED: { label: 'Giao thành công', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  CANCELLED: { label: 'Đã hủy', cls: 'bg-red-50 text-red-700 border-red-200' },
-};
 
 export function AccountProfilePage() {
   const navigate = useNavigate();
@@ -501,10 +498,8 @@ export function AccountProfilePage() {
               ) : (
                 <div className="space-y-3">
                   {orders.map((ord) => {
-                    const badge = ORDER_STATUS_BADGE[ord.status] || {
-                      label: ord.status,
-                      cls: 'bg-slate-100 text-slate-700 border-slate-200',
-                    };
+                    const badge = getOrderStatusMeta(ord.status);
+                    const paymentMeta = getPaymentStatusMeta(ord.payment_status);
                     return (
                       <div
                         key={ord.order_id}
@@ -513,28 +508,47 @@ export function AccountProfilePage() {
                         <div className="space-y-1">
                           <div className="flex items-center gap-2 flex-wrap">
                             <span className="font-mono font-bold text-xs text-smart-navy">
-                              #{ord.order_id}
+                              #{ord.order_code || ord.order_id}
                             </span>
-                            <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${badge.cls}`}>
+                            <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${badge.badgeClass}`}>
                               {badge.label}
                             </span>
                             <span className="text-[11px] text-slate-500">
-                              • {ord.payment_method} ({ord.payment_status})
+                              • {getPaymentMethodLabel(ord.payment_method)} ({paymentMeta.label})
                             </span>
                           </div>
                           <p className="text-xs text-slate-600">
                             Giao tới: {ord.shipping_address} • {ord.phone}
                           </p>
+                          {(ord.shipping_carrier || ord.tracking_code) && (
+                            <p className="text-xs text-slate-700 font-mono">
+                              Vận chuyển: {[ord.shipping_carrier, ord.tracking_code].filter(Boolean).join(' — ')}
+                            </p>
+                          )}
+                          {ord.status === 'CANCELLED' && ord.cancel_reason && (
+                            <p className="text-xs text-smart-red">
+                              Lý do hủy: {ord.cancel_reason}
+                            </p>
+                          )}
                           <p className="text-[11px] text-slate-400">
                             {ord.item_count} sản phẩm • Đặt lúc {ord.created_at?.replace('T', ' ')}
                           </p>
                         </div>
 
-                        <div className="text-left sm:text-right">
-                          <span className="text-xs text-slate-500 block">Tổng thanh toán</span>
-                          <span className="text-base font-black text-smart-red">
-                            {Number(ord.total_amount || 0).toLocaleString('vi-VN')} ₫
-                          </span>
+                        <div className="text-left sm:text-right space-y-1.5">
+                          <div>
+                            <span className="text-xs text-slate-500 block">Tổng thanh toán</span>
+                            <span className="text-base font-black text-smart-red">
+                              {Number(ord.total_amount || 0).toLocaleString('vi-VN')} ₫
+                            </span>
+                          </div>
+                          <Link
+                            to={`/orders/${ord.order_id}/confirmation`}
+                            className="inline-flex items-center gap-1 text-xs font-bold text-smart-blue hover:underline"
+                          >
+                            <span>Xem chi tiết</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </Link>
                         </div>
                       </div>
                     );

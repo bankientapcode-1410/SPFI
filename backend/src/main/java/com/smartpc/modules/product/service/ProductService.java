@@ -18,8 +18,10 @@ import com.smartpc.modules.product.repository.ProductRepository;
 import com.smartpc.modules.product.repository.ProductSpecifications;
 import com.smartpc.modules.product.schema.CategorySpecSchemaRegistry;
 import com.smartpc.modules.product.schema.FieldDefinition;
+import com.smartpc.modules.product.search.ElasticsearchProductSearchService;
 import com.smartpc.modules.product.validator.ProductFilterValidator;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -41,6 +43,13 @@ public class ProductService {
     private final ProductListCacheManager listCache;
     private final ProductMapper productMapper;
     private final CategorySpecSchemaRegistry schemaRegistry;
+
+    @Autowired(required = false)
+    private ElasticsearchProductSearchService esSearchService;
+
+    public void setEsSearchService(ElasticsearchProductSearchService esSearchService) {
+        this.esSearchService = esSearchService;
+    }
 
     @Transactional(readOnly = true)
     public PageResponse<ProductSummaryDTO> getFilteredProducts(ProductFilterCriteria criteria, Pageable pageable) {
@@ -91,7 +100,7 @@ public class ProductService {
         return response;
     }
 
-    /** Có từ khóa thì tìm sản phẩm khớp đủ mọi từ trước, không có mới nới điều kiện (DD-UC1-SEARCH-MODE Mục 4.3). */
+    /** Có từ khóa thì thử Elasticsearch Fuzzy Search trước, lỗi hoặc index rỗng thì fallback về MySQL (DD-UC1-ES-FUZZY-SEARCH). */
     private Page<Product> findPage(ProductFilterCriteria criteria, PageRequest pageRequest) {
         String search = criteria.getSearch();
         if (search == null || search.isBlank()) {
@@ -99,8 +108,18 @@ public class ProductService {
         }
 
         ProductKeywordQuery keywords = ProductKeywordQuery.parse(search, criteria.getCategory());
-        Specification<Product> filters = ProductSpecifications.of(criteria.toBuilder().search(null).build());
+        if (!keywords.hasCondition() && keywords.optionalTerms().isEmpty()) {
+            return Page.empty(pageRequest);
+        }
 
+        if (esSearchService != null) {
+            Optional<Page<Product>> esPage = esSearchService.search(criteria, keywords, pageRequest);
+            if (esPage.isPresent()) {
+                return esPage.get();
+            }
+        }
+
+        Specification<Product> filters = ProductSpecifications.of(criteria.toBuilder().search(null).build());
         Page<Product> matches = productRepository.findAll(filters.and(keywords.matchingAll()), pageRequest);
         if (matches.getTotalElements() > 0 || !keywords.canRelax()) {
             return matches;
