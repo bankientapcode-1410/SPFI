@@ -1,6 +1,12 @@
 import React from 'react';
 import type { OrderResponseDTO } from '../types/checkout.types';
 import { PrintPreviewModal } from '@/components/PrintPreviewModal';
+import { downloadOrderInvoicePdf } from '../utils/orderInvoicePdf';
+import {
+  formatOrderDateTime,
+  getPaymentMethodLabel,
+  getPaymentStatusMeta,
+} from '@/utils/orderLabels';
 
 export interface OrderPrintInvoiceModalProps {
   isOpen: boolean;
@@ -19,25 +25,28 @@ export const OrderPrintInvoiceModal: React.FC<OrderPrintInvoiceModalProps> = ({
   order,
   onClose,
 }) => {
+  const paymentSummary = `${getPaymentMethodLabel(order.payment_method)} (${getPaymentStatusMeta(order.payment_status).label})`;
+
   return (
     <PrintPreviewModal
       isOpen={isOpen}
       title={`Phiếu Xác Nhận & Hóa Đơn Đơn Hàng #${order.order_code}`}
-      printButtonLabel="In hóa đơn"
+      printButtonLabel="Tải xuống PDF"
       closeAriaLabel="Đóng cửa sổ in"
-      documentTitle={`Hoa-don-SmartPC-${order.order_code}`}
+      documentTitle={`Hoa-don-MTPC-${order.order_code}`}
       titleId="order-print-invoice-title"
       maxWidthClassName="max-w-3xl"
       modalTestId="order-print-invoice-modal"
       printButtonTestId="order-print-trigger-btn"
       closeButtonTestId="order-print-close-btn"
+      onDownloadPdf={() => downloadOrderInvoicePdf(order)}
       onClose={onClose}
     >
       <div className="space-y-4 text-xs sm:text-sm text-slate-700">
         <div className="print-avoid-break flex flex-col sm:flex-row print:flex-row sm:items-center print:items-center justify-between gap-2 pb-4 border-b-2 border-slate-200">
           <div>
             <div className="text-xl font-black text-smart-navy">
-              Smart<span className="text-smart-blue">PC</span> Vietnam
+              MT<span className="text-smart-blue">PC</span> Vietnam
             </div>
             <div className="text-xs text-slate-500">
               Hotline: 1900 8899 • Bảo hành 36T 1 đổi 1 tận nơi
@@ -51,7 +60,7 @@ export const OrderPrintInvoiceModal: React.FC<OrderPrintInvoiceModalProps> = ({
               Mã đơn: #{order.order_code}
             </h2>
             <div className="text-xs text-slate-500">
-              Ngày đặt: {order.created_at}
+              Ngày đặt: {formatOrderDateTime(order.created_at)}
             </div>
           </div>
         </div>
@@ -67,7 +76,7 @@ export const OrderPrintInvoiceModal: React.FC<OrderPrintInvoiceModalProps> = ({
             <strong>Địa chỉ:</strong> {order.shipping_address}
           </div>
           <div>
-            <strong>Thanh toán:</strong> {order.payment_method} ({order.payment_status})
+            <strong>Thanh toán:</strong> {paymentSummary}
           </div>
           {order.vnp_transaction_no && (
             <div>

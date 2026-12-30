@@ -1,51 +1,59 @@
-# THIẾT KẾ CHI TIẾT: CHUẨN HÓA XEM TRƯỚC & IN ẤN (A4 PORTAL PRINT ISOLATION)
+# THIẾT KẾ CHI TIẾT: CHUẨN HÓA XEM TRƯỚC A4 & XUẤT PDF VECTOR DÙNG CHUNG
 
-* **Mã tài liệu:** `DD-FRONTEND-PRINT-PREVIEW` — **Phiên bản:** `v1.0`
-* **Trạng thái:** Đã triển khai (2026-12-26)
-* **Thư mục Frontend:** `frontend/src/components/`, `frontend/src/index.css`, `frontend/src/features/checkout/components/`, `frontend/src/features/pc-builder/components/`, `frontend/src/features/ai-chat/components/`
+* **Mã tài liệu:** `DD-FRONTEND-PRINT-PREVIEW` — **Phiên bản:** `v2.0`
+* **Trạng thái:** Đã triển khai (2026-12-27)
+* **Thư mục Frontend:** `frontend/src/utils/pdf/`, `frontend/src/components/`, `frontend/src/features/checkout/`, `frontend/src/features/pc-builder/`, `frontend/src/features/ai-chat/components/`, `frontend/src/index.css`
 * **Package Backend:** Không thay đổi
-* **Use-Case liên quan:** `UC2` (PC Builder — `7.5.6`), `UC4` (Checkout Confirmation — `7.7.5`), và toàn bộ giao diện (dùng chung cho mọi phiếu in sau này)
-* **DD Check:** `DD Check: PASS (2026-12-26) — đã đối chiếu: sdd.md, dd-uc2-add-to-cart.md, dd-uc4-order-confirmation-email.md, AGENTS.md §4 & §8, code hiện tại`
+* **Use-Case liên quan:** `UC2` (PC Builder — `7.5.6`), `UC4` (Checkout Confirmation — `7.7.5`), và quy chuẩn bắt buộc cho mọi tính năng in/xuất phiếu về sau (`.agents/rules/pdf-print-export-standard.md`, `AGENTS.md` §10)
+* **Mở rộng:** `SmartPcPdfDocumentConfig` có thêm `tableTitle`, `sections` (tùy chọn, nhiều bảng trong một PDF) theo [DD-UC8](dd-uc8-dashboard-analytics.md) §5.6; cấu hình cũ không đổi
+* **DD Check:** `DD Check: PASS (2026-12-27) — đã đối chiếu: sdd.md, dd-uc2-add-to-cart.md, dd-uc4-order-confirmation-email.md, dd-frontend-ui-standards.md, AGENTS.md §4/§8/§10/§11, code hiện tại`
 
 ---
 
 ## 1. Tổng quan Phân hệ & Mục tiêu Kỹ thuật
 
-### 1.1. Kết quả rà soát toàn bộ codebase
+### 1.1. Hiện trạng & Lý do nâng cấp `v1.0` → `v2.0`
 
-Đã quét toàn bộ các file `.tsx` / `.ts` trong `frontend/src/` và `backend/src/` cho từ khóa `window.print`, `@media print`, `print:`, `no-print`, `Printer`, `pdf`, `export`, `invoice`, `quotation`, `hóa đơn`, `báo giá`, `phiếu in`:
-
-| Vị trí | Hiện trạng | Lỗi khi in / `Ctrl+P` |
+| Vị trí | Hiện trạng (`v1.0`) | Nâng cấp (`v2.0`) |
 |---|---|---|
-| `OrderPrintInvoiceModal.tsx` (từ `OrderConfirmationPage.tsx`) | Modal `fixed inset-0` nằm trong `#root`, không có `@media print` cô lập | In nguyên cả `OrderConfirmationPage`, `Header`, `Footer`, `AIChatWidget` và lớp nền mờ phía sau; mất màu nền; thiếu quy tắc phân trang bảng |
-| `BuilderPrintSheetModal.tsx` (từ `PCBuilderPage.tsx` qua `BuilderBottomBar.tsx`) | `<style>` inline dùng `body * { visibility: hidden !important }` và `#smartpc-print-sheet { position: fixed !important }` | Trang nền vẫn chiếm chiều cao gây trang trắng thừa; `position: fixed` cắt cụt / lặp khi danh sách dài nhiều trang; `backdrop-blur-xs` ảnh hưởng stacking context; `md:grid-cols-2` gập về 1 cột trên bề rộng vùng in A4 (~703px < 768px); `overflow-x-auto` có nguy cơ cắt cột bảng |
-| `AIChatWidget.tsx` | Nút nổi mở chat và hộp thoại chat dùng `fixed bottom-6 right-6 z-50` không có `print:hidden` | Khi bấm `Ctrl+P` ở trang thường bị nút/hộp chat nổi đè lên nội dung in |
-| Backend & các feature khác (`admin/orders`, `account`, `cart`, `product-catalog`) | Không tồn tại modal/endpoint in, xuất PDF hay biên lai khác | Không phát sinh sửa đổi ngoài phạm vi |
+| `PrintPreviewModal.tsx` | Nút hành động chính gọi `window.print()` và dựa vào hộp thoại in của trình duyệt | Đổi thành `onDownloadPdf`: bấm mở modal xem trước từ trang nghiệp vụ → bấm `"Tải xuống PDF"` trong modal sinh & tải ngay file `.pdf` vector; giữ `@media print` portal chỉ làm fallback `Ctrl+P` |
+| `OrderPrintInvoiceModal.tsx` (từ `OrderConfirmationPage.tsx`) | Hiển thị raw enum `${order.payment_method} (${order.payment_status})`; nút in gọi `window.print()` | Dùng nhãn tiếng Việt từ `orderLabels.ts` đồng nhất cả Preview lẫn PDF; tải ngay `Hoa-don-MTPC-<order_code>.pdf` |
+| `BuilderPrintSheetModal.tsx` (từ `PCBuilderPage.tsx` qua `BuilderBottomBar.tsx`) | Nút in gọi `window.print()` | Giữ nguyên logic `evaluation === null` (`Chưa đánh giá tương thích`, `—`) và chân trang `MTPC Vietnam`; tải ngay `Bao-gia-cau-hinh-PC-MTPC.pdf` |
+| `AIChatWidget.tsx` & `index.css` | Có `print:hidden` và `@media print` portal isolation | Giữ nguyên làm dự phòng khi người dùng nhấn `Ctrl+P` thủ công |
+| Backend & màn hình khác | Chưa có API/modal PDF khác (`Account`, `Admin Orders` ngoài phạm vi đợt này theo quyết định User `3.A`) | Không thay đổi Backend |
 
-### 1.2. Mục tiêu Kỹ thuật
-* Kết quả in và **Save as PDF** khớp **1:1 với khung preview A4**: chỉ in duy nhất nội dung tài liệu, không dính `Header`, `Footer`, trang nền, `AIChatWidget`, thanh công cụ hay lớp nền mờ.
-* Không sinh trang trắng thừa; danh sách linh kiện dài tự động phân trang tự nhiên, lặp lại `<thead>` ở mỗi trang mới và không cắt ngang dòng `<tr>`.
-* Giữ nguyên màu nền, badge, đường viền và bố cục 2 cột trên khổ giấy A4 (`@page`, `print-color-adjust: exact`, các lớp `print:` tương ứng).
-* Hoạt động đồng nhất cả khi bấm nút **In** trong modal lẫn khi bấm `Ctrl+P` trong lúc modal preview đang mở.
-* Tách thành component dùng chung `PrintPreviewModal` để mọi chức năng in trong tương lai tái sử dụng mà không lặp lại CSS.
+### 1.2. Mục tiêu Kỹ thuật (theo quyết định User: `1.A`, `2.A`, `3.A`)
+* **Luồng UX 2 bước đồng nhất:** Bấm nút `"In ..."` trên trang → mở modal xem trước A4 (`PrintPreviewModal`) → bấm `"Tải xuống PDF"` sinh và tải ngay `.pdf`, **không gọi `window.print()`** từ nút hành động.
+* **PDF vector sắc nét, có tiếng Việt chuẩn offline:** Dùng `jsPDF` + `jspdf-autotable` kèm font TrueType Apache-2.0 `Roboto` Regular & Bold (hỗ trợ đầy đủ dấu tiếng Việt và ký hiệu `₫`), nhúng dưới dạng module lazy-load — không gọi CDN ngoài, không làm nặng bundle khởi đầu.
+* **Tái sử dụng toàn cục:** Mọi chức năng in trong tương lai chỉ cần viết 1 mapper nhỏ sang `SmartPcPdfDocumentConfig` và truyền `onDownloadPdf` vào `PrintPreviewModal`.
+* **Chịu lỗi & an toàn tên file:** Trạng thái loading `"Đang tạo PDF..."`, báo lỗi inline `role="alert"` mà không đóng modal, chuẩn hóa `\u00A0` trong tiền tệ và làm sạch tên file chống ký tự đặc biệt / path traversal.
 
 ### 1.3. Cấu trúc File
 
 ```text
-frontend/src/
-├── index.css                                                       # SỬA: thêm @page và @media print cô lập portal
-├── components/
-│   ├── PrintPreviewModal.tsx                                       # MỚI: modal xem trước & in A4 dùng createPortal
-│   └── PrintPreviewModal.test.tsx                                  # MỚI: kiểm thử portal, body class, document.title, phím Escape, CSS & AIChatWidget
-├── features/
-│   ├── checkout/
-│   │   ├── components/OrderPrintInvoiceModal.tsx                   # SỬA: dùng PrintPreviewModal, khóa layout A4, bổ sung phí ship & thông tin thanh toán
-│   │   └── pages/OrderConfirmationPage.test.tsx                    # SỬA: kiểm chứng portal, body.smartpc-print-active và dọn dẹp khi đóng
-│   ├── pc-builder/
-│   │   └── components/
-│   │       ├── BuilderPrintSheetModal.tsx                          # SỬA: bỏ <style> inline cũ, dùng PrintPreviewModal, khóa layout A4, dọn chữ chân trang
-│   │       └── BuilderPrintSheetModal.test.tsx                     # SỬA: kiểm chứng portal, không còn <style> visibility/fixed, gọi window.print()
-│   └── ai-chat/components/AIChatWidget.tsx                         # SỬA: thêm print:hidden cho launcher & popup chat
+frontend/
+├── package.json                                                      # SỬA: thêm jspdf, jspdf-autotable
+└── src/
+    ├── index.css                                                     # GIỮ: @page & @media print fallback Ctrl+P
+    ├── components/
+    │   ├── PrintPreviewModal.tsx                                     # SỬA: thay window.print() bằng onDownloadPdf, loading & lỗi inline
+    │   └── PrintPreviewModal.test.tsx                                # SỬA: kiểm chứng onDownloadPdf, không gọi window.print(), loading, lỗi, Ctrl+P fallback
+    ├── utils/pdf/
+    │   ├── smartPcPdf.ts                                             # MỚI: engine xuất A4 vector dùng chung (sanitizePdfFilename, formatPdfVnd, generateAndDownloadSmartPcPdf)
+    │   ├── vietnameseFont.ts                                         # MỚI: đăng ký font Roboto Regular & Bold vào jsPDF instance
+    │   ├── fonts/
+    │   │   ├── robotoRegularBase64.ts                                # MỚI: dữ liệu base64 TTF Roboto-Regular (Apache-2.0, lazy-chunked)
+    │   │   └── robotoBoldBase64.ts                                   # MỚI: dữ liệu base64 TTF Roboto-Bold (Apache-2.0, lazy-chunked)
+    │   └── smartPcPdf.test.ts                                        # MỚI: unit test font tiếng Việt, bảng nhiều trang, sanitize tên file, %PDF-
+    └── features/
+        ├── checkout/
+        │   ├── utils/orderInvoicePdf.ts                              # MỚI: mapper OrderResponseDTO → SmartPcPdfDocumentConfig
+        │   ├── components/OrderPrintInvoiceModal.tsx                 # SỬA: gắn onDownloadPdf, nhãn "Tải xuống PDF", nhãn thanh toán tiếng Việt
+        │   └── pages/OrderConfirmationPage.test.tsx                  # SỬA: kiểm chứng tải PDF thay vì window.print(), cập nhật nhãn tiếng Việt
+        └── pc-builder/
+            ├── utils/builderQuotePdf.ts                              # MỚI: mapper coreSlots/peripherals/evaluation → SmartPcPdfDocumentConfig
+            ├── components/BuilderPrintSheetModal.tsx                 # SỬA: gắn onDownloadPdf, nhãn "Tải xuống PDF"
+            └── components/BuilderPrintSheetModal.test.tsx            # SỬA: kiểm chứng tải PDF thay vì window.print(), giữ TC-UC2-67
 ```
 
 ---
@@ -54,27 +62,17 @@ frontend/src/
 
 ```mermaid
 classDiagram
-    class PrintPreviewModalProps {
+    class PrintPreviewModal {
         +boolean isOpen
         +string title
         +string printButtonLabel
         +string closeAriaLabel
         +string documentTitle
-        +string sheetId
-        +string titleId
-        +string maxWidthClassName
-        +string modalTestId
-        +string printButtonTestId
-        +string closeButtonTestId
+        +onDownloadPdf() Promise~void~ | void
         +onClose() void
-        +ReactNode children
-    }
-
-    class PrintPreviewModal {
-        -number activePrintModalsCount
-        -syncDocumentTitle(active) void
-        -handlePrint() void
-        +render() ReactPortal | null
+        -boolean isDownloading
+        -string downloadError
+        -handleDownloadClick() Promise~void~
     }
 
     class OrderPrintInvoiceModal {
@@ -91,21 +89,47 @@ classDiagram
         +onClose() void
     }
 
-    class PrintStyles {
-        <<index.css>>
-        +@page A4 portrait 12mm
-        +body.smartpc-print-active
-        +.smartpc-print-portal
-        +.smartpc-print-dialog
-        +.smartpc-print-sheet
-        +.smartpc-print-toolbar
-        +.print-avoid-break
+    class OrderInvoicePdf {
+        <<orderInvoicePdf.ts>>
+        +buildOrderInvoicePdfConfig(order) SmartPcPdfDocumentConfig
+        +downloadOrderInvoicePdf(order) Promise~void~
     }
 
-    PrintPreviewModal ..> PrintPreviewModalProps
+    class BuilderQuotePdf {
+        <<builderQuotePdf.ts>>
+        +buildBuilderQuotePdfConfig(input) SmartPcPdfDocumentConfig
+        +downloadBuilderQuotePdf(input) Promise~void~
+    }
+
+    class SmartPcPdfEngine {
+        <<smartPcPdf.ts>>
+        +sanitizePdfFilename(name) string
+        +formatPdfVnd(amount) string
+        +buildSmartPcPdf(config) Promise~jsPDF~
+        +generateAndDownloadSmartPcPdf(config) Promise~void~
+    }
+
+    class VietnameseFontLoader {
+        <<vietnameseFont.ts>>
+        +FONT_FAMILY = "Roboto"
+        +registerVietnameseFonts(doc) Promise~void~
+    }
+
+    class JsPdfLib {
+        <<jsPDF + jspdf-autotable>>
+        +autoTable(doc, options)
+        +save(filename)
+        +output(type)
+    }
+
     OrderPrintInvoiceModal --> PrintPreviewModal : wraps invoice A4
-    BuilderPrintSheetModal --> PrintPreviewModal : wraps quotation A4
-    PrintPreviewModal ..> PrintStyles : mounts portal under body
+    OrderPrintInvoiceModal ..> OrderInvoicePdf : onDownloadPdf
+    BuilderPrintSheetModal --> PrintPreviewModal : wraps quote A4
+    BuilderPrintSheetModal ..> BuilderQuotePdf : onDownloadPdf
+    OrderInvoicePdf ..> SmartPcPdfEngine : uses
+    BuilderQuotePdf ..> SmartPcPdfEngine : uses
+    SmartPcPdfEngine ..> VietnameseFontLoader : dynamic import
+    SmartPcPdfEngine ..> JsPdfLib : dynamic import
 ```
 
 ---
@@ -116,154 +140,120 @@ classDiagram
 sequenceDiagram
     autonumber
     actor U as Người dùng
+    participant Page as OrderConfirmationPage / PCBuilderPage
     participant M as OrderPrintInvoiceModal / BuilderPrintSheetModal
     participant P as PrintPreviewModal
-    participant DOM as document.body & CSS @media print
-    participant B as Trình duyệt (Print Engine)
+    participant Mapper as orderInvoicePdf / builderQuotePdf
+    participant Engine as smartPcPdf.ts
+    participant Lib as jsPDF + autoTable + Roboto TTF
 
-    U->>M: Bấm "In hóa đơn" / "In báo giá"
-    M->>P: isOpen = true, documentTitle, children
-    P->>DOM: createPortal(<.smartpc-print-portal>, document.body)
-    P->>DOM: activePrintModalsCount++ → add class "smartpc-print-active"
-    U->>P: Bấm nút In (hoặc Ctrl+P)
-    alt Bấm nút In
-        P->>DOM: Lưu title gốc, đặt document.title = documentTitle
-        P->>B: window.print()
-    else Bấm Ctrl+P
-        B->>P: Sự kiện beforeprint
-        P->>DOM: Lưu title gốc, đặt document.title = documentTitle
+    U->>Page: Bấm "In hóa đơn / Đơn hàng" hoặc "In báo giá"
+    Page->>M: isOpen = true
+    M->>P: Mount portal A4 preview (body.smartpc-print-active)
+    U->>P: Bấm "Tải xuống PDF"
+    P->>P: setIsDownloading(true), setDownloadError(null)
+    P->>Mapper: await onDownloadPdf()
+    Mapper->>Engine: generateAndDownloadSmartPcPdf(config)
+    Engine->>Lib: Dynamic import("jspdf"), import("jspdf-autotable"), registerVietnameseFonts()
+    Lib-->>Engine: Vector PDF engine sẵn sàng (font Roboto Regular/Bold)
+    alt Sinh PDF thành công
+        Engine->>Engine: Vẽ header MTPC Vietnam, info box, autoTable, totals & footer Trang X/Y
+        Engine->>Lib: doc.save(sanitizePdfFilename(config.filename))
+        Lib-->>U: Trình duyệt tải ngay file .pdf về máy
+        P->>P: setIsDownloading(false) (modal vẫn mở để xem lại)
+    else Lỗi sinh PDF
+        Engine-->>P: Throw Error
+        P->>P: setDownloadError("Không thể tạo file PDF. Vui lòng thử lại.")
+        P->>P: setIsDownloading(false) (giữ modal mở, hiện banner role="alert")
     end
-    B->>DOM: Áp dụng @page (A4 portrait, 12mm) + @media print
-    Note over DOM: Ẩn mọi phần tử con trực tiếp của body khác .smartpc-print-portal (#root)<br/>Flatten .smartpc-print-portal / .smartpc-print-dialog / .smartpc-print-sheet sang position: static<br/>Ẩn .smartpc-print-toolbar và .no-print, bật print-color-adjust: exact
-    B-->>U: Bản xem trước / in chỉ có đúng tờ A4, phân trang chuẩn
-    B->>P: Kết thúc in (afterprint / finally)
-    P->>DOM: Khôi phục document.title gốc
-    U->>P: Đóng (nút Đóng / phím Escape / click backdrop)
-    P->>DOM: activePrintModalsCount-- → remove class "smartpc-print-active" khi = 0
 ```
 
 ---
 
-## 4. Thiết kế Chi tiết Logic & CSS Nội bộ
+## 4. Thiết kế Chi tiết Logic & Thuật toán Nội bộ
 
-### 4.1. `PrintPreviewModal.tsx` (Portal & Lifecycle)
-* **Render qua Portal:** Khi `isOpen === false` (hoặc `typeof document === 'undefined'`), trả về `null` và không tác động lên `document.body`. Khi mở, dùng `createPortal(..., document.body)` gắn lớp `.smartpc-print-portal` trực tiếp dưới `document.body` (tách khỏi `#root`).
-* **Ref-counting class `smartpc-print-active`:** Duy trì biến đếm cấp module `activePrintModalsCount`. Trong `useEffect([isOpen])`:
-  * Tăng `activePrintModalsCount` và thêm `document.body.classList.add('smartpc-print-active')`.
-  * Trong cleanup (đóng hoặc unmount): giảm `activePrintModalsCount = Math.max(0, activePrintModalsCount - 1)`; chỉ khi về `0` mới gỡ class `smartpc-print-active`.
-* **Quản lý `document.title` khi in / Save as PDF:**
-  * Dùng `originalTitleRef` để lưu tiêu đề ban đầu một lần trước khi ghi đè (`beforeprint` hoặc ngay trước `window.print()`), và khôi phục trong `afterprint` lẫn khối `finally` (trường hợp môi trường mock/sync `window.print()` không phát sự kiện `afterprint`).
-  * Khôi phục ngay nếu modal unmount trong lúc đang in.
-* **Điều khiển & Accessibility:**
-  * `role="dialog"`, `aria-modal="true"`, `aria-labelledby={titleId}`.
-  * Phím `Escape` gọi `onClose()`.
-  * Click trực tiếp lên backdrop (`e.target === e.currentTarget`) gọi `onClose()`; click bên trong `.smartpc-print-dialog` không đóng modal.
-  * Giá trị mặc định cho props tùy chọn: `maxWidthClassName = 'max-w-4xl'`, `titleId = 'smartpc-print-dialog-title'`.
-
-### 4.2. Quy tắc `@page` & `@media print` trong `frontend/src/index.css`
-```css
-@page {
-  size: A4 portrait;
-  margin: 12mm;
+### 4.1. Hợp đồng `smartPcPdf.ts` (Shared PDF Toolkit)
+```ts
+export interface PdfKeyValueItem {
+  label: string;
+  value: string;
+  fullWidth?: boolean;
 }
 
-@media print {
-  html,
-  body {
-    background: #ffffff !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    height: auto !important;
-    min-height: 0 !important;
-    overflow: visible !important;
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
-  }
+export interface PdfTableColumn {
+  header: string;
+  width?: number; // mm
+  align?: 'left' | 'center' | 'right';
+}
 
-  /* Cô lập tuyệt đối nội dung preview khi có PrintPreviewModal đang mở */
-  body.smartpc-print-active > :not(.smartpc-print-portal) {
-    display: none !important;
-  }
+export interface PdfSummaryLine {
+  label: string;
+  value: string;
+  emphasis?: 'normal' | 'success' | 'total';
+}
 
-  .smartpc-print-portal {
-    position: static !important;
-    inset: auto !important;
-    display: block !important;
-    width: 100% !important;
-    height: auto !important;
-    padding: 0 !important;
-    margin: 0 !important;
-    background: #ffffff !important;
-    overflow: visible !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-  }
+export interface PdfBannerNote {
+  text: string;
+  tone: 'info' | 'warning' | 'danger' | 'success';
+}
 
-  .smartpc-print-dialog {
-    position: static !important;
-    width: 100% !important;
-    max-width: none !important;
-    max-height: none !important;
-    overflow: visible !important;
-    margin: 0 !important;
-    border: none !important;
-    border-radius: 0 !important;
-    box-shadow: none !important;
-    background: #ffffff !important;
-  }
-
-  .smartpc-print-sheet {
-    padding: 0 !important;
-  }
-
-  .smartpc-print-toolbar,
-  .no-print {
-    display: none !important;
-  }
-
-  .smartpc-print-portal table {
-    width: 100% !important;
-    border-collapse: collapse !important;
-  }
-
-  .smartpc-print-portal thead {
-    display: table-header-group;
-  }
-
-  .smartpc-print-portal tfoot {
-    display: table-row-group;
-  }
-
-  .smartpc-print-portal tr,
-  .print-avoid-break {
-    break-inside: avoid;
-    page-break-inside: avoid;
-  }
+export interface SmartPcPdfDocumentConfig {
+  filename: string;
+  documentTitle: string;
+  subtitleLines: string[];
+  infoItems: PdfKeyValueItem[];
+  banners?: PdfBannerNote[];
+  columns: PdfTableColumn[];
+  rows: Array<Array<string | number>>;
+  summaryLines: PdfSummaryLine[];
+  footerNote?: string;
 }
 ```
-* **Lý do dùng `display: none !important` thay vì `visibility: hidden`:** Loại bỏ hoàn toàn chiều cao của `#root` (`Header`, trang nền, `Footer`, `AIChatWidget`) khỏi layout phân trang, tránh trang trắng thừa.
-* **Lý do dùng `position: static !important` thay vì `position: fixed`:** Cho phép nội dung dài tự chảy qua trang 2, 3... mà không bị cắt cụt hay lặp lại đè lên nhau.
-* **Lý do giữ `tfoot` là `table-row-group`:** Dòng tổng cộng chỉ xuất hiện một lần ở cuối bảng thay vì lặp lại ở cuối mọi trang.
+* **Thông số trang A4:** `orientation: 'portrait'`, `unit: 'mm'`, `format: 'a4'` (210 × 297 mm), lề trái/phải `14mm` (`contentWidth = 182mm`), lề trên `14mm`, lề dưới dành cho footer `16mm`.
+* **Thứ tự vẽ:**
+  1. **Brand Header:** Chữ `MT` (`#1a2332`, Bold 18pt) + `PC` (`#1a44d8`, Bold 18pt) + `Vietnam` (`#1a2332`, Bold 14pt), dòng phụ `Hotline: 1900 8899 • Bảo hành 36T 1 đổi 1 tận nơi` (`#64748b`, 8.5pt). Bên phải (căn phải): `documentTitle` (Bold 12pt, `#1a2332`) và `subtitleLines` (8.5pt, `#475569`). Đường kẻ ngang `#e2e8f0` dưới header.
+  2. **Info Box 2 cột:** Nền `#f8fafc`, viền `#e2e8f0`, bo góc nhẹ `2mm`. Item có `fullWidth: true` chiếm trọn 2 cột; tự động tính chiều cao dòng bằng `splitTextToSize` cho địa chỉ dài.
+  3. **Banners (tùy chọn):** Hộp màu theo `tone` (`info`: `#eff6ff`/`#1e3a8a`, `warning`: `#fffbeb`/`#92400e`, `danger`: `#fef2f2`/`#991b1b`, `success`: `#ecfdf5`/`#065f46`), dùng cho trạng thái tương thích PC Builder, cảnh báo mua lẻ, v.v.
+  4. **Bảng `autoTable`:** `headStyles` nền `#f1f5f9`, chữ `#334155`, Bold 8.5pt; `bodyStyles` 8.5pt, `rowPageBreak: 'avoid'`, `showHead: 'everyPage'`, viền `#e2e8f0`, `margin: { left: 14, right: 14, bottom: 20 }`.
+  5. **Khối Summary:** Đặt dưới `lastAutoTable.finalY + 6`. Nếu `y + summaryHeight > pageHeight - 20`, tự gọi `doc.addPage()` để không bao giờ đè lên footer. Dòng `total` dùng Bold 11pt màu `#dc2626` (`smart-red`).
+  6. **Footer mọi trang:** Lặp từ trang `1..totalPages`: đường kẻ mảnh `#e2e8f0`, bên trái là `footerNote || 'MTPC Vietnam'`, bên phải là `Trang {i} / {totalPages}` (8pt, `#64748b`).
+* **`sanitizePdfFilename(rawName: string): string`:** Loại bỏ ký tự đường dẫn (`..`, `/`, `\`) và ký tự cấm trên Windows (`: * ? " < > |`), thay khoảng trắng bằng `-`, cắt gọn còn ≤ 100 ký tự, đảm bảo kết thúc bằng `.pdf` (fallback `'MTPC-document.pdf'` nếu rỗng).
+* **`formatPdfVnd(amount: number): string`:** Dùng `new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(Number(amount ?? 0))` và **luôn `.replace(/\u00A0|\u202F/g, ' ')`** để tránh lỗi glyph khoảng trắng hẹp/không ngắt trong PDF.
 
-### 4.3. Đồng bộ từng Component
-* **`BuilderPrintSheetModal.tsx`:**
-  * Xóa hoàn toàn thẻ `<style>` inline cũ (`visibility: hidden` / `position: fixed`).
-  * Bọc nội dung trong `PrintPreviewModal` với `sheetId="smartpc-print-sheet"`, `titleId="builder-print-sheet-title"`, `title="Xem trước Bảng Báo Giá Cấu Hình PC (Chuẩn A4)"`, `printButtonLabel="In bảng báo giá"`, `closeAriaLabel="Đóng bảng báo giá"`, `documentTitle="Bao-gia-cau-hinh-PC-SmartPC"`, giữ nguyên `data-testid`: `builder-print-sheet-modal`, `print-sheet-trigger-btn`, `print-sheet-close-btn`, `print-sheet-total-price`.
-  * Khóa bố cục A4 khi in: header dùng `print:flex-row print:items-start`, cột tiêu đề phải dùng `print:text-right`, cụm trạng thái & công suất đổi `md:grid-cols-2` → `sm:grid-cols-2 print:grid-cols-2`, wrapper bảng thêm `print:overflow-visible print:rounded-lg`, các khối header/summary/tfoot/footer gắn `print-avoid-break`.
-  * Giữ nguyên logic trạng thái chưa kiểm tra (`evaluation === null` hiện `Chưa đánh giá tương thích` và `—`).
-  * Dọn chữ chân trang `SmartPC AI Compatibility Engine` → `SmartPC Vietnam` (tuân thủ `AGENTS.md` §8).
-* **`OrderPrintInvoiceModal.tsx`:**
-  * Bọc nội dung trong `PrintPreviewModal` với `maxWidthClassName="max-w-3xl"`, `title="Phiếu Xác Nhận & Hóa Đơn Đơn Hàng #<order_code>"`, `printButtonLabel="In hóa đơn"`, `closeAriaLabel="Đóng cửa sổ in"`, `documentTitle="Hoa-don-SmartPC-<order_code>"`, giữ nguyên `data-testid`: `order-print-invoice-modal`, `order-print-trigger-btn`, bổ sung `order-print-close-btn`.
-  * Khóa bố cục A4 khi in: header dùng `print:flex-row print:items-center`, thông tin mã đơn dùng `print:text-right`, khung thông tin khách hàng dùng `print:grid-cols-2` & địa chỉ `print:col-span-2`, wrapper bảng (nếu có) dùng `print:overflow-visible`, các khối đầu/khách/tổng cộng gắn `print-avoid-break`.
-  * Hiển thị nhất quán giữa preview và bản in: bổ sung thông tin thanh toán (`payment_method`, `payment_status`, và `vnp_transaction_no` nếu có) cùng dòng phí vận chuyển (khi `order.shipping_fee > 0`) để tổng tiền khớp tuyệt đối.
-* **`AIChatWidget.tsx`:**
-  * Thêm class `print:hidden` cho wrapper nút mở chat nổi và khung chat popup để khi bấm `Ctrl+P` ở trang thường không bị nút/hộp chat nổi che lên bản in.
+### 4.2. Font Unicode Tiếng Việt (`vietnameseFont.ts`)
+* Dùng **Roboto Regular & Bold (TTF, giấy phép Apache-2.0)** chuyển sang base64 và lưu tại `frontend/src/utils/pdf/fonts/robotoRegularBase64.ts` và `robotoBoldBase64.ts`.
+* `registerVietnameseFonts(doc)` nạp động hai file base64 bằng `Promise.all([import('./fonts/robotoRegularBase64'), import('./fonts/robotoBoldBase64')])`, gọi `doc.addFileToVFS('Roboto-Regular.ttf', ...)`, `doc.addFont('Roboto-Regular.ttf', 'Roboto', 'normal')` và tương tự cho `Roboto-Bold.ttf` (`'bold'`), rồi đặt `doc.setFont('Roboto', 'normal')`.
+* Đảm bảo hiển thị đầy đủ nguyên âm tiếng Việt có dấu (`ă â đ ê ô ơ ư` + 5 thanh điệu) và ký hiệu `₫`, hoạt động offline cả trên trình duyệt và môi trường kiểm thử Vitest.
 
-### 4.4. Chính sách Null-safety & Fallback
-* `documentTitle` tùy chọn: nếu không truyền hoặc rỗng thì không đổi `document.title`.
-* `order.voucher_code` null/rỗng: không hiện dấu ngoặc trống ở dòng giảm giá.
-* `order.shipping_fee` không lớn hơn `0`: không hiển thị dòng phí vận chuyển thừa.
-* Trong `PrintPreviewModal`, `typeof document === 'undefined'` trả về `null` an toàn khi chạy SSR/non-DOM.
+### 4.3. `PrintPreviewModal.tsx` (Chuyển sang `onDownloadPdf`)
+* **Thay đổi props:** Bổ sung `onDownloadPdf: () => Promise<void> | void` (bắt buộc). Giữ nguyên toàn bộ props hiện có (`isOpen`, `title`, `printButtonLabel`, `closeAriaLabel`, `documentTitle`, `sheetId`, `titleId`, `maxWidthClassName`, `modalTestId`, `printButtonTestId`, `closeButtonTestId`, `onClose`, `children`).
+* **Click nút hành động chính (`handleDownloadClick`):**
+  * Không gọi `window.print()`. Chặn double-click khi `isDownloading === true`.
+  * Bật `isDownloading = true`, xóa `downloadError`, `await onDownloadPdf()`.
+  * Khi lỗi: bắt exception và đặt `downloadError = 'Không thể tạo file PDF. Vui lòng thử lại.'`, giữ modal mở và hiển thị thanh báo lỗi `role="alert"` ngay dưới toolbar (gắn `no-print`).
+  * Reset `downloadError` và `isDownloading` khi modal đóng (`isOpen === false`).
+* **Icon & Nhãn trạng thái:** Icon `Download` (khi chờ) / `Loader2 animate-spin` + `"Đang tạo PDF..."` (khi đang xuất).
+* **Fallback `Ctrl+P`:** Giữ nguyên `createPortal(..., document.body)`, ref-counting `body.smartpc-print-active`, listener `beforeprint`/`afterprint` đổi/khôi phục `document.title`, phím `Escape`, click backdrop và CSS `@media print` trong `frontend/src/index.css`.
+
+### 4.4. Mapper Hóa đơn Đơn hàng (`orderInvoicePdf.ts` & `OrderPrintInvoiceModal.tsx`)
+* **Tên file:** `Hoa-don-MTPC-${order.order_code}.pdf` (qua `sanitizePdfFilename`).
+* **Nhãn thanh toán tiếng Việt thống nhất Preview & PDF:** Tái sử dụng `getPaymentMethodLabel(order.payment_method)` và `getPaymentStatusMeta(order.payment_status).label` từ `@/utils/orderLabels` (VD: `Thẻ ngân hàng (Đã thanh toán)` thay vì raw enum `CARD (PAID)` — tuân thủ `AGENTS.md` §8). Lưu ý cập nhật assertion trong `TC-UC4-30` tương ứng.
+* **Thông tin gồm có:** Mã đơn `#<order_code>`, ngày đặt, khách hàng, SĐT, địa chỉ (`fullWidth`), phương thức + trạng thái thanh toán, mã GD VNPAY (nếu có), vận chuyển (`shipping_carrier — tracking_code` nếu có), banner cảnh báo nếu `order.compatibility_bypassed === true`, bảng `Linh kiện | SL | Đơn giá | Thành tiền`, tổng kết (Tạm tính, Phí vận chuyển nếu `> 0`, Giảm giá kèm `voucher_code` nếu `> 0`, Tổng cộng).
+* **Nút hành động chính trong modal:** `printButtonLabel="Tải xuống PDF"`, giữ `data-testid="order-print-trigger-btn"`.
+
+### 4.5. Mapper Báo giá PC Builder (`builderQuotePdf.ts` & `BuilderPrintSheetModal.tsx`)
+* **Tên file:** `Bao-gia-cau-hinh-PC-MTPC.pdf`.
+* **Nội dung giữ nguyên quy tắc `TC-UC2-67`:** Khi `evaluation === null`, badge hiển thị `Chưa đánh giá tương thích` và công suất hiển thị `—` (tuyệt đối không hiện `0W`). Khi có `evaluation`, hiển thị `estimated_tdp_w` và `recommended_psu_w` (nếu `> 0`).
+* **Bảng linh kiện:** `STT | Khe linh kiện | Tên linh kiện (+ thương hiệu nếu có) | SL | Đơn giá | Thành tiền`.
+* **Footer:** `* Báo giá có hiệu lực tại thời điểm xuất và được đối soát tồn kho tự động khi đặt hàng. • MTPC Vietnam`.
+* **Nút hành động chính trong modal:** `printButtonLabel="Tải xuống PDF"`, giữ `data-testid="print-sheet-trigger-btn"`.
+
+### 4.6. Quy tắc Null-safety & Fallback
+* `order.voucher_code` null/rỗng: không hiện dấu ngoặc trống.
+* `order.shipping_fee <= 0`: không hiện dòng phí vận chuyển.
+* `order.vnp_transaction_no`, `shipping_carrier`, `tracking_code` rỗng: ẩn dòng tương ứng.
+* `item.brand` rỗng trong báo giá PC Builder: chỉ hiển thị tên linh kiện, không thêm dòng trống.
+* `typeof document === 'undefined'` trong `PrintPreviewModal`: trả `null` an toàn.
 
 ---
 
@@ -283,10 +273,12 @@ Không thay đổi bảng, cột, chỉ mục hay Flyway migration.
 
 | Mã Test Case | File test | Đầu vào / Thao tác | Kết quả kỳ vọng |
 |---|---|---|---|
-| `TC-PRINT-01` | `PrintPreviewModal.test.tsx` | Mở 1 hoặc 2 `PrintPreviewModal` chồng nhau, sau đó đóng từng cái / unmount | Portal nằm trực tiếp dưới `document.body` (ngoài container render); `body.smartpc-print-active` được gắn khi còn ≥ 1 modal mở và gỡ sạch khi đóng hết |
-| `TC-PRINT-02` | `PrintPreviewModal.test.tsx` | Bấm nút In; sau đó phát sự kiện `beforeprint` rồi `afterprint` (`Ctrl+P`) | `window.print()` gọi đúng 1 lần; `document.title` đổi sang `documentTitle` trong lúc in và được khôi phục về title gốc sau khi kết thúc |
-| `TC-PRINT-03` | `PrintPreviewModal.test.tsx` | Nhấn `Escape`, click backdrop, click bên trong nội dung sheet | `Escape` và click backdrop gọi `onClose`; click bên trong sheet không gọi `onClose` |
-| `TC-PRINT-04` | `OrderConfirmationPage.test.tsx` | Mở `OrderPrintInvoiceModal` từ trang xác nhận đơn hàng, bấm In rồi đóng (giữ `TC-UC4-30`) | Modal nằm trong `.smartpc-print-portal`, `body` có `smartpc-print-active`, nút `order-print-trigger-btn` gọi `window.print()` 1 lần, hiển thị phí vận chuyển & thông tin thanh toán đúng đơn hàng, đóng modal gỡ `smartpc-print-active` |
-| `TC-PRINT-05` | `BuilderPrintSheetModal.test.tsx` | Render `BuilderPrintSheetModal` (giữ `TC-UC2-67` với `evaluation=null`), bấm In rồi đóng | Nằm trong `.smartpc-print-portal` với `#smartpc-print-sheet`, không còn `<style>` inline chứa `visibility: hidden` hay `position: fixed`, gắn/gỡ `body.smartpc-print-active`, nút `print-sheet-trigger-btn` gọi `window.print()` 1 lần, chân trang hiện `SmartPC Vietnam` |
-| `TC-PRINT-06` | `PrintPreviewModal.test.tsx` | Kiểm tra nội dung `index.css` và render `AIChatWidget` | `index.css` chứa `@page`, `body.smartpc-print-active > :not(.smartpc-print-portal)`, `display: none !important`, `print-color-adjust: exact`, `break-inside: avoid`; launcher và popup của `AIChatWidget` có class `print:hidden` |
-| `TC-PRINT-07` | Kiểm thử trình duyệt (Cổng 3) | Bật print media emulation trên `/builder` (In báo giá) và `/orders/:id/confirmation` (In hóa đơn) | Chỉ vùng tờ A4 hiển thị; ẩn hoàn toàn `Header`, `Footer`, trang nền, `AIChatWidget` và thanh công cụ modal; giữ màu nền và bố cục khớp preview |
+| `TC-PRINT-01` | `PrintPreviewModal.test.tsx` | Mở 1 hoặc 2 `PrintPreviewModal` chồng nhau rồi đóng/unmount | Portal gắn trực tiếp dưới `document.body`; `body.smartpc-print-active` ref-count đúng |
+| `TC-PRINT-02` | `PrintPreviewModal.test.tsx` | Bấm nút `"Tải xuống PDF"` với `onDownloadPdf` async; sau đó phát `beforeprint`/`afterprint` (`Ctrl+P`) | `onDownloadPdf` gọi đúng 1 lần, **`window.print()` không được gọi**; nút khóa & hiện `"Đang tạo PDF..."` khi đang pending; `beforeprint`/`afterprint` vẫn đổi/khôi phục `document.title` |
+| `TC-PRINT-03` | `PrintPreviewModal.test.tsx` | Nhấn `Escape`, click backdrop, click nội dung; `onDownloadPdf` ném lỗi | `Escape`/backdrop gọi `onClose`; click nội dung không đóng; khi lỗi, modal giữ nguyên và hiện `role="alert"` |
+| `TC-PRINT-04` | `OrderConfirmationPage.test.tsx` | Mở `OrderPrintInvoiceModal` từ trang xác nhận đơn hàng (`TC-UC4-30`), bấm `"Tải xuống PDF"` rồi đóng | Hiển thị nhãn tiếng Việt `Thẻ ngân hàng (Đã thanh toán)`, phí vận chuyển, mã GD VNPAY; bấm nút tải xuống gọi `downloadOrderInvoicePdf(order)` 1 lần và không gọi `window.print()`; đóng modal gỡ `body.smartpc-print-active` |
+| `TC-PRINT-05` | `BuilderPrintSheetModal.test.tsx` | Render `BuilderPrintSheetModal` (`TC-UC2-67` với `evaluation=null`), bấm `"Tải xuống PDF"` rồi đóng | Giữ `Chưa đánh giá tương thích` & `—`, không có `<style>` inline cũ, chân trang `MTPC Vietnam`; bấm nút gọi `downloadBuilderQuotePdf(...)` 1 lần và không gọi `window.print()` |
+| `TC-PRINT-06` | `PrintPreviewModal.test.tsx` | Kiểm tra `index.css` và render `AIChatWidget` | Giữ nguyên `@page`, portal isolation CSS và `print:hidden` trên launcher/popup chat (fallback `Ctrl+P`) |
+| `TC-PRINT-07` | `smartPcPdf.test.ts` | Gọi `sanitizePdfFilename`, `formatPdfVnd`, `buildSmartPcPdf` (có tiếng Việt & > 35 dòng bảng để kiểm nhiều trang) | Tên file bỏ `.. / \ :` và thêm `.pdf`; `formatPdfVnd` không chứa `\u00A0`; đăng ký font `Roboto` Regular/Bold; PDF sinh ra có ≥ 2 trang và chuỗi nhị phân bắt đầu bằng `%PDF-` |
+| `TC-PRINT-08` | `smartPcPdf.test.ts` | Test `buildOrderInvoicePdfConfig` & `buildBuilderQuotePdfConfig` với các trường null/0/cảnh báo | Không xuất hiện `()`, `0W`, hoặc dòng phí ship khi `shipping_fee=0`; hiện đúng cảnh báo `compatibility_bypassed` và `evaluation=null` |
+| `TC-PRINT-09` | Kiểm thử trình duyệt (Cổng 3) | Mở `/builder` và `/orders/:id/confirmation` trên trình duyệt thật | Bấm `"In ..."` mở modal xem trước A4; bấm `"Tải xuống PDF"` tải về file `.pdf` thật, mở lên hiển thị rõ tiếng Việt có dấu, bảng và tổng tiền đúng |

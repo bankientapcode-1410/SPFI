@@ -8,6 +8,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { PrintPreviewModal } from '@/components/PrintPreviewModal';
+import { downloadBuilderQuotePdf } from '@/features/pc-builder/utils/builderQuotePdf';
 import type {
   BuilderGateStatus,
   BuilderSlotCode,
@@ -138,15 +139,18 @@ export const BuilderPrintSheetModal: React.FC<BuilderPrintSheetModalProps> = ({
     <PrintPreviewModal
       isOpen={isOpen}
       title="Xem trước Bảng Báo Giá Cấu Hình PC (Chuẩn A4)"
-      printButtonLabel="In bảng báo giá"
+      printButtonLabel="Tải xuống PDF"
       closeAriaLabel="Đóng bảng báo giá"
-      documentTitle="Bao-gia-cau-hinh-PC-SmartPC"
+      documentTitle="Bao-gia-cau-hinh-PC-MTPC"
       sheetId="smartpc-print-sheet"
       titleId="builder-print-sheet-title"
       maxWidthClassName="max-w-4xl"
       modalTestId="builder-print-sheet-modal"
       printButtonTestId="print-sheet-trigger-btn"
       closeButtonTestId="print-sheet-close-btn"
+      onDownloadPdf={() =>
+        downloadBuilderQuotePdf({ coreSlots, peripherals, evaluation, printedAt })
+      }
       onClose={onClose}
     >
       <div className="space-y-6">
@@ -158,7 +162,7 @@ export const BuilderPrintSheetModal: React.FC<BuilderPrintSheetModalProps> = ({
             </div>
             <div>
               <div className="text-xl font-black tracking-tight text-smart-navy">
-                Smart<span className="text-smart-blue">PC</span> Vietnam
+                MT<span className="text-smart-blue">PC</span> Vietnam
               </div>
               <p className="text-xs text-slate-500 font-medium">
                 Hotline tư vấn: 1900 8899 • Bảo hành chính hãng 36 tháng
@@ -272,7 +276,7 @@ export const BuilderPrintSheetModal: React.FC<BuilderPrintSheetModalProps> = ({
             * Báo giá có hiệu lực tại thời điểm xuất và được đối soát tồn kho tự động khi đặt hàng.
           </span>
           <span className="font-semibold text-slate-600">
-            SmartPC Vietnam
+            MTPC Vietnam
           </span>
         </div>
       </div>

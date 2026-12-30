@@ -1,9 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import {
   createEmptyCoreSlots,
   createEmptyPeripherals,
 } from '@/features/pc-builder/constants/slotConfig';
+import * as builderQuotePdf from '@/features/pc-builder/utils/builderQuotePdf';
 import { BuilderPrintSheetModal } from './BuilderPrintSheetModal';
 
 describe('BuilderPrintSheetModal', () => {
@@ -48,7 +55,10 @@ describe('BuilderPrintSheetModal', () => {
     expect(screen.queryByText('0W')).not.toBeInTheDocument();
   });
 
-  it('TC-PRINT-05: renders via portal with #smartpc-print-sheet, removes legacy inline style, prints and cleans up body class', () => {
+  it('TC-PRINT-05: renders via portal with #smartpc-print-sheet, removes legacy inline style, downloads PDF without window.print, and cleans up body class', async () => {
+    const downloadSpy = vi
+      .spyOn(builderQuotePdf, 'downloadBuilderQuotePdf')
+      .mockResolvedValue();
     const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {});
     const onClose = vi.fn();
     const coreSlots = createEmptyCoreSlots();
@@ -90,10 +100,18 @@ describe('BuilderPrintSheetModal', () => {
     expect(sheet).not.toBeNull();
     expect(sheet).toHaveClass('smartpc-print-dialog');
     expect(modal.querySelector('style')).toBeNull();
-    expect(screen.getByText('SmartPC Vietnam', { selector: 'span.font-semibold' })).toBeInTheDocument();
+    expect(
+      screen.getByText('MTPC Vietnam', { selector: 'span.font-semibold' })
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('print-sheet-trigger-btn'));
-    expect(printSpy).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(downloadSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(downloadSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ coreSlots, evaluation: null })
+    );
+    expect(printSpy).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByTestId('print-sheet-close-btn'));
     expect(onClose).toHaveBeenCalledTimes(1);

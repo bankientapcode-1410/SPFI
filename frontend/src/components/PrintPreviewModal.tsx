@@ -1,13 +1,13 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Printer, X } from 'lucide-react';
+import { AlertCircle, Download, Loader2, Printer, X } from 'lucide-react';
 
 let activePrintModalsCount = 0;
 
 export interface PrintPreviewModalProps {
   isOpen: boolean;
   title: string;
-  printButtonLabel: string;
+  printButtonLabel?: string;
   closeAriaLabel: string;
   documentTitle?: string;
   sheetId?: string;
@@ -16,6 +16,7 @@ export interface PrintPreviewModalProps {
   modalTestId?: string;
   printButtonTestId?: string;
   closeButtonTestId?: string;
+  onDownloadPdf: () => Promise<void> | void;
   onClose: () => void;
   children: React.ReactNode;
 }
@@ -23,7 +24,7 @@ export interface PrintPreviewModalProps {
 export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
   isOpen,
   title,
-  printButtonLabel,
+  printButtonLabel = 'Tải xuống PDF',
   closeAriaLabel,
   documentTitle,
   sheetId,
@@ -32,10 +33,21 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
   modalTestId,
   printButtonTestId,
   closeButtonTestId,
+  onDownloadPdf,
   onClose,
   children,
 }) => {
   const originalTitleRef = useRef<string | null>(null);
+  const isMountedRef = useRef(true);
+  const [isDownloading, setIsDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const applyDocumentTitle = useCallback(() => {
     if (typeof document === 'undefined' || !documentTitle) return;
@@ -54,7 +66,12 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!isOpen || typeof document === 'undefined') return;
+    if (!isOpen) {
+      setIsDownloading(false);
+      setDownloadError(null);
+      return;
+    }
+    if (typeof document === 'undefined') return;
 
     activePrintModalsCount += 1;
     document.body.classList.add('smartpc-print-active');
@@ -88,12 +105,20 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
     };
   }, [isOpen, onClose, applyDocumentTitle, restoreDocumentTitle]);
 
-  const handlePrint = () => {
-    applyDocumentTitle();
+  const handleDownloadClick = async () => {
+    if (isDownloading) return;
+    setIsDownloading(true);
+    setDownloadError(null);
     try {
-      window.print();
+      await onDownloadPdf();
+    } catch {
+      if (isMountedRef.current) {
+        setDownloadError('Không thể tạo file PDF. Vui lòng thử lại.');
+      }
     } finally {
-      restoreDocumentTitle();
+      if (isMountedRef.current) {
+        setIsDownloading(false);
+      }
     }
   };
 
@@ -130,11 +155,21 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
             <button
               type="button"
               data-testid={printButtonTestId}
-              onClick={handlePrint}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-smart-blue hover:bg-blue-700 text-white text-xs font-bold shadow-sm transition"
+              disabled={isDownloading}
+              onClick={() => void handleDownloadClick()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-smart-blue hover:bg-blue-700 disabled:opacity-60 disabled:cursor-not-allowed text-white text-xs font-bold shadow-sm transition"
             >
-              <Printer className="w-3.5 h-3.5" />
-              <span>{printButtonLabel}</span>
+              {isDownloading ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>Đang tạo PDF...</span>
+                </>
+              ) : (
+                <>
+                  <Download className="w-3.5 h-3.5" />
+                  <span>{printButtonLabel}</span>
+                </>
+              )}
             </button>
 
             <button
@@ -148,6 +183,16 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
             </button>
           </div>
         </div>
+
+        {downloadError && (
+          <div
+            role="alert"
+            className="no-print mx-6 mt-4 px-4 py-2.5 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-smart-red flex items-center gap-2"
+          >
+            <AlertCircle className="w-4 h-4 flex-shrink-0" />
+            <span>{downloadError}</span>
+          </div>
+        )}
 
         <div className="smartpc-print-sheet p-6 sm:p-8">{children}</div>
       </div>

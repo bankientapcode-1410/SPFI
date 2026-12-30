@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { PrintPreviewModal } from './PrintPreviewModal';
 import { AIChatWidget } from '@/features/ai-chat/components/AIChatWidget';
 
@@ -24,9 +30,10 @@ describe('PrintPreviewModal & print isolation rules', () => {
       <PrintPreviewModal
         isOpen={true}
         title="Preview 1"
-        printButtonLabel="In 1"
+        printButtonLabel="Tải xuống PDF"
         closeAriaLabel="Đóng 1"
         modalTestId="modal-1"
+        onDownloadPdf={vi.fn()}
         onClose={vi.fn()}
       >
         <div>Nội dung 1</div>
@@ -43,9 +50,10 @@ describe('PrintPreviewModal & print isolation rules', () => {
       <PrintPreviewModal
         isOpen={true}
         title="Preview 2"
-        printButtonLabel="In 2"
+        printButtonLabel="Tải xuống PDF"
         closeAriaLabel="Đóng 2"
         modalTestId="modal-2"
+        onDownloadPdf={vi.fn()}
         onClose={vi.fn()}
       >
         <div>Nội dung 2</div>
@@ -61,9 +69,10 @@ describe('PrintPreviewModal & print isolation rules', () => {
       <PrintPreviewModal
         isOpen={false}
         title="Preview 1"
-        printButtonLabel="In 1"
+        printButtonLabel="Tải xuống PDF"
         closeAriaLabel="Đóng 1"
         modalTestId="modal-1"
+        onDownloadPdf={vi.fn()}
         onClose={vi.fn()}
       >
         <div>Nội dung 1</div>
@@ -76,30 +85,44 @@ describe('PrintPreviewModal & print isolation rules', () => {
     expect(document.body).not.toHaveClass('smartpc-print-active');
   });
 
-  it('TC-PRINT-02: calls window.print once and swaps/restores document.title for button click and Ctrl+P events', () => {
-    let titleDuringPrint = '';
-    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {
-      titleDuringPrint = document.title;
-    });
+  it('TC-PRINT-02: calls onDownloadPdf once without calling window.print, shows loading state, and preserves Ctrl+P title swap', async () => {
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {});
+    let resolvePdf!: () => void;
+    const onDownloadPdf = vi.fn(
+      () =>
+        new Promise<void>((resolvePromise) => {
+          resolvePdf = resolvePromise;
+        })
+    );
 
     render(
       <PrintPreviewModal
         isOpen={true}
         title="Hóa đơn"
-        printButtonLabel="In ngay"
+        printButtonLabel="Tải xuống PDF"
         closeAriaLabel="Đóng"
         documentTitle="Hoa-don-SmartPC-TEST"
         printButtonTestId="print-btn"
+        onDownloadPdf={onDownloadPdf}
         onClose={vi.fn()}
       >
         <div>Sheet</div>
       </PrintPreviewModal>
     );
 
-    fireEvent.click(screen.getByTestId('print-btn'));
-    expect(printSpy).toHaveBeenCalledTimes(1);
-    expect(titleDuringPrint).toBe('Hoa-don-SmartPC-TEST');
-    expect(document.title).toBe('SmartPC Original');
+    const button = screen.getByTestId('print-btn');
+    fireEvent.click(button);
+
+    expect(onDownloadPdf).toHaveBeenCalledTimes(1);
+    expect(printSpy).not.toHaveBeenCalled();
+    expect(button).toBeDisabled();
+    expect(button).toHaveTextContent('Đang tạo PDF...');
+
+    resolvePdf();
+    await waitFor(() => {
+      expect(button).not.toBeDisabled();
+      expect(button).toHaveTextContent('Tải xuống PDF');
+    });
 
     window.dispatchEvent(new Event('beforeprint'));
     expect(document.title).toBe('Hoa-don-SmartPC-TEST');
@@ -107,20 +130,29 @@ describe('PrintPreviewModal & print isolation rules', () => {
     expect(document.title).toBe('SmartPC Original');
   });
 
-  it('TC-PRINT-03: closes on Escape and backdrop click, not on sheet content click', () => {
+  it('TC-PRINT-03: closes on Escape/backdrop click, ignores sheet click, and shows inline error alert on PDF failure', async () => {
     const onClose = vi.fn();
+    const onDownloadPdf = vi.fn().mockRejectedValue(new Error('PDF failed'));
+
     render(
       <PrintPreviewModal
         isOpen={true}
         title="Báo giá"
-        printButtonLabel="In"
+        printButtonLabel="Tải xuống PDF"
         closeAriaLabel="Đóng"
         modalTestId="modal-esc"
+        printButtonTestId="download-fail-btn"
+        onDownloadPdf={onDownloadPdf}
         onClose={onClose}
       >
         <div data-testid="sheet-content">Nội dung bên trong</div>
       </PrintPreviewModal>
     );
+
+    fireEvent.click(screen.getByTestId('download-fail-btn'));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Không thể tạo file PDF. Vui lòng thử lại.');
+    expect(onClose).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByTestId('sheet-content'));
     expect(onClose).not.toHaveBeenCalled();
@@ -146,7 +178,7 @@ describe('PrintPreviewModal & print isolation rules', () => {
     const launcherWrapper = container.querySelector('.fixed.bottom-6.right-6');
     expect(launcherWrapper).toHaveClass('print:hidden');
 
-    fireEvent.click(screen.getByTitle('Chat tư vấn cấu hình SmartPC'));
+    fireEvent.click(screen.getByTitle('Chat tư vấn cấu hình MTPC'));
     const popupBox = container.querySelector('.fixed.bottom-6.right-4');
     expect(popupBox).toHaveClass('print:hidden');
   });
