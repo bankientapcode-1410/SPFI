@@ -5,11 +5,11 @@
 | Thuộc tính | Giá trị Chi tiết |
 | :--- | :--- |
 | **Mã tài liệu (Document ID)** | `DD-LOCAL-DEV-AUTOMATION` |
-| **Phiên bản (Version)** | `v1.6` (Bổ sung tối ưu Docker BuildKit cache mount cho Maven `/root/.m2` & npm `/root/.npm`, thêm `backend/.dockerignore` và `frontend/.dockerignore` để không tải lại thư viện khi rebuild) |
-| **Trạng thái** | Đã triển khai (2026-12-26) |
-| **DD Check** | PASS (2026-12-26) — đã đối chiếu: `sdd.md`, `docker-compose.yml`, `backend/Dockerfile`, `frontend/Dockerfile`, `frontend/package-lock.json`, `.gitignore` |
+| **Phiên bản (Version)** | `v1.7` (Tách cấu hình Docker Compose thành `docker-compose.yml` base + `docker-compose.override.yml` dev + `docker-compose.prod.yml` prod, bổ sung `application-prod.yml`, bỏ `spring.profiles.active: dev` và bỏ khóa `JWT_SECRET` mặc định; `v1.6`: tối ưu BuildKit cache mount & `.dockerignore`) |
+| **Trạng thái** | Đã triển khai (`v1.7` 2026-12-31; `v1.6` 2026-12-26) |
+| **DD Check** | PASS (2026-12-31, `v1.7`) — đã đối chiếu (có Reviewer độc lập): `sdd.md`, `dd-uc0-auth-security.md`, `dd-uc0-forgot-password-otp.md`, `docker-compose.yml`, `application.yml`, `application-dev.yml`, `docker/mysql/init.sql`, `scripts/dev.ps1`, `scripts/seed-inventory.ps1`, `ElasticsearchProductClient`, `DEV-TC-21..25` |
 | **Package Backend liên quan** | `com.smartpc.common.config` (`CacheConfig`), `com.smartpc.modules.product` & `com.smartpc` (Cross-cutting Developer Tooling, Migration & Seed) |
-| **Thư mục Script & Migrations** | `backend/Dockerfile`, `backend/.dockerignore`, `frontend/Dockerfile`, `frontend/.dockerignore`, `scripts/dev.ps1`, `scripts/seed-inventory.ps1`, `scripts/seed-products.sql`, `frontend/vite.config.ts`, `backend/src/main/java/com/smartpc/common/config/CacheConfig.java`, `backend/src/main/java/com/smartpc/modules/product/cache/ProductListCacheManager.java`, `backend/src/main/resources/application-dev.yml`, `backend/src/main/resources/db/migration/V5__seed_product_inventory.sql`, `dev.cmd`, `.vscode/launch.json`, `.vscode/tasks.json` |
+| **Thư mục Script & Migrations** | `docker-compose.yml`, `docker-compose.override.yml`, `docker-compose.prod.yml`, `.env.example`, `backend/Dockerfile`, `backend/.dockerignore`, `frontend/Dockerfile`, `frontend/.dockerignore`, `scripts/dev.ps1`, `scripts/seed-inventory.ps1`, `scripts/seed-products.sql`, `frontend/vite.config.ts`, `backend/src/main/java/com/smartpc/common/config/CacheConfig.java`, `backend/src/main/java/com/smartpc/modules/product/cache/ProductListCacheManager.java`, `backend/src/main/resources/application.yml`, `backend/src/main/resources/application-dev.yml`, `backend/src/main/resources/application-prod.yml`, `backend/src/main/resources/db/migration/V5__seed_product_inventory.sql`, `dev.cmd`, `.vscode/launch.json`, `.vscode/tasks.json` |
 | **Use-Case liên quan** | Cross-cutting Local Development, Demo, Infrastructure Bootstrap, UC1a (Catalog), UC2 (PC Builder), UC4 (Kho hàng & Giỏ hàng), UC5 (Specs) |
 | **Mã phân rã WBS** | `7.0` (Developer Experience, Localhost Demo & Runtime Orchestration) & `7.2.2` (Kho hàng & Sản phẩm mẫu) |
 | **Nền tảng mục tiêu** | Windows PowerShell 5.1+ / PowerShell 7+, Docker Compose, Node.js 20+, Java 25 LTS, MySQL 8.0 |
@@ -19,7 +19,7 @@
 ## 2. Tổng quan Phân hệ & Mục tiêu Kỹ thuật (Module Overview & Objectives)
 
 ### 2.1. Phạm vi Nghiệp vụ & Vấn đề Giải quyết
-Dự án **SmartPC** là hệ thống Monorepo gồm nhiều thành phần (React 18 Vite Frontend, Spring Boot 3.5 Java 25 Backend, MySQL 8.0, Redis 7, Mailhog). 
+Dự án **MTPC** là hệ thống Monorepo gồm nhiều thành phần (React 18 Vite Frontend, Spring Boot 3.5 Java 25 Backend, MySQL 8.0, Redis 7, Mailhog). 
 Khi lập trình viên hoặc người kiểm thử khởi động hệ thống qua **Docker Compose (`docker compose up`)** hoặc **Dev Run (`.\dev.cmd` / `.\scripts\dev.ps1`)**, cơ sở dữ liệu mặc định chỉ chứa bảng rỗng và 8 danh mục gốc từ migration `V1..V3`. Kho hàng (`products`) hoàn toàn chưa có dữ liệu sản phẩm, khiến cho:
 * Trang danh mục sản phẩm Storefront (`/products`) và trang quản trị Admin (`/admin/products`) bị trống rỗng.
 * Công cụ PC Builder (`/#builder` - UC2) không có linh kiện để chọn và kiểm tra quy tắc tương thích phần cứng.
@@ -59,7 +59,7 @@ project1/
 │   └── .dockerignore                                      # Loại node_modules/, dist/, .env* khỏi build context
 └── docs/
     └── detail-design/
-        └── dd-local-dev-automation.md                     # Bản thiết kế chi tiết này (v1.6)
+        └── dd-local-dev-automation.md                     # Bản thiết kế chi tiết này (v1.7)
 ```
 
 ---
@@ -104,7 +104,7 @@ classDiagram
 
     class InventorySeedGenerator {
         +String TargetEnv: "local" | "docker"
-        +Int Count = 24
+        +Int Count = 28
         +Boolean Reset = false
         +String SeedSqlPath
         +executeSeedSql()
@@ -191,7 +191,7 @@ sequenceDiagram
 ## 5. Thiết kế Chi tiết Logic / Thuật toán Nội bộ (Component Internal Design)
 
 ### 5.1. Danh mục Linh kiện Kho hàng Chuẩn (Seed Catalog Specs Matrix)
-Để phục vụ việc kiểm thử toàn diện các tính năng của SmartPC (Duyệt sản phẩm UC1a, PC Builder UC2, Giỏ hàng/Tồn kho UC4, Specs động UC5, Rule Engine UC6), bộ dữ liệu khởi động kho hàng chứa tối thiểu 24 linh kiện bao phủ trọn vẹn 8 danh mục:
+Để phục vụ việc kiểm thử toàn diện các tính năng của MTPC (Duyệt sản phẩm UC1a, PC Builder UC2, Giỏ hàng/Tồn kho UC4, Specs động UC5, Rule Engine UC6), bộ dữ liệu khởi động kho hàng chứa tối thiểu 24 linh kiện bao phủ trọn vẹn 8 danh mục:
 
 | Danh mục (`category_code`) | Mã Danh mục ID | Số lượng SP Mẫu | Thông số Kỹ thuật Cốt lõi (JSON Specs) | Ràng buộc Tồn kho (`stock_quantity`) & Tương thích |
 | :--- | :--- | :---: | :--- | :--- |
@@ -221,6 +221,7 @@ sequenceDiagram
 | `ENV-DEV-02` | Service Control Manager (`Get-Service`/`Start-Service`) | Kiểm tra / khởi động dịch vụ Windows `MySQL*` | Bọc `try/catch` để không làm vỡ kịch bản dưới `$ErrorActionPreference = "Stop"` khi chạy không có quyền quản trị SCM | `0` |
 | `ENV-DEV-03` | Frontend Readiness & Port Conflict | Kiểm tra cổng `3000` trước khi khởi động Vite và poll cổng sẵn sàng trước khi mở trình duyệt | Nếu cổng `3000` đã chiếm dụng thì cảnh báo rõ PID/cách dừng (`.\dev.cmd stop`); khi khởi chạy mới, background job poll cổng `3000` (tối đa 20s) trước khi gọi `Start-Process` thay vì `Start-Sleep 2` cố định | `0` |
 | `ENV-DEV-04` | Redis Offline Resilience (`dev full`) | Chạy `dev.cmd full` không bật Redis (`localhost:6379`) | `CacheConfig` cung cấp `CacheErrorHandler` (log WARN & fallback truy vấn DB, không trả HTTP 500 trên `/api/v1/categories`), đồng thời `ProductListCacheManager` kích hoạt circuit-breaker cooldown 30s chuyển sang `inMemoryCache` | `0` |
+| `ENV-JWT-01` | Kiểm tra `JWT_SECRET` (`Assert-JwtSecretConfigured`) | `Start-BackendService`, `Start-FullStackLocal` và `Start-DockerEnvironment` (cả `docker` lẫn `infra`) kiểm tra biến `JWT_SECRET` đã nạp từ `.env`/môi trường trước khi khởi chạy | Thiếu, rỗng hoặc độ dài UTF-8 `< 32` byte → in lỗi kèm lệnh sinh khóa và **thoát sớm** | `23` |
 
 ### 5.4. Tối ưu Docker Build Cache (BuildKit Cache Mount & `.dockerignore`)
 Để tránh tải lại toàn bộ thư viện Maven/npm mỗi lần rebuild container sau khi sửa code hoặc cập nhật `pom.xml`/`package.json`:
@@ -238,6 +239,43 @@ sequenceDiagram
 Image JRE mặc định chạy giờ GMT, nên giờ trả về API sớm hơn giờ Việt Nam 7 tiếng và bộ lọc theo ngày của trang quản lý đơn hàng tính sai ngày. Service `backend` trong `docker-compose.yml` đặt `TZ: Asia/Ho_Chi_Minh`; Java nhận biến này trực tiếp, image không cần cài `tzdata`.
 
 Không cần sửa dữ liệu cũ: URL JDBC có `serverTimezone=UTC` nên driver luôn lưu giờ UTC và đổi về giờ của JVM khi đọc.
+
+### 5.6. Tách Cấu hình Docker Compose (`base` / `override` / `prod`) & Spring Profiles (`v1.7`)
+
+Trước `v1.7`, `docker-compose.yml` cố định `SPRING_PROFILES_ACTIVE: dev`, mở cổng DB/Redis/ES/Mailhog ra host, để mật khẩu DB và khóa `JWT_SECRET` mặc định; đồng thời `application.yml` đặt `spring.profiles.active: dev`. Để an toàn trước khi release:
+
+1. **Spring Boot Profiles:**
+   * `application.yml`: **gỡ** `spring.profiles.active: dev` (ứng dụng không bao giờ tự rơi vào `dev`), đặt `smartpc.jwt.secret: ${JWT_SECRET}` (không mặc định — xem `DD-UC0-AUTH-SECURITY` Mục 4.3), giữ `smartpc.checkout.allow-demo-user-fallback: false` *(cờ cũ giữ tương thích cấu hình, hiện không còn mã Java đọc)* và `expose-dev-otp: ${EXPOSE_DEV_OTP:false}`.
+   * `application-dev.yml`: giữ cấu hình dev local (`datasource`, `jpa`, `flyway`, `redis`, `mail`, `allow-demo-user-fallback: ${CHECKOUT_ALLOW_DEMO_FALLBACK:true}`, `logging.level.com.smartpc: DEBUG`), **không** đặt `JWT_SECRET`.
+   * `application-prod.yml` *(tạo mới)*: cấu hình production gồm:
+     * `spring.datasource`: `url: jdbc:mysql://${DB_HOST}:${DB_PORT:3306}/${DB_NAME:smartpc_db}?useUnicode=true&characterEncoding=UTF-8&useSSL=${DB_USE_SSL:false}&allowPublicKeyRetrieval=${DB_ALLOW_PUBLIC_KEY_RETRIEVAL:false}&serverTimezone=UTC` *(không có `createDatabaseIfNotExist=true`)*, `username: ${DB_USER:smartpc_user}`, `password: ${DB_PASSWORD}` *(không mặc định)*, `driver-class-name: com.mysql.cj.jdbc.Driver`, Hikari (`maximum-pool-size: 20`, `minimum-idle: 5`).
+     * `spring.jpa`: `hibernate.ddl-auto: validate`, `show-sql: false`, `format_sql: false`, `dialect: org.hibernate.dialect.MySQLDialect`.
+     * `spring.flyway`: `enabled: true`, `baseline-on-migrate: true`, `locations: classpath:db/migration`, `encoding: UTF-8`.
+     * `spring.data.redis`: `host: ${REDIS_HOST}`, `port: ${REDIS_PORT:6379}`, `password: ${REDIS_PASSWORD:}`, `timeout: 1s`, `connect-timeout: 1s`.
+     * `spring.mail`: `host: ${MAIL_HOST}`, `port: ${MAIL_PORT:587}`, `username: ${MAIL_USERNAME:}`, `password: ${MAIL_PASSWORD:}`, `connectiontimeout/timeout/writetimeout: 5000`, `starttls.enable: true` — **không** đặt cứng `mail.smtp.auth: true` để nhất quán với [Sub-DD 7.1.6](uc0-auth-security/dd-uc0-forgot-password-otp.md) (JavaMail tự đăng nhập khi có username/password).
+     * `smartpc.checkout.allow-demo-user-fallback: false`, `smartpc.auth.expose-dev-otp: false`, `logging.level.com.smartpc: INFO`, `org.springframework.security: WARN`.
+     * *(Lưu ý `spring-ai-vertex-ai-gemini-spring-boot-starter`: `backend` chạy không cần `project-id` Vertex AI — cần smoke-test khi khởi động context `prod`.)*
+2. **Ba file Docker Compose (lưu ý Compose v2 nối mảng `ports`, giữ key `environment` từ `base` nếu `prod` không ghi đè, và nội suy `${VAR:?...}` trên từng file trước khi merge):**
+   * `docker-compose.yml` *(base)*: khai báo `mysql`, `redis`, `elasticsearch`, `backend`, `frontend` và các volume.
+     * **Không có `ports`** trên **cả 5 service** (kể cả `frontend`) để `prod` không bị nối cổng dev.
+     * **Không** đặt `SPRING_PROFILES_ACTIVE`, **không** khai báo `mailhog`, **không** mount `./docker/mysql/init.sql`, **không** dùng `:?` cho biến DB/Redis/Mail (chỉ dùng `:?` cho `JWT_SECRET` để dev và prod đều fail-fast), **không** để mật khẩu DB cứng hay giá trị dev (`GEMINI_API_KEY:-dummy_key_for_dev`, `MAIL_HOST:-mailhog`, `MAIL_PORT:-1025`, `VNPAY_RETURN_URL:-http://localhost:3000/...`).
+     * `mysql`: thêm `command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]`; healthcheck dùng `CMD-SHELL` với `MYSQL_PWD="$$MYSQL_PASSWORD" mysqladmin ping -h 127.0.0.1 -u "$$MYSQL_USER" || exit 1` (không truyền `-p$$MYSQL_PASSWORD` trần trên dòng lệnh).
+     * `backend`: đặt `DB_HOST: mysql`, `DB_PORT: 3306`, `REDIS_HOST: redis`, `REDIS_PORT: 6379`, `JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set (>= 32 bytes)}`, `TZ: Asia/Ho_Chi_Minh`, cùng các biến AI/ES/VNPAY không chứa default dev nguy hiểm (`GEMINI_API_KEY: ${GEMINI_API_KEY:-}`, `MAIL_USERNAME: ${MAIL_USERNAME:-}`, `MAIL_PASSWORD: ${MAIL_PASSWORD:-}`, `VNPAY_RETURN_URL: ${VNPAY_RETURN_URL:-}`).
+   * `docker-compose.override.yml` *(dev local — tự động gộp khi chạy `docker compose up -d` nên `.\dev.cmd docker` không đổi cách dùng)*:
+     * Thêm service `mailhog` (cổng `1025:1025`, `8025:8025`).
+     * Mở cổng dev cho cả 5 service: `mysql` (`${MYSQL_HOST_PORT:-3307}:3306`), `redis` (`6379:6379`), `elasticsearch` (`9200:9200`), `backend` (`8080:8080`), `frontend` (`3000:80`).
+     * `mysql`: cung cấp dev default (`MYSQL_DATABASE: ${DB_NAME:-smartpc_db}`, `MYSQL_USER: ${DB_USER:-smartpc_user}`, `MYSQL_PASSWORD: ${DB_PASSWORD:-smartpc_password}`, `MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-smartpc_root_password}`) và gắn `./docker/mysql/init.sql:/docker-entrypoint-initdb.d/init.sql`.
+     * `elasticsearch`: `xpack.security.enabled=false`, `xpack.ml.enabled=false`, `ES_JAVA_OPTS=-Xms512m -Xmx512m`.
+     * `backend`: `SPRING_PROFILES_ACTIVE: dev`, `DB_NAME: ${DB_NAME:-smartpc_db}`, `DB_USER: ${DB_USER:-smartpc_user}`, `DB_PASSWORD: ${DB_PASSWORD:-smartpc_password}`, `MAIL_HOST: ${MAIL_HOST:-mailhog}`, `MAIL_PORT: ${MAIL_PORT:-1025}`, `VNPAY_RETURN_URL: ${VNPAY_RETURN_URL:-http://localhost:3000/payments/vnpay/return}`, `GEMINI_API_KEY: ${GEMINI_API_KEY:-dummy_key_for_dev}`.
+   * `docker-compose.prod.yml` *(prod overlay — chạy bằng `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d`)*:
+     * `restart: always` cho toàn bộ service; **không** có `mailhog`; **không** mở cổng host cho `mysql`, `redis`, `elasticsearch`, `backend`; chỉ mở `frontend` trên `${FRONTEND_PORT:-80}:80` (Nginx proxy `/api/` sang `backend:8080`).
+     * `mysql`: `MYSQL_DATABASE: ${DB_NAME:-smartpc_db}`, `MYSQL_USER: ${DB_USER:-smartpc_user}`, `MYSQL_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set}`, `MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD must be set}`.
+     * `redis`: truyền `REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set}` vào **`redis.environment`**, chạy `command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\""]`, và ghi đè `healthcheck` dùng `["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]`.
+     * `elasticsearch`: giữ `xpack.security.enabled=false`, `xpack.ml.enabled=false`, `ES_JAVA_OPTS=-Xms512m -Xmx512m` nhưng **chỉ nằm trong mạng nội bộ Docker** (không mở cổng host `9200`), do `ElasticsearchProductClient.java` (`java.net.http.HttpClient`) chưa gắn header xác thực ES — nếu cần bật auth hoặc mở ra ngoài phải thiết kế riêng.
+     * `backend`: `SPRING_PROFILES_ACTIVE: prod`, `DB_HOST: mysql`, `DB_PORT: 3306`, `DB_NAME: ${DB_NAME:-smartpc_db}`, `DB_USER: ${DB_USER:-smartpc_user}`, `DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set}`, `DB_USE_SSL: ${DB_USE_SSL:-false}`, `DB_ALLOW_PUBLIC_KEY_RETRIEVAL: ${DB_ALLOW_PUBLIC_KEY_RETRIEVAL:-true}` *(an toàn trong mạng nội bộ Docker khi chưa bật TLS cho MySQL)*, `REDIS_HOST: redis`, `REDIS_PORT: 6379`, `REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set}`, `MAIL_HOST: ${MAIL_HOST:?MAIL_HOST must be set}`, `MAIL_PORT: ${MAIL_PORT:-587}`, `MAIL_USERNAME: ${MAIL_USERNAME:?MAIL_USERNAME must be set}`, `MAIL_PASSWORD: ${MAIL_PASSWORD:?MAIL_PASSWORD must be set}`, `GEMINI_API_KEY: ${GEMINI_API_KEY:-}`, `VNPAY_RETURN_URL: ${VNPAY_RETURN_URL:?VNPAY_RETURN_URL must be set}`, `EXPOSE_DEV_OTP: "false"`, `VNPAY_ALLOW_RETURN_CONFIRM: "false"`. *(Ghi chú: `SecurityConfig` CORS mặc định chỉ cho `localhost`/`127.0.0.1` — phù hợp khi Nginx proxy `/api/` cùng origin; nếu tách domain FE/BE ở prod phải bổ sung cấu hình CORS.)*
+3. **`scripts/dev.ps1` & `.env.example`:**
+   * `scripts/dev.ps1`: bổ sung `Assert-JwtSecretConfigured` kiểm tra `$env:JWT_SECRET` (không rỗng và độ dài UTF-8 `>= 32` byte; thoát mã `23` nếu sai). Gọi trong `Start-BackendService`, `Start-FullStackLocal` và `Start-DockerEnvironment` (cả `docker` lẫn `infra`, vì Compose v2 nội suy `${JWT_SECRET:?...}` trên toàn bộ file). `Start-BackendService` & `Start-FullStackLocal` tự gán `$env:SPRING_PROFILES_ACTIVE = "dev"` nếu chưa được đặt.
+   * `.env.example`: bổ sung mục `JWT_SECRET=` (bắt buộc ≥ 32 byte kèm lệnh sinh khóa `openssl rand -hex 32` và PowerShell) và nhóm biến production (`DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_ROOT_PASSWORD`, `DB_USE_SSL`, `DB_ALLOW_PUBLIC_KEY_RETRIEVAL`, `REDIS_PASSWORD`, `FRONTEND_PORT`).
 
 ---
 
@@ -261,7 +299,7 @@ param(
     [string]$Target = "auto",
 
     [Parameter(Position = 1)]
-    [int]$Count = 24,
+    [int]$Count = 28,
 
     [switch]$Reset,
     [switch]$GenerateRandom
@@ -282,11 +320,11 @@ Nhằm tối ưu hóa trải nghiệm nhà phát triển (Developer Experience -
 * **Task `npm: dev (frontend)`:** Khởi chạy Vite Dev Server tại cổng `3000` dưới dạng background task (`isBackground: true`).
   * `command`: `npm --prefix frontend run dev`
   * `problemMatcher.background`: Nhận diện chuỗi ready của Vite (`beginsPattern: ".*VITE.*ready in.*"`, `endsPattern: ".*Local:\\s+http://localhost:.*"`).
-* **Task `SmartPC: Start Full Stack`:** Chạy lệnh wrapper `.\dev.cmd full`.
-* **Task `SmartPC: Start Backend`:** Chạy Maven Spring Boot backend `.\mvnw.cmd spring-boot:run`.
+* **Task `MTPC: Start Full Stack`:** Chạy lệnh wrapper `.\dev.cmd full`.
+* **Task `MTPC: Start Backend`:** Chạy Maven Spring Boot backend `.\mvnw.cmd spring-boot:run`.
 
 #### 6.3.2. Đặc tả Launch Configuration (`.vscode/launch.json`)
-* Cấu hình mặc định khi nhấn `F5` / `Fn+F5`: **"SmartPC: Khởi chạy Frontend (Chrome)"** và **"SmartPC: Khởi chạy Frontend (Edge)"**.
+* Cấu hình mặc định khi nhấn `F5` / `Fn+F5`: **"MTPC: Khởi chạy Frontend (Chrome)"** và **"MTPC: Khởi chạy Frontend (Edge)"**.
   * `type`: `"chrome"` / `"msedge"`
   * `request`: `"launch"`
   * `url`: `"http://localhost:3000"`
@@ -355,8 +393,13 @@ INSERT IGNORE INTO products (
 | `DEV-TC-13` | Khởi chạy `.\dev.cmd full` trên duy nhất 1 terminal | Chạy `.\dev.cmd full` trong PowerShell/IDE terminal | Không bật cửa sổ PowerShell mới; reset sạch `logs/backend-dev.log`, stream log khởi động tại chỗ (flush đủ dòng cuối nếu crash), sau đó Vite chạy ngay trên terminal hiện tại và chờ cổng `3000` sẵn sàng rồi mới mở trình duyệt; khi thoát (`q`/`Ctrl+C`) Backend trên cổng `8080` được dọn sạch. |
 | `DEV-TC-14` | Chạy `.\dev.cmd full` khi Redis (`6379`) tắt | Mở `http://localhost:3000/`, `/admin/categories`, `/products` | `GET /api/v1/categories` và `GET /api/v1/products` đều trả `HTTP 200` (không lỗi `500 RedisConnectionFailureException`); `ProductListCacheManager` fallback sang `inMemoryCache` trong thời gian cooldown mà không spam lỗi Redis trên mỗi request. |
 | `DEV-TC-15` | Khả năng truy cập Frontend qua cả `localhost` và `127.0.0.1` + nạp `.env` | `.\dev.cmd full` với `.env` chứa `DB_USER`/`DB_PASSWORD` và truy cập `http://127.0.0.1:3000` + `http://localhost:3000` | Backend nhận đúng biến từ `.env`, kết nối MySQL thành công; cả hai địa chỉ `localhost:3000` và `127.0.0.1:3000` đều phản hồi `HTTP 200`. |
-| `DEV-TC-16` | Nạp tài khoản demo UC7 | Chạy `.\dev.cmd seed-users` 2 lần, giữa 2 lần khóa/đổi vai trò một tài khoản demo | Có đủ 10 tài khoản `@demo.smartpc.vn`, không nhân đôi; lần 2 khôi phục trạng thái ban đầu; tài khoản khác giữ nguyên; lỗi SQL trả mã thoát khác `0`. |
+| `DEV-TC-16` | Nạp tài khoản demo UC7 | Chạy `.\dev.cmd seed-users` 2 lần, giữa 2 lần khóa/đổi vai trò một tài khoản demo | Có đủ 7 tài khoản `@demo.smartpc.vn` (đã bỏ 3 tài khoản OAuth2 demo), không nhân đôi; lần 2 khôi phục trạng thái ban đầu; tài khoản khác giữ nguyên; lỗi SQL trả mã thoát khác `0`. |
 | `DEV-TC-17` | Build Docker backend dùng cache mount `/root/.m2` | Chạy `docker compose build backend` lần 1 để làm ấm cache, sau đó sửa 1 comment nhỏ trong `backend/src/` (hoặc rebuild có đổi input) và chạy lại `docker compose build backend` | Lần 2 hoàn tất nhanh, log Maven không tải lại thư viện đã có trong `/root/.m2`, đóng gói thành công `app.jar` và container `smartpc-backend` khởi động `HTTP 200` trên `/api/v1/products`. |
 | `DEV-TC-18` | Build Docker frontend dùng `npm ci` cache mount & `.dockerignore` | Chạy `docker compose build frontend` | Build context chuyển đi nhỏ (< 5 MB, không chứa `node_modules/`, `dist/`, `.env`), bước `npm ci` + `npm run build` thành công, container `smartpc-frontend` phục vụ `HTTP 200` trên cổng `3000` và proxy `/api/v1/products` trả `HTTP 200`. |
 | `DEV-TC-19` | Tái sử dụng layer `npm ci` khi chỉ sửa source Frontend | Chạy `docker compose build frontend` lần 2 khi `package*.json` không đổi | Layer `RUN --mount=type=cache,... npm ci` đạt `CACHED`, không chạy lại `npm ci`. |
 | `DEV-TC-20` | Múi giờ backend Docker | `docker compose up -d backend`, đặt 1 đơn | `created_at` của API trùng giờ Việt Nam |
+| `DEV-TC-21` | Compose fail-fast khi thiếu hoặc rỗng `JWT_SECRET` | `docker compose config` khi không đặt `JWT_SECRET` và khi `JWT_SECRET=""` | Cả 2 trường hợp lỗi thoát khác `0` và báo rõ thiếu `JWT_SECRET` |
+| `DEV-TC-22` | Compose dev merge (`base` + `override`) | `docker compose config` với `JWT_SECRET` giả >= 32 byte | `SPRING_PROFILES_ACTIVE: dev`, có service `mailhog`, mở cổng `3307`, `6379`, `9200`, `8080`, `3000` |
+| `DEV-TC-23` | Compose prod fail-fast khi thiếu secret | `docker compose -f docker-compose.yml -f docker-compose.prod.yml config` khi thiếu `DB_PASSWORD` / `REDIS_PASSWORD` / `MAIL_*` / `VNPAY_RETURN_URL` | Lỗi thoát khác `0` và báo rõ biến bị thiếu |
+| `DEV-TC-24` | Compose prod cô lập mạng nội bộ | `docker compose -f docker-compose.yml -f docker-compose.prod.yml config` với đủ biến bắt buộc | `SPRING_PROFILES_ACTIVE: prod`, không có `mailhog`, `mysql`/`redis`/`elasticsearch`/`backend` không mở cổng host, chỉ `frontend` mở duy nhất `${FRONTEND_PORT:-80}:80` (không dính `3000:80`), `redis` có `REDIS_PASSWORD` ở `environment`, `EXPOSE_DEV_OTP: "false"`, `VNPAY_ALLOW_RETURN_CONFIRM: "false"`, không còn `dummy_key_for_dev` hay `mailhog` |
+| `DEV-TC-25` | `dev.ps1` kiểm `JWT_SECRET` & profile `dev` | Phân tích cú pháp `scripts/dev.ps1` + chạy `Assert-JwtSecretConfigured` với khóa rỗng / `< 32` byte / `>= 32` byte | Thiếu hoặc `< 32` byte thoát mã `23`; `>= 32` byte qua; `Start-BackendService` / `Start-FullStackLocal` tự đặt `SPRING_PROFILES_ACTIVE=dev` khi chưa có |

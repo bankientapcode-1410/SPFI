@@ -400,6 +400,19 @@ function Start-FrontendService {
     }
 }
 
+function Assert-JwtSecretConfigured {
+    $secret = $env:JWT_SECRET
+    $byteLen = if ([string]::IsNullOrWhiteSpace($secret)) { 0 } else { [System.Text.Encoding]::UTF8.GetByteCount($secret) }
+    if ([string]::IsNullOrWhiteSpace($secret) -or $byteLen -lt 32) {
+        Write-Host ""
+        Write-Host "[ERROR] (ENV-JWT-01) JWT_SECRET is missing or shorter than 32 bytes (current: $byteLen bytes)." -ForegroundColor Red
+        Write-Host "        Add a random JWT_SECRET to your local .env file before starting Backend or Docker Compose." -ForegroundColor Yellow
+        Write-Host "        PowerShell: `$b=New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes(`$b); [BitConverter]::ToString(`$b).Replace('-','').ToLower()" -ForegroundColor Cyan
+        Write-Host "        Bash/macOS: openssl rand -hex 32" -ForegroundColor Cyan
+        exit 23
+    }
+}
+
 function Start-BackendService {
     $status = Get-EnvironmentStatus
     if (-not $status.HasJava) {
@@ -410,6 +423,11 @@ function Start-BackendService {
         Write-Host "Or install Docker Desktop and run: .\dev.cmd docker" -ForegroundColor Cyan
         Write-Host "(Tip: You can still demo the Frontend right now with: .\dev.cmd ui)" -ForegroundColor Green
         exit 20
+    }
+
+    Assert-JwtSecretConfigured
+    if ([string]::IsNullOrWhiteSpace($env:SPRING_PROFILES_ACTIVE)) {
+        $env:SPRING_PROFILES_ACTIVE = "dev"
     }
 
     if (-not $status.MySqlRunning) {
@@ -494,6 +512,11 @@ function Start-FullStackLocal {
 
     try {
         if (-not $status.BackendRunning) {
+            Assert-JwtSecretConfigured
+            if ([string]::IsNullOrWhiteSpace($env:SPRING_PROFILES_ACTIVE)) {
+                $env:SPRING_PROFILES_ACTIVE = "dev"
+            }
+
             if (-not $status.MySqlRunning) {
                 Try-StartMySqlService
             }
@@ -575,6 +598,9 @@ function Start-DockerEnvironment {
         Write-Host "Or run Frontend Demo without Docker: .\dev.cmd ui" -ForegroundColor Green
         exit 40
     }
+
+    # Compose v2 interpolates ${JWT_SECRET:?...} across the full file even for infra-only services
+    Assert-JwtSecretConfigured
 
     Push-Location $ProjectRoot
     try {
