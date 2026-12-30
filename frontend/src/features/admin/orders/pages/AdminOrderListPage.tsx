@@ -58,6 +58,21 @@ const KPI_CARDS: Array<{
   { key: 'cancelled', label: 'Đã hủy', status: 'CANCELLED', field: 'cancelled_count', valueClass: 'text-smart-red' },
 ];
 
+/** Bộ lọc trên URL (liên kết từ Dashboard). Giá trị sai thì coi như không có. */
+function readUrlFilters(params: URLSearchParams) {
+  const readDate = (key: 'from_date' | 'to_date') => {
+    const value = params.get(key) || '';
+    const isValid = /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
+    return isValid ? value : '';
+  };
+  const status = KPI_CARDS.find((card) => card.status === params.get('status'))?.status ?? '';
+  const from = readDate('from_date');
+  const to = readDate('to_date');
+  return from && to && from > to
+    ? { status, from_date: '', to_date: '' }
+    : { status, from_date: from, to_date: to };
+}
+
 function isConflictError(err: unknown): boolean {
   return (err as { response?: { status?: number } })?.response?.status === 409;
 }
@@ -66,11 +81,17 @@ export const AdminOrderListPage: React.FC = () => {
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const urlUserId = searchParams.get('user_id') || '';
+  const {
+    status: urlStatus,
+    from_date: urlFromDate,
+    to_date: urlToDate,
+  } = readUrlFilters(searchParams);
   const stateUserName =
     (location.state as { userName?: string } | null)?.userName || null;
 
   const [criteria, setCriteria] = useState<AdminOrderFilterCriteria>(() => ({
     ...BASE_CRITERIA,
+    ...readUrlFilters(searchParams),
     user_id: urlUserId,
   }));
   const [searchInput, setSearchInput] = useState('');
@@ -123,6 +144,14 @@ export const AdminOrderListPage: React.FC = () => {
     );
     setFilteredUserName(urlUserId ? stateUserName : null);
   }, [urlUserId, stateUserName]);
+
+  useEffect(() => {
+    setCriteria((prev) =>
+      prev.status === urlStatus && prev.from_date === urlFromDate && prev.to_date === urlToDate
+        ? prev
+        : { ...prev, status: urlStatus, from_date: urlFromDate, to_date: urlToDate, page: 0 }
+    );
+  }, [urlStatus, urlFromDate, urlToDate]);
 
   useEffect(() => {
     if (searchInput === (criteria.search || '')) return;
@@ -238,15 +267,31 @@ export const AdminOrderListPage: React.FC = () => {
     setSearchParams(next, { replace: true });
   };
 
+  const clearUrlFilters = (keys: readonly string[]) => {
+    if (!keys.some((key) => searchParams.has(key))) return;
+    const next = new URLSearchParams(searchParams);
+    keys.forEach((key) => next.delete(key));
+    setSearchParams(next, { replace: true });
+  };
+
+  /** Số trên dải báo tính mọi đơn, nên bỏ lọc trạng thái và ngày để không sót đơn nào. */
+  const handleShowRefundAttention = () => {
+    setCriteria((prev) => ({
+      ...prev,
+      refund_attention: true,
+      status: '',
+      from_date: '',
+      to_date: '',
+      page: 0,
+    }));
+    clearUrlFilters(['status', 'from_date', 'to_date']);
+  };
+
   const handleResetFilters = () => {
     setSearchInput('');
     setFilteredUserName(null);
     setCriteria({ ...BASE_CRITERIA });
-    if (searchParams.has('user_id')) {
-      const next = new URLSearchParams(searchParams);
-      next.delete('user_id');
-      setSearchParams(next, { replace: true });
-    }
+    clearUrlFilters(['user_id', 'status', 'from_date', 'to_date']);
   };
 
   const handleTransitionConfirm = async (payload: UpdateOrderStatusPayload) => {
@@ -404,14 +449,7 @@ export const AdminOrderListPage: React.FC = () => {
         <button
           type="button"
           data-testid="refund-attention-banner"
-          onClick={() =>
-            setCriteria((prev) => ({
-              ...prev,
-              refund_attention: true,
-              status: '',
-              page: 0,
-            }))
-          }
+          onClick={handleShowRefundAttention}
           className="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 text-xs sm:text-sm font-semibold transition text-left"
         >
           <span className="inline-flex items-center gap-2">

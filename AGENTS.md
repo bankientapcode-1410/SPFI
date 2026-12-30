@@ -1,6 +1,6 @@
-# AI AGENT GUIDELINES & PROJECT RULES: SMARTPC
+# AI AGENT GUIDELINES & PROJECT RULES: MTPC
 
-> **Quy định Dự án bắt buộc cho AI Agent khi hoạt động trong codebase SmartPC**
+> **Quy định Dự án bắt buộc cho AI Agent khi hoạt động trong codebase MTPC**
 > Mọi AI Agent tham gia phát triển, bảo trì hoặc refactor dự án này phải tuân thủ nghiêm ngặt các quy tắc dưới đây.
 
 ---
@@ -11,6 +11,10 @@
 > **TUYỆT ĐỐI KHÔNG VIẾT CODE TRƯỚC KHI CÓ THIẾT KẾ CHI TIẾT.**
 > Trước khi viết bất kỳ dòng mã nguồn nào (Backend Java Spring Boot, Frontend React, SQL Migration Flyway, Scripts, Config...), AI Agent **BẮT BUỘC PHẢI TẠO HOẶC CẬP NHẬT TÀI LIỆU THIẾT KẾ CHI TIẾT (DETAILED DESIGN - DD)** và lưu trong thư mục `docs/detail-design/`.
 
+> [!IMPORTANT]
+> **HỎI RÕ THAY VÌ TỰ ĐOÁN (ASK, DON'T GUESS):**
+> Nếu yêu cầu, luồng UX, cách làm kỹ thuật, edge case hoặc phạm vi chưa rõ / có nhiều hướng hiểu hợp lý, **dừng lại và hỏi ngắn gọn kèm lựa chọn rõ ràng** — không tự suy đoán. Xem Mục 11 và `.agents/rules/ask-before-guessing.md`.
+
 ---
 
 ## 1. Quy chuẩn Lưu trữ, Đặt tên & Phân tách Tài liệu DD
@@ -19,7 +23,7 @@
 * **Quy ước đặt tên file chuẩn:** `dd-<ma-usecase-hoac-ten-module>.md`
   * Ví dụ đã có: `docs/detail-design/dd-uc6-core-rule-engine.md`
   * Ví dụ chuẩn cho các module tiếp theo:
-    * `docs/detail-design/dd-uc0-auth-security.md` (Xác thực, JWT, OAuth2)
+    * `docs/detail-design/dd-uc0-auth-security.md` (Xác thực, JWT, OTP)
     * `docs/detail-design/dd-uc1-semantic-search.md` (Tìm kiếm ngữ nghĩa & AI Chatbot)
     * `docs/detail-design/dd-uc2-pc-builder.md` (PC Builder & Kiểm tra tương thích real-time)
     * `docs/detail-design/uc2-pc-builder/dd-uc2-saved-builds.md` (UC3 PC Profile đã gộp vào PC Builder dưới dạng bản lưu cấu hình; phần AI phân tích nghẽn & gợi ý nâng cấp để làm sau)
@@ -225,7 +229,7 @@ Khi phân hệ đã chia thành **Master DD + Sub-DD**, áp dụng mô hình **C
 1. **Tổng thể Header (`<header>`):**
    * Sticky top (`sticky top-0 z-50 bg-white text-slate-800 shadow-sm border-b border-slate-200`), sử dụng tông màu **Sáng (Bright White `#FFFFFF` & Light Slate `#F8F9FA`)**.
 2. **Tầng 1 — Thanh Công cụ Chính (`bg-white border-b border-slate-100`, chiều cao `h-16`):**
-   * **Logo SmartPC (Trái):** Icon `Cpu` trong hộp bo góc xanh (`bg-smart-blue p-2 rounded-xl text-white`) + chữ `Smart` (`text-smart-navy font-black`) và `PC` (`text-smart-blue font-black`).
+   * **Logo MTPC (Trái):** Icon `Cpu` trong hộp bo góc xanh (`bg-smart-blue p-2 rounded-xl text-white`) + chữ `MT` (`text-smart-navy font-black`) và `PC` (`text-smart-blue font-black`), favicon `/favicon.svg`.
    * **Thanh Tìm kiếm Toàn cục (Giữa):** Form bo tròn (`rounded-full bg-slate-50 border border-slate-200`), công tắc 2 chế độ `AI | Thường` ở đầu ô (component `SearchModeToggle`, hiện từ `md`; `AI` mở `/ai-search?q=`, `Thường` mở `/products?search=`), icon `Search`, input placeholder `"Tìm kiếm linh kiện, VGA, CPU, PC Gaming..."` đồng bộ với query param `?search=`, và nút submit `Tìm kiếm` (`bg-smart-blue text-white rounded-full`).
    * **Cụm Tiện ích & Chuyển đổi Chế độ (Phải):**
      * **Tổng đài tư vấn:** Icon `Phone` (`bg-blue-50 text-smart-blue`) + `"Tổng đài tư vấn"` / `"1900 8899"`.
@@ -241,7 +245,7 @@ Khi phân hệ đã chia thành **Master DD + Sub-DD**, áp dụng mô hình **C
    * **Huy hiệu cam kết bên phải:** `Chính hãng 100%` (icon `CheckCircle2` màu `text-emerald-600`) | `Giao nhanh 2h` (icon `Zap` màu `text-amber-500`, chữ `text-smart-blue`).
 4. **Tầng 3 — Thanh Ngữ cảnh theo Route (Storefront vs Admin):**
    * **Trên các route Storefront:** Thanh danh mục phổ biến (`bg-slate-50/90 px-4 py-2`) hiển thị nhãn `Phổ biến:` kèm danh sách 8 danh mục chuẩn (`CPU`, `GPU`, `MOTHERBOARD`, `RAM`, `SSD_M2`, `PSU`, `CASE`, `CPU_COOLER`) dẫn tới `/products?category=<code>`, bên phải là `Bảo hành 36T 1 đổi 1 tận nơi` (đã bỏ badge `AI Compatibility Engine`, không thêm lại).
-   * **Trên các route Admin (`/admin/*`):** Thanh submenu quản trị nền vàng sáng (`bg-amber-50/90 border-t border-amber-200/80`) gồm nhãn `Portal Quản Trị:` và các lối tắt `Linh kiện & Vector Specs` (`/admin/products`), `Cây Danh Mục (2 Cấp)` (`/admin/categories`), `Tập Luật Tương Thích` (`/admin/rules`), `Quản lý đơn hàng` (`/admin/orders`), `Quản lý tài khoản` (`/admin/users`) — **tuyệt đối không gắn mã nội bộ (`UCx`, `WBS ...`) lên nhãn/mô tả hiển thị trên web**.
+   * **Tách riêng giao diện tài khoản `ADMIN` (Portal Quản Trị):** Bright Global Header 3 tầng trên áp dụng cho **Storefront (Khách vãng lai & `USER`)**. Khi đăng nhập tài khoản **`ADMIN`**, **chỉ hiển thị Header Portal Quản Trị** gồm Tầng trên (Logo `MTPC` dẫn `/admin/dashboard` + nhãn `Portal Quản Trị`, nút tài khoản Admin với dropdown chỉ gồm thông tin Admin & `Đăng xuất`) và thanh điều hướng 6 mục (`Dashboard & Thống kê` `/admin/dashboard`, `Linh kiện & Vector Specs` `/admin/products`, `Cây danh mục` `/admin/categories`, `Tập Luật Tương Thích` `/admin/rules`, `Quản lý đơn hàng` `/admin/orders`, `Quản lý tài khoản` `/admin/users`); **ẩn** toàn bộ thành phần Storefront (tìm kiếm, hotline, ngôn ngữ, giỏ hàng, thanh điều hướng Tầng 2, Footer Storefront, AI Chat Widget) — **tuyệt đối không gắn mã nội bộ (`UCx`, `WBS ...`) lên nhãn/mô tả hiển thị trên web**.
 
 ---
 
@@ -307,8 +311,30 @@ Ngoại lệ duy nhất: các nhãn Header chỉ định ở Mục 4. Xem `.agen
 ## 9. Quy chuẩn Mẫu Email HTML (Email Template Rule)
 
 Mọi email gửi tới người dùng / khách hàng (tài khoản, bảo mật, OTP, đơn hàng...) **bắt buộc gửi bằng HTML UTF-8 (`MimeMessage`)**, **cấm** dùng `SimpleMailMessage` hay văn bản thuần:
-1. Tái sử dụng `com.smartpc.common.mail.SmartPcEmailTemplate`: nền `#f8fafc`, thẻ `#ffffff` bo `16px` (`520px` mặc định, `640px` cho bảng đơn hàng), header Navy `#1a2332` (`SmartPC` + nhãn ngữ cảnh), callout theo ngữ nghĩa (`INFO`/`SUCCESS`/`WARNING`/`DANGER`), chân trang có chữ ký `Đội ngũ SmartPC` và hotline `1900 8899`.
-2. Người gửi lấy từ `smartpc.mail.from`, kiểm tra `!mailEnabled || mailSender == null` trước khi gửi; tiêu đề có tiền tố `[SmartPC] ` và không chứa OTP/thông tin nhạy cảm.
+1. Tái sử dụng `com.smartpc.common.mail.SmartPcEmailTemplate`: nền `#f8fafc`, thẻ `#ffffff` bo `16px` (`520px` mặc định, `640px` cho bảng đơn hàng), header Navy `#1a2332` (`MTPC` + nhãn ngữ cảnh), callout theo ngữ nghĩa (`INFO`/`SUCCESS`/`WARNING`/`DANGER`), chân trang có chữ ký `Đội ngũ MTPC` và hotline `1900 8899`.
+2. Người gửi lấy từ `smartpc.mail.from`, kiểm tra `!mailEnabled || mailSender == null` trước khi gửi; tiêu đề có tiền tố `[MTPC] ` và không chứa OTP/thông tin nhạy cảm.
 3. Escape HTML (`SmartPcEmailTemplate.escape` / `escapeMultiline`) cho 100% dữ liệu động; không đưa ghi chú nội bộ (`admin_note`) hay chi tiết kỹ thuật vào email.
 
 Xem `.agents/rules/email-template-standard.md` và `docs/detail-design/dd-email-html-template-standard.md`.
+
+---
+
+## 10. Quy chuẩn In ấn & Xuất PDF (PDF Print & Export Rule)
+
+Mọi tính năng in ấn / xuất hóa đơn / báo giá / phiếu trong MTPC (Xác nhận đơn hàng, PC Builder và mọi chức năng in mới) **bắt buộc** dùng luồng **Xem trước A4 → Tải xuống PDF ngay**:
+1. Bấm nút in ở trang nghiệp vụ mở `PrintPreviewModal` (trong trang); bấm nút hành động chính trong modal (`"Tải xuống PDF"`) **sinh và tải ngay file `.pdf`** — **cấm** gọi `window.print()` từ nút hành động.
+2. Dùng chung toolkit Frontend vector PDF (`frontend/src/utils/pdf/smartPcPdf.ts`, `jsPDF` + `jspdf-autotable` + font Unicode tiếng Việt `Roboto` Regular/Bold nhúng sẵn offline, lazy-load qua dynamic `import()`). Áp dụng đồng nhất cho chứng từ từ Backend, client state và chế độ mock/offline.
+3. Khổ A4 dọc, header `MTPC Vietnam` (hotline `1900 8899`), `autoTable` nhiều trang lặp `<thead>`, chân trang có số trang `Trang X / Y`, làm sạch tên file `.pdf`, chuẩn hóa `\u00A0`, có trạng thái loading và lỗi inline `role="alert"`. Giữ `@media print` portal & `AIChatWidget` `print:hidden` chỉ làm dự phòng khi nhấn `Ctrl+P` thủ công.
+
+Xem `.agents/rules/pdf-print-export-standard.md` và `docs/detail-design/dd-frontend-print-preview.md`.
+
+---
+
+## 11. Quy chuẩn Hỏi rõ khi Chưa chắc chắn (Ask, Don't Guess Rule)
+
+Mọi AI Agent khi gặp yêu cầu **chưa rõ ràng, mơ hồ, thiếu thông tin hoặc có nhiều hướng hiểu / triển khai hợp lý**:
+1. **Dừng lại và hỏi ngắn gọn, cụ thể** thay vì tự suy đoán hay âm thầm giả định để viết code / sửa thiết kế.
+2. **Đưa ra các lựa chọn rõ ràng** (gắn `(Recommended)` cho phương án khuyên dùng khi phù hợp) và chờ User xác nhận trước khi thực hiện.
+3. Chỉ triển khai thẳng khi yêu cầu đã rõ ràng tuyệt đối hoặc đã được chốt trong cuộc hội thoại / DD đã duyệt.
+
+Xem `.agents/rules/ask-before-guessing.md`.

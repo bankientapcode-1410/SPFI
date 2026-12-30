@@ -46,7 +46,7 @@ public class UpgradeAdviceAiNarrator {
     private static final Pattern JSON_FENCE = Pattern.compile("```(?:json)?\\s*(\\{[\\s\\S]*?})\\s*```", Pattern.CASE_INSENSITIVE);
 
     private static final String SYSTEM_PROMPT = """
-            Bạn là chuyên gia tư vấn nâng cấp phần cứng của SmartPC.
+            Bạn là chuyên gia tư vấn nâng cấp phần cứng của MTPC.
             Mọi phương án nâng cấp đưa vào đã được hệ thống kiểm chứng tương thích và tồn kho.
             NHIỆM VỤ: Chỉ giải thích bằng tiếng Việt ngắn gọn, dễ hiểu, DỰA TRÊN ĐÚNG DỮ LIỆU ĐÃ CUNG CẤP.
             TUYỆT ĐỐI không tự bịa mã sản phẩm, không thay đổi giá tiền, không đề xuất linh kiện ngoài danh sách.

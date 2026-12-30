@@ -1,6 +1,6 @@
 # Frontend Form Validation Rule
 
-Mọi AI Agent khi thêm hoặc sửa ô nhập liệu trên Frontend **SmartPC** (Storefront và Admin) **bắt buộc** báo lỗi ngay khi người dùng **vừa nhập xong ô đó**, không chờ tới lúc bấm Nộp / Lưu / Gửi.
+Mọi AI Agent khi thêm hoặc sửa ô nhập liệu trên Frontend **MTPC** (Storefront và Admin) **bắt buộc** báo lỗi ngay khi người dùng **vừa nhập xong ô đó**, không chờ tới lúc bấm Nộp / Lưu / Gửi.
 
 ## Thời điểm báo lỗi
 

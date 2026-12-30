@@ -13,7 +13,7 @@ const STORAGE_OTPS_KEY = 'smartpc_mock_otps_v1';
 const INITIAL_MOCK_USERS: MockUserRecord[] = [
   {
     user_id: 'u0000001-0000-0000-0000-000000000001',
-    name: 'Admin SmartPC',
+    name: 'Admin MTPC',
     email: 'admin@smartpc.vn',
     password: 'Admin@123',
     phone: '19008899',
@@ -160,7 +160,7 @@ export function buildMockAuthResponse(record: MockUserRecord): AuthResponse {
     refresh_token: `mock-refresh-${record.user_id}-${Date.now()}`,
     token_type: 'Bearer',
     expires_in: 3600,
-    redirect_to: record.role === 'ADMIN' ? '/admin/products' : '/',
+    redirect_to: record.role === 'ADMIN' ? '/admin/dashboard' : '/',
     user: toPublicUserProfile(record),
   };
 }

@@ -167,7 +167,7 @@ sequenceDiagram
 4. **Ủy quyền nhất quán trên Endpoint:** Nếu client gửi `PATCH /api/v1/admin/orders/{id}/status` với `status = CANCELLED`, `OrderAdminWorkflowService` tự động ủy quyền sang `cancelOrder(...)`, lấy `note` làm lý do hủy (vẫn bắt buộc 5–500 ký tự và chạy đủ quy trình hoàn kho/voucher/tiền/điểm).
 5. **Transaction:** `updateOrderStatus` và `cancelOrder` chạy `@Transactional(isolation = READ_COMMITTED)`; hai Admin thao tác cùng lúc thì người đến sau đọc trạng thái mới và nhận `409`.
 6. **Test `UC4` phải sửa theo:** `UnpaidOrderExpirationSchedulerTest` dựng `OrderCancellationService` **thật** với repository giả lập để giữ nguyên các kiểm tra kho và voucher của `TC-UC4-37`; `OrderCheckoutServiceTest` thêm `OrderStatusHistoryRepository` vào constructor.
-7. **Trang kết quả VNPAY của đơn bị hủy sau khi đã trả tiền (`processReturnCallback`):** trước UC7, đơn `CANCELLED` có giao dịch thành công chắc chắn là trả tiền trễ. Nay Admin hủy được đơn đã `PAID`, nên khi giao dịch đã `SUCCESS` từ trước và đơn đang `CANCELLED` + `REFUNDED` thì trả `late_payment_detected = false`, `payment_succeeded = false`, câu `"Đơn hàng đã bị hủy sau khi thanh toán. SmartPC đang hoàn tiền cho bạn."`, không ghi lại giao dịch và không ghi log trả tiền trễ.
+7. **Trang kết quả VNPAY của đơn bị hủy sau khi đã trả tiền (`processReturnCallback`):** trước UC7, đơn `CANCELLED` có giao dịch thành công chắc chắn là trả tiền trễ. Nay Admin hủy được đơn đã `PAID`, nên khi giao dịch đã `SUCCESS` từ trước và đơn đang `CANCELLED` + `REFUNDED` thì trả `late_payment_detected = false`, `payment_succeeded = false`, câu `"Đơn hàng đã bị hủy sau khi thanh toán. MTPC đang hoàn tiền cho bạn."`, không ghi lại giao dịch và không ghi log trả tiền trễ.
 
 ---
 

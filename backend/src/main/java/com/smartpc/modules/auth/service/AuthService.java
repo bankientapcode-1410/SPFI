@@ -281,7 +281,7 @@ public class AuthService {
                 .build();
         refreshTokenRepository.save(refreshEntity);
 
-        String redirectTo = user.getRole() == UserRole.ADMIN ? "/admin/products" : "/";
+        String redirectTo = user.getRole() == UserRole.ADMIN ? "/admin/dashboard" : "/";
 
         return AuthResponse.builder()
                 .accessToken(accessToken)

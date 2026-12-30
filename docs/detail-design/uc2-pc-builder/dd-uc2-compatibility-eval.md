@@ -5,6 +5,7 @@
 > * **WBS:** `7.5.2` — Xử lý gọi Rule Engine để check tương thích khi thêm món mới
 > * **Owned Files:** `backend/.../pcbuilder/controller/PCBuilderController.java` *(chỉ thêm `/evaluate`; skeleton do Coordinator tạo ở `Wave 0`)*, `service/PCBuilderEvaluationService.java`, `validator/PCBuilderRequestValidator.java`, `model/BuilderSlotCode.java`, `model/SlotStatusLevel.java`, `dto/request/BuildItemInput.java`, `PCBuilderEvaluateRequest.java`, `dto/response/PCBuilderEvaluateResponse.java`, `BuildTelemetryDTO.java`, `SlotDiagnosticDTO.java`, `StockIssueDTO.java`, `frontend/src/services/pcBuilderService.ts`
 > * **Shared / Read-only Dependencies:** `CompatibilityService.evaluateContexts(...)` & `AggregateCalculator` (`UC6`), `ProductRepository.findAllActiveWithCategoryByIds(...)` (`UC5`), `ErrorCode` (`BUILDER_*` do Coordinator thêm ở `Wave 0`), `BuilderGateStatus` (enum tạo ở `Wave 0`), `builder.types.ts` (append-only type của 7.5.2 — Master DD §3.1)
+> * **Ghi nhận thống kê (`UC8`):** `PCBuilderController.evaluateBuild` gọi `CompatCheckStatsRecorder.record(...)` sau khi có kết quả, theo [DD-UC8](../dd-uc8-dashboard-analytics.md) §5.4; response không đổi, lỗi thống kê bị nuốt
 > * **Test Target:** `PCBuilderEvaluationServiceTest.java` (`TC-UC2-05` $\rightarrow$ `TC-UC2-10`)
 
 ---

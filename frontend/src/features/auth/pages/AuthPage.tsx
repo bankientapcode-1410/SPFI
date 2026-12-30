@@ -122,7 +122,7 @@ export function AuthPage() {
       if (redirectParam) {
         navigate(redirectParam, { replace: true });
       } else {
-        navigate(user.role === 'ADMIN' ? '/admin/products' : '/', { replace: true });
+        navigate(user.role === 'ADMIN' ? '/admin/dashboard' : '/', { replace: true });
       }
     }
   }, [isAuthenticated, user, redirectParam, navigate]);
@@ -140,7 +140,7 @@ export function AuthPage() {
       if (redirectParam) {
         navigate(redirectParam, { replace: true });
       } else {
-        navigate(auth.redirect_to || (auth.user.role === 'ADMIN' ? '/admin/products' : '/'), { replace: true });
+        navigate(auth.redirect_to || (auth.user.role === 'ADMIN' ? '/admin/dashboard' : '/'), { replace: true });
       }
     } catch (err) {
       setErrorMsg(extractErrorMessage(err, 'Đăng nhập không thành công. Vui lòng kiểm tra lại thông tin.'));
@@ -366,7 +366,7 @@ export function AuthPage() {
           ) : (
             <div className="space-y-4">
               <div>
-                <h2 className="text-xl font-medium text-ink-primary">Tạo tài khoản SmartPC</h2>
+                <h2 className="text-xl font-medium text-ink-primary">Tạo tài khoản MTPC</h2>
               </div>
 
               <form noValidate onSubmit={handleRegisterSubmit} className="space-y-3.5">
@@ -505,7 +505,7 @@ export function AuthPage() {
               </form>
 
               <p className="text-center text-xs text-slate-500 pt-1">
-                Đã có tài khoản SmartPC?{' '}
+                Đã có tài khoản MTPC?{' '}
                 <button
                   type="button"
                   onMouseDown={keepFocus}

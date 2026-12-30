@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Chuẩn khung HTML email dùng chung cho toàn hệ thống SmartPC.
+ * Chuẩn khung HTML email dùng chung cho toàn hệ thống MTPC.
  * Inline CSS thuần để tương thích ổn định với Gmail, Outlook, Mailtrap và Mailhog.
  */
 public final class SmartPcEmailTemplate {
@@ -166,7 +166,7 @@ public final class SmartPcEmailTemplate {
                 .append("<div style=\"max-width:").append(resolvedWidth)
                 .append("px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;\">")
                 .append("<div style=\"background:#1a2332;color:#ffffff;padding:20px 24px;\">")
-                .append("<div style=\"font-size:20px;font-weight:bold;letter-spacing:0.2px;\">SmartPC</div>");
+                .append("<div style=\"font-size:20px;font-weight:bold;letter-spacing:0.2px;\">MTPC</div>");
         if (headerSubtitle != null && !headerSubtitle.isBlank()) {
             html.append("<div style=\"margin-top:4px;font-size:13px;color:#cbd5e1;\">")
                     .append(escape(headerSubtitle.trim()))
@@ -181,10 +181,10 @@ public final class SmartPcEmailTemplate {
             html.append("<p style=\"margin:0 0 10px;\">").append(escape(footerNote.trim())).append("</p>");
         }
         html.append("<p style=\"margin:0 0 6px;\">Trân trọng,<br/>")
-                .append("<strong style=\"color:#0f172a;\">Đội ngũ SmartPC</strong> • Tổng đài hỗ trợ: <strong>")
+                .append("<strong style=\"color:#0f172a;\">Đội ngũ MTPC</strong> • Tổng đài hỗ trợ: <strong>")
                 .append(SUPPORT_HOTLINE)
                 .append("</strong></p>")
-                .append("<p style=\"margin:0;color:#94a3b8;\">Email này được gửi tự động từ hệ thống SmartPC, vui lòng không trả lời trực tiếp.</p>")
+                .append("<p style=\"margin:0;color:#94a3b8;\">Email này được gửi tự động từ hệ thống MTPC, vui lòng không trả lời trực tiếp.</p>")
                 .append("</div>")
                 .append("</div>")
                 .append("</body>")

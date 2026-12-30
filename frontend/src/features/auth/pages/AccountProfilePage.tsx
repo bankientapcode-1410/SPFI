@@ -486,7 +486,7 @@ export function AccountProfilePage() {
               ) : orders.length === 0 ? (
                 <div className="py-12 text-center space-y-3 text-slate-500">
                   <Package className="w-10 h-10 mx-auto text-slate-300" />
-                  <p className="text-sm font-semibold">Bạn chưa có đơn hàng nào tại SmartPC.</p>
+                  <p className="text-sm font-semibold">Bạn chưa có đơn hàng nào tại MTPC.</p>
                   <Link
                     to="/products"
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-smart-blue text-white text-xs font-bold hover:bg-blue-700 transition"

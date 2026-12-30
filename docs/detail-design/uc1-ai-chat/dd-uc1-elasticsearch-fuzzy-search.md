@@ -2,8 +2,8 @@
 ## UC1 - Tìm kiếm từ khóa mờ (Fuzzy Search) bằng Elasticsearch
 
 ### Agent Context Card
-* **Mã tài liệu:** `DD-UC1-ES-FUZZY-SEARCH` — **Phiên bản:** `v1.0` — **Trạng thái:** Đã triển khai (2026-12-26)
-* **DD Check:** PASS (2026-12-26) — đã đối chiếu: `sdd.md`, `dd-uc1-ai-chat`, `dd-uc1-search-mode`, `dd-uc5-product-catalog`, `dd-uc5-embedding-and-es-sync`, `plan-uc1-uc5-search-vector-infra`, `AGENTS.md`, code Backend/Frontend (kèm Reviewer độc lập; đã sửa đủ `BLOCKER` B4–B6 và các `MINOR` liên quan)
+* **Mã tài liệu:** `DD-UC1-ES-FUZZY-SEARCH` — **Phiên bản:** `v1.1` — **Trạng thái:** Đã triển khai (2026-12-27) — User đã xác nhận; `TC-CHAT-56` và `TC-CHAT-34` đã pass trên cả Elasticsearch lẫn MySQL fallback (v1.0 đã triển khai 2026-12-26)
+* **DD Check:** PASS (2026-12-27, v1.1) — đã đối chiếu: `sdd.md` UC1, `dd-uc1-ai-chat`, `dd-uc1-search-mode`, `CategorySpecSchemaRegistry.java`, `ProductKeywordQuery.java`, `ElasticsearchProductSearchService.java`, `ProductSpecifications.java`, `ProductKeywordSearchIT.java`, dữ liệu seed `V6`/`V7`/`V11` (v1.0: PASS 2026-12-26)
 * **Parent DD:** [dd-uc1-ai-chat.md](../dd-uc1-ai-chat.md), [dd-uc1-search-mode.md](dd-uc1-search-mode.md) (Mục 1.3, 4, 6)
 * **WBS:** `7.3` (Fallback tìm kiếm từ khóa Elasticsearch khi AI lỗi hoặc khách chọn chế độ `Thường`)
 * **Owned Files:**
@@ -15,7 +15,7 @@
     * `backend/src/main/java/com/smartpc/modules/product/service/ProductService.java` (nối ES Fuzzy Search vào `findPage`, fallback MySQL)
   * Test: `ElasticsearchProductSearchServiceTest.java`, `ProductServiceKeywordSearchTest.java`
 * **Shared / Read-only Dependencies:** `ProductKeywordQuery.java`, `ProductSpecifications.java`, `ProductRepository.java`, `ProductFilterCriteria.java`, `ProductFilterValidator.java`, `ProductListCacheManager.java`, `ProductController.java` (`GET /api/v1/products`)
-* **Test Target:** `TC-CHAT-41..47`
+* **Test Target:** `TC-CHAT-41..47, TC-CHAT-56`
 
 ---
 
@@ -74,6 +74,7 @@ classDiagram
         +List~String~ brands
         +Integer minPrice
         +Integer maxPrice
+        +List~String~ connectionTypes
         +List~String~ requiredTerms
         +List~String~ optionalTerms
         +boolean hasCondition
@@ -133,15 +134,17 @@ sequenceDiagram
 * **Danh mục:** chuẩn hóa **UPPERCASE** trước khi giao (`AND`) giữa `criteria.category` (nếu khách chọn) và `keywords.categories` (nếu câu tìm nhắc tới danh mục). Nếu cả hai đều có nhưng giao rỗng (VD lọc `CPU` + gõ `"chuột"`) → trả ngay `Optional.of(Page.empty(pageRequest))`, không gọi ES/MySQL.
 * **Hãng:** chuẩn hóa **UPPERCASE** trước khi giao (`AND`) giữa `criteria.brand` và `keywords.brands`. Nếu giao rỗng → trả trang rỗng.
 * **Giá:** `minPrice = max(criteria.minPrice, keywords.minPrice)`, `maxPrice = min(criteria.maxPrice, keywords.maxPrice)`. Nếu `minPrice > maxPrice` → trả trang rỗng.
-* **Dynamic specs (`criteria.specs`):** với từng cặp `(key, rawValue)` đã qua `ProductFilterValidator`, tách theo `,` và thêm `terms` trên `specs.<key>` (field `flattened` của ES). Chuẩn hóa số nguyên/số thực (VD `27` / `27.0`) khớp cách `ProductSpecifications` đang so sánh.
+* **Dynamic specs (`criteria.specs`):** với từng cặp `(key, rawValue)` (trừ `connection_type` xử lý riêng bên dưới) đã qua `ProductFilterValidator`, tách theo `,` và thêm `terms` trên `specs.<key>` (field `flattened` của ES). Chuẩn hóa số nguyên/số thực (VD `27` / `27.0`) khớp cách `ProductSpecifications` đang so sánh.
+* **Chuẩn kết nối (`specs.connection_type`):** giao (`AND`, so khớp không phân biệt hoa thường và giữ nguyên giá trị chuẩn từ `CategorySpecSchemaRegistry`) giữa `criteria.specs["connection_type"]` (nếu khách chọn ở bộ lọc sidebar) và `keywords.connectionTypes()` (nếu câu tìm nhắc tới `có dây` / `không dây` / `wired` / `wireless`). Nếu cả hai đều có nhưng giao rỗng (VD lọc `Wired` + tìm `"bàn phím không dây"`) → trả ngay `Optional.of(Page.empty(pageRequest))`, không gọi ES. Khi tạo `filters`: bỏ qua key `"connection_type"` trong vòng lặp `criteria.specs` chung và thêm đúng 1 mệnh đề `{"terms": {"specs.connection_type": effectiveConnectionTypes}}` (nếu danh sách khác rỗng).
 
 ### 3.2. Quy tắc Fuzzy Search cho `requiredTerms` & `optionalTerms`
 | Loại từ | Chiến lược Elasticsearch | Lý do |
 | :--- | :--- | :--- |
 | `requiredTerms` nén / có chữ số / độ dài ≤ 3 (`4060`, `i512400f`, `27inch`, `ryzen5`, `rtx4060`, `ti`, `xt`, `rx`, `am5`) | `bool.should` (`minimum_should_match: 1`): (a) `multi_match` trên `["name^4", "specs_text^2", "brand.text^2"]` với `fuzziness: "0"`, `operator: "and"`, và (b) `wildcard` `*<term>*` trên `name.compact` (nơi đã bỏ `[\s.\-]+`, chữ `đ→d`, lowercase, asciifolding — nên `*i512400f*` khớp `"Intel Core i5-12400F"`, `*27inch*` khớp `"27 inch"`). Với số thuần hoặc dung lượng `gb` (VD `4gb`, `16gb`, `5090`) tránh substring sai bằng cách dùng `regexp` trên `name.compact` với ranh giới `[^0-9x]`/`[^0-9]` hoặc `match` trên `name` `fuzziness: "0"` | Khớp đúng mã liền/gạch (`i5-12400F`, `RTX 4060`, `27 inch`) và chống nhầm `rtx 5090` thành `rtx 4090`, `4gb` thành `24gb` |
 | `requiredTerms` dạng chữ > 3 ký tự (`geforce`, `radeon`, `ryzen`) | `multi_match` trên `["name^4", "specs_text^2", "brand.text^2"]`, `fuzziness: "AUTO"` | Nhận đúng dòng sản phẩm dù có biến thể chính tả nhẹ |
-| `optionalTerms` cụm `"có dây"` | `multi_match` với `"type": "phrase"`, `"fields": ["name", "specs_text", "description"]` | Hợp lệ trong ES 8 (`match_phrase` không nhận mảng `fields`), và không khớp `"không dây"` |
 | `optionalTerms` khác (`corsar`, `kinston`, `geforc`, `gaming`) | `multi_match` trên `["name^3", "brand.text^2", "specs_text", "description"]`, `fuzziness: "AUTO"` | Cho phép lỗi chính tả 1–2 ký tự trên cả tên lẫn hãng (`brand.text` dùng `vn_analyzer`) |
+
+> **Lưu ý:** `"có dây"` và `"không dây"` / `"wired"` / `"wireless"` đã được tách thành bộ lọc cấu trúc `specs.connection_type` ở Mục 3.1, tránh việc fuzzy `"khong"` / `"day"` khớp nhầm mô tả sản phẩm (VD `"khung"`, `"thông"`, `"chống"`, `"Không LED"`).
 
 * **Mức 1 (khớp đủ):** tất cả `requiredTerms` và tất cả `optionalTerms` nằm trong `must`.
 * **Mức 2 (nới, chỉ khi `total == 0` và `keywords.canRelax()`):**
@@ -218,3 +221,4 @@ Mẫu body `POST /{index}/_search` (khi tìm `"card corsar dưới 8 triệu"`):
 | **`TC-CHAT-45`** | `ElasticsearchProductSearchServiceTest` | ES trả `[id2, id1]`; MySQL có giá mới hơn & 1 SP đã ẩn | Hydrate theo đúng thứ tự ES, lấy giá từ MySQL, bỏ SP không còn active |
 | **`TC-CHAT-46`** | `ProductServiceKeywordSearchTest` | ES tắt / lỗi `500` / timeout | `ProductService` fallback về MySQL `ProductKeywordQuery`, không ném lỗi |
 | **`TC-CHAT-47`** | `ProductServiceKeywordSearchTest` | ES index đang rỗng (`count = 0`) | `ElasticsearchProductSearchService` trả `Optional.empty()`, fallback về MySQL |
+| **`TC-CHAT-56`** | `ElasticsearchProductSearchServiceTest` | Tìm `"ban phim khong day"`, `"bàn phím có dây"`, `"bàn phím không dây corsair"`; hoặc lọc `criteria.specs[connection_type]=Wired` + tìm `"bàn phím không dây"` | Tạo `filter` `terms` trên `specs.connection_type` (không gửi `multi_match` cho `khong`/`day`, không nới ra sản phẩm có dây); xung đột trả trang rỗng không gọi ES |

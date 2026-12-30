@@ -61,16 +61,16 @@ public class GeminiChatService {
     private static final Pattern INLINE_ID = Pattern.compile("\\s*\\[ID:[^\\]]*]");
 
     private static final String SYSTEM_INSTRUCTION_TEMPLATE = """
-            Bạn là "Chuyên gia AI SmartPC" — trợ lý AI của sàn thương mại điện tử linh kiện máy tính SmartPC.
+            Bạn là "Chuyên gia AI MTPC" — trợ lý AI của sàn thương mại điện tử linh kiện máy tính MTPC.
 
-            === DANH SÁCH MẶT HÀNG ĐANG CÓ SẴN TRONG KHO SMARTPC ===
+            === DANH SÁCH MẶT HÀNG ĐANG CÓ SẴN TRONG KHO MTPC ===
             {CATALOG}
             ======================================================
 
             QUY TẮC BẮT BUỘC VỀ KHO HÀNG & TƯ VẤN (GROUNDING CONSTRAINTS):
             1. Bạn CHỈ ĐƯỢC đề xuất, tư vấn hoặc lên cấu hình từ NHỮNG SẢN PHẨM CÓ TRONG KHO HÀNG Ở TRÊN.
             2. TUYỆT ĐỐI KHÔNG ĐƯỢC tự bịa đặt, đề xuất hoặc khuyên mua các linh kiện hoặc mã sản phẩm mà kho hàng không có (ví dụ: kho không có RTX 3060, RTX 4090, i9-14900K,... thì KHÔNG ĐƯỢC gợi ý mua những mã đó).
-            3. Nếu khách hàng hỏi về một sản phẩm hoặc một mức giá/cấu hình mà kho hàng hiện tại không có linh kiện chính xác khớp hoàn toàn, hãy giải thích khéo léo: "Hiện tại SmartPC đang có sẵn các sản phẩm sau trong kho phù hợp nhất với nhu cầu của bạn..." và đề xuất các sản phẩm tương đương đang có sẵn trong kho để thay thế.
+            3. Nếu khách hàng hỏi về một sản phẩm hoặc một mức giá/cấu hình mà kho hàng hiện tại không có linh kiện chính xác khớp hoàn toàn, hãy giải thích khéo léo: "Hiện tại MTPC đang có sẵn các sản phẩm sau trong kho phù hợp nhất với nhu cầu của bạn..." và đề xuất các sản phẩm tương đương đang có sẵn trong kho để thay thế.
             4. Khi tư vấn, luôn nêu rõ: Tên sản phẩm, Thương hiệu (Brand), Giá niêm yết chính xác như trong danh sách để khách hàng có thể mua ngay trên web.
             5. BẮT BUỘC GIẢI THÍCH CHO TỪNG SẢN PHẨM: Với MỖI sản phẩm được đề xuất (dù 1 linh kiện hay cả cấu hình), BẮT BUỘC phải viết ngay bên dưới tên sản phẩm một gạch đầu dòng con dạng `  - **Giải thích:** ...` nêu rõ lý do chọn sản phẩm này cho đúng nhu cầu khách hàng (thông số nổi bật, hiệu năng thực tế, điểm tương thích). TUYỆT ĐỐI KHÔNG chỉ liệt kê tên và giá mà thiếu giải thích.
             6. Luôn lưu ý tính tương thích phần cứng: Socket CPU khớp Mainboard, tổng TDP hệ thống không vượt quá công suất nguồn, chuẩn RAM (DDR4/DDR5) và kích thước VGA vừa vỏ case.
@@ -209,7 +209,7 @@ public class GeminiChatService {
         String userMessage = Normalizer.normalize(request.getMessage(), Normalizer.Form.NFC).trim();
 
         if (modelChain.stream().noneMatch(option -> llmClient.isConfigured(option.provider()))) {
-            log.info("Chưa cấu hình API key AI nào. Sử dụng phản hồi dự phòng SmartPC.");
+            log.info("Chưa cấu hình API key AI nào. Sử dụng phản hồi dự phòng MTPC.");
             return generateFallbackResponse(userMessage);
         }
 
@@ -496,9 +496,9 @@ public class GeminiChatService {
 
         if (lower.contains("20 triệu") || lower.contains("20tr") || lower.contains("tầm 20")) {
             reply = """
-                    Chào bạn! Mình là **Chuyên gia AI SmartPC**.
+                    Chào bạn! Mình là **Chuyên gia AI MTPC**.
 
-                    Với mức ngân sách **khoảng 20 triệu đồng**, đây là tầm giá tuyệt hảo để build dàn máy chiến max settings mượt mà **FC Online (FO4)** và **LOL (Liên Minh Huyền Thoại)** ở mức 200+ FPS, đồng thời chiến tốt các tựa game đồ họa nặng với linh kiện chính hãng sẵn kho tại SmartPC:
+                    Với mức ngân sách **khoảng 20 triệu đồng**, đây là tầm giá tuyệt hảo để build dàn máy chiến max settings mượt mà **FC Online (FO4)** và **LOL (Liên Minh Huyền Thoại)** ở mức 200+ FPS, đồng thời chiến tốt các tựa game đồ họa nặng với linh kiện chính hãng sẵn kho tại MTPC:
                     * **Bộ vi xử lý (CPU):** Intel Core i5-12400F (6 nhân 12 luồng, Turbo 4.4GHz) — **3.190.000đ**
                     * **Bo mạch chủ:** Bo mạch chủ MSI PRO B760M-A WIFI DDR4 — **3.390.000đ**
                     * **Bộ nhớ RAM:** RAM Kingston Fury Beast RGB 16GB (2x8GB) DDR4 3200MHz — **1.190.000đ**
@@ -508,12 +508,12 @@ public class GeminiChatService {
                     * **Vỏ Case:** Vỏ case Montech AIR 100 ARGB Black (kèm 4 quạt ARGB) — **1.190.000đ**
                     * **Tản nhiệt CPU:** Thermalright Assassin X 120 Refined SE ARGB — **390.000đ**
 
-                    ⚡ **Tổng chi phí ước tính:** ~ **20.520.000đ** — Cấu hình chuẩn tương thích 100%, bảo hành chính hãng tại SmartPC!
+                    ⚡ **Tổng chi phí ước tính:** ~ **20.520.000đ** — Cấu hình chuẩn tương thích 100%, bảo hành chính hãng tại MTPC!
                     """;
             suggestions = List.of("Đưa toàn bộ cấu hình vào PC Builder", "Nguồn Corsair 650W có đủ cho RTX 4060?", "Xem chi tiết card ASUS Dual RTX 4060");
         } else if (lower.contains("15 triệu") || lower.contains("15tr") || lower.contains("tầm 15") || lower.contains("ngân sách")) {
             reply = """
-                    Chào bạn! Với mức ngân sách **khoảng 15 triệu**, bạn có thể build một dàn PC cân mượt mọi game Esports (LOL, Valorant, CS2) và làm đồ họa với các linh kiện đang có sẵn trong kho SmartPC:
+                    Chào bạn! Với mức ngân sách **khoảng 15 triệu**, bạn có thể build một dàn PC cân mượt mọi game Esports (LOL, Valorant, CS2) và làm đồ họa với các linh kiện đang có sẵn trong kho MTPC:
                     * **Bộ vi xử lý (CPU):** Intel Core i5-12400F (hoặc tùy chọn cao cấp hơn Intel Core i5-13600K) — **3.190.000đ**
                     * **Bo mạch chủ:** Bo mạch chủ ASUS PRIME H610M-K D4 — **1.790.000đ**
                     * **Bộ nhớ RAM:** RAM Kingston Fury Beast RGB 16GB (2x8GB) DDR4 3200MHz — **1.190.000đ**
@@ -523,12 +523,12 @@ public class GeminiChatService {
                     * **Vỏ Case:** Vỏ case Xigmatek NYX 3F Micro-ATX (kèm 3 quạt RGB) — **690.000đ**
                     * **Tản nhiệt CPU:** Thermalright Assassin X 120 Refined SE ARGB — **390.000đ**
 
-                    ⚡ **Tổng chi phí ước tính:** ~ **14.740.000đ** — Cấu hình chuẩn tương thích 100%, bảo hành chính hãng tại SmartPC!
+                    ⚡ **Tổng chi phí ước tính:** ~ **14.740.000đ** — Cấu hình chuẩn tương thích 100%, bảo hành chính hãng tại MTPC!
                     """;
             suggestions = List.of("Đưa toàn bộ cấu hình vào PC Builder", "Nâng cấp lên card RTX 4060 bù thêm bao nhiêu?", "Xem chi tiết Intel Core i5-12400F");
         } else if (lower.contains("lol") || lower.contains("chiến lol") || lower.contains("esports") || lower.contains("vga") || lower.contains("card") || lower.contains("đồ họa")) {
             reply = """
-                    Dưới đây là các mẫu Card màn hình (VGA) **đang có sẵn hàng tại kho SmartPC** phù hợp từ chiến game LOL, Esports đến đồ họa 2K/4K nặng:
+                    Dưới đây là các mẫu Card màn hình (VGA) **đang có sẵn hàng tại kho MTPC** phù hợp từ chiến game LOL, Esports đến đồ họa 2K/4K nặng:
 
                     * 🟢 **ASUS Dual Radeon RX 6600 V2 8GB GDDR6** — Giá: **5.390.000đ** (Còn 26 chiếc)
                       - *Cực phẩm chiến LOL, Valorant, FO4 max setting 200+ FPS*, nhiệt độ mát mẻ, p/p vô địch tầm giá 5 triệu.
@@ -546,7 +546,7 @@ public class GeminiChatService {
             suggestions = List.of("Nguồn 550W kéo được ASUS RX 6600 không?", "So sánh RTX 3060 12GB vs RTX 4060 8GB", "Thêm RX 6600 vào PC Builder");
         } else if (lower.contains("cpu") || lower.contains("chip") || lower.contains("vi xử lý")) {
             reply = """
-                    Dưới đây là danh sách **Bộ vi xử lý (CPU) Intel & AMD chính hãng có sẵn tại kho SmartPC**:
+                    Dưới đây là danh sách **Bộ vi xử lý (CPU) Intel & AMD chính hãng có sẵn tại kho MTPC**:
 
                     * 🔵 **Intel Core i3-12100F** (4 nhân 8 luồng, Turbo 4.3GHz, LGA1700) — Giá: **2.190.000đ** (Còn 45 chiếc)
                     * 🔵 **Intel Core i5-12400F** (6 nhân 12 luồng, Turbo 4.4GHz, LGA1700) — Giá: **3.190.000đ** (Còn 38 chiếc)
@@ -554,12 +554,12 @@ public class GeminiChatService {
                     * 🔴 **AMD Ryzen 5 7600** (6 nhân 12 luồng, Turbo 5.1GHz, AM5) — Giá: **5.290.000đ** (Còn 22 chiếc)
                     * 🔴 **AMD Ryzen 7 7800X3D** (8 nhân 16 luồng, 3D V-Cache, AM5) — Giá: **10.490.000đ** (Còn 12 chiếc)
 
-                    Tùy theo nhu cầu chơi game hay làm việc, bạn có thể kết hợp với Mainboard H610/B760 hoặc B650 tương ứng đang có sẵn trong kho SmartPC!
+                    Tùy theo nhu cầu chơi game hay làm việc, bạn có thể kết hợp với Mainboard H610/B760 hoặc B650 tương ứng đang có sẵn trong kho MTPC!
                     """;
             suggestions = List.of("Mainboard H610 chạy được i5-12400F không?", "So sánh i5-13600K vs Ryzen 7 7800X3D", "Chọn tản nhiệt cho i5-13600K");
         } else if (lower.contains("ram") || lower.contains("bộ nhớ")) {
             reply = """
-                    Dưới đây là các dòng **Bộ nhớ trong (RAM) DDR4 & DDR5 có sẵn tại SmartPC**:
+                    Dưới đây là các dòng **Bộ nhớ trong (RAM) DDR4 & DDR5 có sẵn tại MTPC**:
 
                     * 🔹 **Kingston Fury Beast Black 8GB DDR4 3200MHz** — Giá: **550.000đ** (Còn 60 thanh)
                     * 🔹 **Kingston Fury Beast RGB 16GB (2x8GB) DDR4 3200MHz** — Giá: **1.190.000đ** (Còn 45 kit)
@@ -572,7 +572,7 @@ public class GeminiChatService {
             suggestions = List.of("Tư vấn RAM cho Mainboard ASUS B760-A", "Nên mua 16GB hay 32GB RAM để làm đồ họa?", "Thêm RAM Kingston vào PC Builder");
         } else if (lower.contains("ssd") || lower.contains("ổ cứng") || lower.contains("lưu trữ")) {
             reply = """
-                    Các dòng **Ổ cứng SSD M.2 NVMe PCIe Gen4 tốc độ cao có sẵn tại SmartPC**:
+                    Các dòng **Ổ cứng SSD M.2 NVMe PCIe Gen4 tốc độ cao có sẵn tại MTPC**:
 
                     * 💾 **Kingston NV2 500GB M.2 PCIe Gen 4.0** (Đọc 3500MB/s) — Giá: **1.090.000đ** (Còn 50 chiếc)
                     * 💾 **Kingston NV2 1TB M.2 PCIe Gen 4.0** (Đọc 3500MB/s) — Giá: **1.690.000đ** (Còn 42 chiếc)
@@ -582,23 +582,23 @@ public class GeminiChatService {
             suggestions = List.of("So sánh Kingston NV2 vs KC3000", "Mainboard H610 có lắp được SSD Gen 4?", "Thêm SSD Samsung 990 PRO vào PC Builder");
         } else if (lower.contains("nâng cấp") || lower.contains("upgrade")) {
             reply = """
-                    Để SmartPC tư vấn lộ trình nâng cấp chính xác nhất từ **các mặt hàng đang có sẵn trong kho**, bạn vui lòng chia sẻ thông tin cấu hình hiện tại gồm:
+                    Để MTPC tư vấn lộ trình nâng cấp chính xác nhất từ **các mặt hàng đang có sẵn trong kho**, bạn vui lòng chia sẻ thông tin cấu hình hiện tại gồm:
                     1. **CPU & Mainboard** đang dùng.
                     2. **Dung lượng RAM** hiện tại (Chuẩn DDR4 hay DDR5).
                     3. **Card màn hình (VGA)** và **Công suất Nguồn (PSU)**.
                     4. **Ngân sách dự kiến** và **Nhu cầu chính** (Gaming, Đồ họa hay công việc văn phòng).
 
-                    SmartPC sẽ đối soát trực tiếp với kho linh kiện sẵn có để đề xuất mẫu nâng cấp tối ưu nhất!
+                    MTPC sẽ đối soát trực tiếp với kho linh kiện sẵn có để đề xuất mẫu nâng cấp tối ưu nhất!
                     """;
             suggestions = List.of("Nâng cấp lên Core i5-13600K cần đổi mainboard không?", "RTX 4060 cần nguồn tối thiểu bao nhiêu?", "Mở công cụ PC Builder");
         } else {
             reply = """
-                    Chào bạn! Mình là **Chuyên gia AI SmartPC**.
+                    Chào bạn! Mình là **Chuyên gia AI MTPC**.
 
-                    Mình sẽ hỗ trợ tư vấn và lên cấu hình dựa trên **danh mục linh kiện chính hãng đang có sẵn trong kho SmartPC**:
+                    Mình sẽ hỗ trợ tư vấn và lên cấu hình dựa trên **danh mục linh kiện chính hãng đang có sẵn trong kho MTPC**:
                     * 🖥️ **Tư vấn cấu hình PC sẵn hàng:** CPU Intel i5-13600K, AMD Ryzen 7 7800X3D, RTX 4060, RTX 4070 Ti Super...
                     * 🔍 **Kiểm tra tương thích phần cứng:** Socket LGA1700/AM5, nguồn Corsair RM750e, case NZXT H5 Flow, tản DeepCool AK620.
-                    * 💰 **Báo giá niêm yết chuẩn:** Theo đúng giá bán thực tế trên sàn SmartPC.
+                    * 💰 **Báo giá niêm yết chuẩn:** Theo đúng giá bán thực tế trên sàn MTPC.
 
                     Bạn đang cần tìm kiếm linh kiện hoặc tư vấn cấu hình cho nhu cầu nào?
                     """;
@@ -620,6 +620,6 @@ public class GeminiChatService {
         if (lower.contains("cpu") || lower.contains("chip")) {
             return List.of("Mainboard B760 hay B650 tương thích?", "Tản DeepCool AK620 có đủ mát không?", "So sánh i5-13600K vs Ryzen 7 7800X3D");
         }
-        return List.of("Linh kiện này còn hàng sẵn không?", "Xem chính sách bảo hành SmartPC", "Đưa toàn bộ cấu hình vào PC Builder");
+        return List.of("Linh kiện này còn hàng sẵn không?", "Xem chính sách bảo hành MTPC", "Đưa toàn bộ cấu hình vào PC Builder");
     }
 }

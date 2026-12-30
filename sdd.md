@@ -57,16 +57,14 @@ Dưới đây là đặc tả chi tiết cho các luồng nghiệp vụ (Use-cas
 
 #### UC0: Đăng ký & Đăng nhập
 
-**Mô tả:** Người dùng hoặc Quản trị viên đăng nhập vào hệ thống bằng tài khoản (Email/Mật khẩu) hoặc thông qua mạng xã hội (Google/Facebook).
+**Mô tả:** Người dùng hoặc Quản trị viên đăng nhập vào hệ thống bằng tài khoản (Email/Mật khẩu). *(Đăng nhập qua mạng xã hội Google/Facebook đã loại bỏ khỏi phạm vi.)*
 **Actor chính:** Người dùng (User), Quản trị viên (Admin).
-**Actor phụ:** OAuth Providers (Google, Facebook).
 **Tiền điều kiện:** Người dùng chưa đăng nhập.
 
 **Sơ đồ hoạt động (Activity Diagram):**
 ```mermaid
 flowchart TD
-    Start(["Truy cập trang Đăng nhập"]) --> B{"Chọn phương thức?"}
-    B -- "Email/Password" --> C["Nhập Email & Mật khẩu"]
+    Start(["Truy cập trang Đăng nhập"]) --> C["Nhập Email & Mật khẩu"]
     C --> D["Bấm 'Đăng nhập'"]
     D --> E{"Kiểm tra thông tin"}
     E -- "Sai thông tin" --> F["Báo lỗi tài khoản hoặc mật khẩu"]
@@ -78,15 +76,6 @@ flowchart TD
     I --> J{"Kiểm tra Role"}
     J -- "Admin" --> K["Chuyển hướng đến Admin Dashboard"]
     J -- "User" --> L["Chuyển hướng về trang trước đó (hoặc Trang chủ)"]
-    
-    B -- "Social Login" --> M["Chuyển hướng sang Google/Facebook"]
-    M --> N{"Xác thực Social"}
-    N -- "Thất bại" --> O["Thông báo lỗi xác thực"]
-    O --> B
-    N -- "Thành công" --> P{"Email đã tồn tại?"}
-    P -- "Có" --> I
-    P -- "Chưa" --> Q["Tự động tạo tài khoản mới"]
-    Q --> I
 ```
 
 **Luồng sự kiện chính (Happy Path - Email/Password):**
@@ -103,13 +92,6 @@ flowchart TD
 2. Hệ thống kiểm tra email chưa có tài khoản, giữ tạm thông tin và gửi mã OTP 6 số tới email.
 3. Form được thay bằng bước nhập OTP. Người dùng nhập mã trong vòng 5 phút.
 4. Mã đúng: hệ thống tạo tài khoản, tự đăng nhập và đưa người dùng về trang đang xem trước đó.
-
-**Luồng sự kiện chính (Happy Path - Social Login):**
-1. Người dùng nhấn nút "Đăng nhập bằng Google".
-2. Hệ thống chuyển hướng sang cửa sổ xác thực của Google.
-3. Người dùng cho phép quyền truy cập.
-4. Google trả về Auth Code, hệ thống gọi lên Google API lấy thông tin Profile (Email, Name).
-5. Nếu Email chưa có trong hệ thống, tự động tạo tài khoản mới. Nếu có rồi, tiến hành cấp JWT Token và đăng nhập thành công.
 
 **Luồng ngoại lệ (Exception/Alternative Paths):**
 *   *0a. Sai mật khẩu quá số lần quy định:* Nếu đăng nhập sai mật khẩu 5 lần liên tiếp, hệ thống khóa tài khoản tạm thời trong 15 phút và gửi email cảnh báo.
@@ -454,7 +436,7 @@ flowchart TD
 
 #### UC9: Quyền lợi Thành viên (Điểm thưởng, Bookmark, Lịch sử xem & Gợi ý cá nhân hóa)
 
-**Mô tả:** Xác thực (`UC0`) chỉ bắt buộc khi người dùng sử dụng **quyền lợi thành viên**: áp dụng mã giảm giá (**Voucher**), tích **Điểm thưởng SmartPC** theo giá trị đơn hàng (`1 điểm / 50.000₫`, hạng `SILVER` / `GOLD` / `PLATINUM`), lưu **Lịch sử mua hàng**, đánh dấu **Bookmark** sản phẩm muốn mua, lưu **Lịch sử sản phẩm đã xem**, và nhận danh sách **Gợi ý cá nhân hóa** dựa trên hành vi mua + lưu + xem.
+**Mô tả:** Xác thực (`UC0`) chỉ bắt buộc khi người dùng sử dụng **quyền lợi thành viên**: áp dụng mã giảm giá (**Voucher**), tích **Điểm thưởng MTPC** theo giá trị đơn hàng (`1 điểm / 50.000₫`, hạng `SILVER` / `GOLD` / `PLATINUM`), lưu **Lịch sử mua hàng**, đánh dấu **Bookmark** sản phẩm muốn mua, lưu **Lịch sử sản phẩm đã xem**, và nhận danh sách **Gợi ý cá nhân hóa** dựa trên hành vi mua + lưu + xem.
 **Actor chính:** Thành viên đã đăng nhập (User).
 **Tiền điều kiện:** Người dùng đã đăng nhập thành công (`ROLE_USER` hoặc `ROLE_ADMIN`).
 
@@ -519,12 +501,12 @@ flowchart TD
 **Mô hình kiến trúc:**
 Dự án sử dụng mô hình **Client-Server** kết hợp với kiến trúc **Java Monolith** cho Core Backend. Lựa chọn này gộp tất cả các tính năng nghiệp vụ E-commerce, Rule Engine và AI Module thành một khối duy nhất, rất phù hợp với quy mô team nhỏ (2 người), loại bỏ độ trễ mạng gọi chéo, giảm thiểu các thành phần hạ tầng (không cần Message Queue và AI Server riêng), dễ bảo trì mà vẫn đảm bảo hiệu suất tốt.
 *   **Client (Frontend):** Ứng dụng Web (ReactJS).
-*   **Core Backend (Java Monolith):** Hệ thống nghiệp vụ cốt lõi (Java - Spring Boot). Đóng vai trò là khối trung tâm xử lý toàn bộ nghiệp vụ. Tự xử lý API Routing, CORS và Security (Spring Security). Phía sau nó xử lý quản lý người dùng, đơn hàng, giỏ hàng, bản lưu cấu hình PC. **Hardware Rule Engine** được tích hợp như một module nội bộ, sử dụng `CompletableFuture` và `@Async` để đánh giá nhiều rule song song. Các request liên quan đến AI sẽ được xử lý trực tiếp thông qua **AI Module** nằm cùng trên Spring Boot.
+*   **Core Backend (Java Monolith):** Hệ thống nghiệp vụ cốt lõi (Java - Spring Boot). Đóng vai trò là khối trung tâm xử lý toàn bộ nghiệp vụ. Tự xử lý API Routing, CORS và Security (Spring Security). Phía sau nó xử lý quản lý người dùng, đơn hàng, giỏ hàng, bản lưu cấu hình PC. **Hardware Rule Engine** được tích hợp như một module nội bộ, sử dụng Caffeine Cache tiền phân nhóm (`PreIndexedRuleCache`) để lọc và đánh giá tuần tự các rule đang hoạt động theo thứ tự `priority ASC` ngay trên luồng gọi (đạt độ trễ P99 `< 2ms`, tránh overhead và tranh chấp thread pool). Các request liên quan đến AI sẽ được xử lý trực tiếp thông qua **AI Module** nằm cùng trên Spring Boot.
 *   **AI Module (Spring AI / LangChain4j):** Trái tim thông minh của hệ thống, được nhúng trực tiếp vào Core Backend. Giao tiếp trực tiếp với Vector Database (truy vấn nhanh qua mạng cục bộ) và các API Mô hình ngôn ngữ lớn (LLM như Gemini) để thực hiện tác vụ suy luận.
 
 **Phân rã hệ thống (Modules):**
 1.  **User & E-commerce Core Module (Java Spring Boot):** Quản lý tài khoản, danh mục, giỏ hàng, đơn hàng, bản lưu cấu hình PC Builder.
-2.  **Hardware Rule Engine Module (Java Spring Boot — cùng ứng dụng):** Module nội bộ chuyên đánh giá tính tương thích phần cứng. Nhận danh sách linh kiện, tải luật từ DB (có cache in-memory bằng Caffeine), tính toán aggregate values, đánh giá song song các rule bằng `CompletableFuture` và trả về kết quả vi phạm. Giao tiếp với các module khác qua method call nội bộ (không cần gRPC hay REST).
+2.  **Hardware Rule Engine Module (Java Spring Boot — cùng ứng dụng):** Module nội bộ chuyên đánh giá tính tương thích phần cứng. Nhận danh sách linh kiện, tải luật từ DB (có cache in-memory tiền phân nhóm bằng Caffeine), tính toán aggregate values, đánh giá tuần tự các rule theo `priority ASC` và trả về kết quả vi phạm. Giao tiếp với các module khác qua method call nội bộ (không cần gRPC hay REST).
 3.  **Semantic Search Subsystem (Java Spring AI):** Khác với tìm kiếm truyền thống, module này kết hợp Elasticsearch (Fuzzy Search) và vector hóa dữ liệu (Vector Database) để tìm kiếm dựa trên "ý nghĩa" câu chữ.
 4.  **AI Reasoning Subsystem (Java Spring AI):** Nhận đầu vào là các yêu cầu mơ hồ, sử dụng LLM để:
     *   Suy luận ra nhu cầu cấu hình thực tế (VD: "Máy làm đồ họa kiến trúc" -> Cần ưu tiên CPU đa nhân, RAM lớn, Card Nvidia).
@@ -698,6 +680,17 @@ erDiagram
         int priority "So nho = uu tien cao"
         timestamp created_at
     }
+    COMPAT_CHECK_DAILY_STATS {
+        date stat_date PK
+        bigint total_checks
+        bigint compatible_checks
+    }
+    COMPAT_VIOLATION_DAILY_STATS {
+        date stat_date PK
+        string rule_id PK "Khong dat FK: xoa luat van giu so lieu"
+        string rule_name
+        bigint violation_count
+    }
     PRODUCT_EMBEDDINGS {
         uuid product_id PK
         vector embedding_vector
@@ -833,11 +826,8 @@ sequenceDiagram
     RuleMod->>DB: Lấy các Compat_Rule đang Active (có Cache Caffeine)
     DB-->>RuleMod: Danh sách Rule
     RuleMod->>RuleMod: Tính toán aggregate (VD: tổng TDP, đếm số RAM)
-    par Đánh giá song song bằng CompletableFuture
-        RuleMod->>RuleMod: Future 1: Evaluate CPU-Mainboard rules
-        RuleMod->>RuleMod: Future 2: Evaluate RAM rules
-        RuleMod->>RuleMod: Future 3: Evaluate GPU-Case rules
-        RuleMod->>RuleMod: Future N: Evaluate PSU rules
+    loop Đánh giá tuần tự từng rule phù hợp theo priority ASC
+        RuleMod->>RuleMod: Evaluate CPU-Mainboard, RAM, GPU-Case, PSU rules trên luồng gọi
     end
     RuleMod->>RuleMod: Tổng hợp violations theo severity
     RuleMod-->>Core: Return CompatibilityResult object
@@ -855,12 +845,12 @@ sequenceDiagram
 1.  **Input:** Người dùng thêm linh kiện vào giỏ hàng hoặc vào PC Profile Builder (VD: chọn CPU Intel i7-13700K khi đã có Mainboard ASUS ROG X670E socket AM5).
 2.  **Fetch Specs:** Core Backend (Java) nhận request trực tiếp từ Frontend, chuyển đến Rule Engine Module nội bộ. Module truy vấn bảng `Product` để lấy thông số kỹ thuật (JSON specs) của tất cả linh kiện hiện có trong cấu hình.
 3.  **Load Rules:** Rule Engine Module tải toàn bộ quy tắc `is_active = TRUE` từ bảng `Compat_Rule` (có cache bằng Caffeine in-memory để tối ưu), lọc theo các cặp `source_category` ↔ `target_category` có mặt trong cấu hình.
-4.  **Evaluate (Song song bằng CompletableFuture):** Các rule được nhóm theo cặp category và đánh giá song song bằng `CompletableFuture.supplyAsync()`. Với mỗi quy tắc, engine trích xuất giá trị `source_spec_key` và `target_spec_key` từ specs của linh kiện tương ứng, sau đó thực hiện phép so sánh theo `operator`:
+4.  **Evaluate (Tuần tự theo `priority ASC`):** Lấy các rule tương ứng từ `PreIndexedRuleCache` (đã phân nhóm sẵn theo cặp `source_category:target_category` và `_SYSTEM`), sắp xếp theo `priority ASC` và đánh giá tuần tự ngay trên luồng gọi (tránh overhead đa luồng, kết quả xác định). Với mỗi quy tắc, engine trích xuất giá trị `source_spec_key` và `target_spec_key` từ specs của linh kiện tương ứng, sau đó thực hiện phép so sánh theo `operator`:
     *   `EQUALS`: source_value == target_value
     *   `IN`: source_value nằm trong danh sách target_value
     *   `LTE` / `GTE`: source_value <= / >= target_value (dùng cho số)
     *   Với các aggregate key (bắt đầu bằng `_`): tính toán từ tập linh kiện (VD: đếm số thanh RAM, tổng dung lượng RAM, tổng TDP).
-5.  **Output:** Tổng hợp kết quả từ tất cả CompletableFuture, trả về danh sách vi phạm (violations) kèm severity. Nếu có bất kỳ violation nào ở mức `ERROR`, hệ thống hiển thị cảnh báo và có thể chặn thêm vào giỏ hàng.
+5.  **Output:** Tổng hợp toàn bộ vi phạm (violations) phân nhóm theo severity (`errors`, `warnings`, `info`). Nếu có bất kỳ violation nào ở mức `ERROR`, hệ thống hiển thị cảnh báo và có thể chặn thêm vào giỏ hàng.
 
 **Đặc tả API cho module kiểm tra tương thích (Module Specification):**
 *   **REST Endpoint:** `POST /api/v1/compatibility/check` (Thuộc Core Backend - Java Spring Boot)
@@ -869,7 +859,7 @@ sequenceDiagram
 *   **Mô tả:** Nhận danh sách ID sản phẩm, đánh giá tính tương thích dựa trên các quy tắc trong bảng `Compat_Rule`, trả về kết quả chi tiết.
 *   **Đầu vào (Request Body JSON):**
     `{ "product_ids": ["uuid-cpu", "uuid-mainboard", "uuid-ram-1", "uuid-ram-2", "uuid-gpu", "uuid-psu", "uuid-case"] }`
-*   **Xử lý:** Nhận request → Fetch `Product` specs cho từng ID → Load `Compat_Rule` (active, có cache Caffeine) → Tính aggregate values → Đánh giá song song các rule bằng CompletableFuture → Tổng hợp violations theo severity.
+*   **Xử lý:** Nhận request → Fetch `Product` specs cho từng ID → Load `Compat_Rule` (active, tiền phân nhóm trong Caffeine Cache) → Tính aggregate values → Đánh giá tuần tự các rule phù hợp theo `priority ASC` → Tổng hợp violations theo severity.
 *   **Kết quả trả về (Response JSON):**
 ```json
 {
@@ -1005,6 +995,7 @@ sequenceDiagram
 > * **Quản lý Tài khoản, Xác thực & Phân quyền (UC0, UC7 - WBS 7.1):** [docs/detail-design/dd-uc0-auth-security.md](docs/detail-design/dd-uc0-auth-security.md) | [Sub-DD OTP khi Đăng ký](docs/detail-design/uc0-auth-security/dd-uc0-register-otp.md) | [Sub-DD OTP Quên mật khẩu](docs/detail-design/uc0-auth-security/dd-uc0-forgot-password-otp.md) | [Kế hoạch Triển khai](docs/implementation-plan/plan-uc0-auth-security.md)
 > * **Quản lý Giỏ hàng & Thanh toán ACID (UC4 - WBS 7.7, v1.1 tích hợp VNPAY Sandbox QR & Thẻ):** [docs/detail-design/dd-uc4-cart-checkout.md](docs/detail-design/dd-uc4-cart-checkout.md) | [Wave Plan](docs/implementation-plan/plan-uc4-cart-checkout.md)
 > * **Quản lý Đơn hàng & Người dùng Admin (UC7 - WBS 7.8):** [docs/detail-design/dd-uc7-order-user-admin.md](docs/detail-design/dd-uc7-order-user-admin.md) | [Wave Plan](docs/implementation-plan/plan-uc7-order-user-admin.md)
+> * **Dashboard & Thống kê Admin (UC8 - WBS 7.8.5):** [docs/detail-design/dd-uc8-dashboard-analytics.md](docs/detail-design/dd-uc8-dashboard-analytics.md)
 > * **Quyền lợi Thành viên, Ranh giới Auth Khách & Cá nhân hóa (UC9 - WBS 7.9):** [docs/detail-design/dd-uc9-member-benefits-personalization.md](docs/detail-design/dd-uc9-member-benefits-personalization.md) | [Wave Plan](docs/implementation-plan/plan-uc9-member-benefits-personalization.md)
 > * **Công cụ Xây dựng PC - PC Builder & Đề xuất nâng cấp AI (UC2 & UC3 - WBS 7.5, v1.5 báo đúng lỗi API & trạng thái chưa kiểm tra được):** [docs/detail-design/dd-uc2-pc-builder.md](docs/detail-design/dd-uc2-pc-builder.md) | [Sub-DD Bản lưu cấu hình](docs/detail-design/uc2-pc-builder/dd-uc2-saved-builds.md) | [Sub-DD Đề xuất nâng cấp UC3](docs/detail-design/uc2-pc-builder/dd-uc3-upgrade-advisor.md) | [Sub-DD Lỗi API trong PC Builder](docs/detail-design/uc2-pc-builder/dd-uc2-api-errors.md) | [Wave Plan](docs/implementation-plan/plan-uc2-pc-builder.md)
 > * **Core Rule Engine - Quản lý Tập luật & Đánh giá Tương thích (UC6 - v1.2 Hardening):** [docs/detail-design/dd-uc6-core-rule-engine.md](docs/detail-design/dd-uc6-core-rule-engine.md) | [Kế hoạch Triển khai](docs/implementation-plan/plan-uc6-core-rule-engine.md)
@@ -1012,9 +1003,9 @@ sequenceDiagram
 > * **Chat Tư vấn Phần cứng với AI (UC1 - v1.3 đổi lớp AI dự phòng từ DeepSeek sang FPT AI Factory, tạm hoãn; v1.2 thẻ sản phẩm lấy từ API & hiện lỗi server; v1.1 trả lời trọn vẹn & nhanh hơn, kiểm tra cấu hình ở server, chat popup dùng chung hiển thị với tìm kiếm AI):** [docs/detail-design/dd-uc1-ai-chat.md](docs/detail-design/dd-uc1-ai-chat.md) | [Sub-DD Chuyển đổi tìm kiếm AI / thường](docs/detail-design/uc1-ai-chat/dd-uc1-search-mode.md) | [Sub-DD ES Fuzzy Search](docs/detail-design/uc1-ai-chat/dd-uc1-elasticsearch-fuzzy-search.md) | [Sub-DD Vector kNN & RAG](docs/detail-design/uc1-ai-chat/dd-uc1-vector-semantic-rag.md) | [Kế hoạch Triển khai](docs/implementation-plan/plan-uc1-ai-chat.md) | [Wave Plan ES & Vector RAG](docs/implementation-plan/plan-uc1-uc5-search-vector-infra.md)
 > * **Java Runtime Upgrade (Java 25 LTS):** [docs/detail-design/dd-java-runtime-upgrade.md](docs/detail-design/dd-java-runtime-upgrade.md)
 > * **Quy chuẩn Giao diện dùng chung (báo lỗi ngay khi nhập xong & dọn chữ miêu tả tính năng, áp dụng mọi UC):** [docs/detail-design/dd-frontend-ui-standards.md](docs/detail-design/dd-frontend-ui-standards.md)
-> * **Chuẩn hóa Xem trước & In ấn A4 (Portal `@media print` cô lập cho hóa đơn, báo giá PC Builder & ẩn AI Chat khi in):** [docs/detail-design/dd-frontend-print-preview.md](docs/detail-design/dd-frontend-print-preview.md)
-> * **Chuẩn Mẫu Email HTML SmartPC & Thư Thông báo Khóa Tài khoản (áp dụng mọi email hệ thống):** [docs/detail-design/dd-email-html-template-standard.md](docs/detail-design/dd-email-html-template-standard.md)
-> * **Local Dev & Demo Automation Script (v1.6 - Tự động Sinh Sản phẩm Kho hàng, IDE F5 Launch, Single-Terminal `full` Mode & Docker BuildKit Cache):** [docs/detail-design/dd-local-dev-automation.md](docs/detail-design/dd-local-dev-automation.md)
+> * **Chuẩn hóa Xem trước A4 & Xuất PDF Vector dùng chung (v2.0 — Preview modal → tải ngay `.pdf` bằng `jsPDF` + `autoTable` + font Tiếng Việt, áp dụng cho hóa đơn, báo giá PC Builder & mọi chức năng in sau này):** [docs/detail-design/dd-frontend-print-preview.md](docs/detail-design/dd-frontend-print-preview.md)
+> * **Chuẩn Mẫu Email HTML MTPC & Thư Thông báo Khóa Tài khoản (áp dụng mọi email hệ thống):** [docs/detail-design/dd-email-html-template-standard.md](docs/detail-design/dd-email-html-template-standard.md)
+> * **Local Dev & Demo Automation Script (v1.7 - Tách Docker Compose dev/prod, `application-prod.yml`, Tự động Sinh Sản phẩm Kho hàng, IDE F5 Launch, Single-Terminal `full` Mode & Docker BuildKit Cache):** [docs/detail-design/dd-local-dev-automation.md](docs/detail-design/dd-local-dev-automation.md)
 
 ## 5. Thiết kế giao diện người dùng (UI/UX)
 
@@ -1169,6 +1160,7 @@ project1/
     │   ├── uc4-cart-checkout/             # 6 Sub-DD chức năng UC4 (7.7.1 cart-management -> 7.7.6 vnpay-sandbox-payment)
     │   ├── dd-uc7-order-user-admin.md     # Master DD Quản lý Đơn hàng & Người dùng Admin (UC7 & WBS 7.8)
     │   ├── uc7-order-user-admin/          # 5 Sub-DD chức năng UC7 (7.8.1 order-query-audit -> 7.8.4 admin-orders-ui, 7.8.6 vnpay-refund)
+    │   ├── dd-uc8-dashboard-analytics.md  # Thiết kế chi tiết Dashboard & Thống kê Admin (UC8 & WBS 7.8.5)
     │   ├── dd-uc9-member-benefits-personalization.md # Master DD Quyền lợi Thành viên, Guest Auth Boundary & Cá nhân hóa (UC9 & WBS 7.9)
     │   ├── uc9-member-benefits/           # 4 Sub-DD chức năng UC9 (7.9.1 guest-auth-boundary -> 7.9.4 personalized-recommendations)
     │   ├── dd-uc5-product-catalog.md      # Thiết kế chi tiết Quản lý Sản phẩm & Danh mục (UC1a, UC5 - v1.7 Mở rộng SSD_SATA)
@@ -1177,9 +1169,9 @@ project1/
     │   ├── dd-uc6-core-rule-engine.md     # Thiết kế chi tiết Core Rule Engine & Quản lý Tập luật (UC6 - v1.2)
     │   ├── dd-java-runtime-upgrade.md     # Thiết kế nâng cấp Java 25 LTS
     │   ├── dd-frontend-ui-standards.md    # Quy chuẩn báo lỗi ô nhập liệu & nội dung hiển thị trên web (mọi UC)
-    │   ├── dd-frontend-print-preview.md   # Chuẩn hóa xem trước & in ấn A4 dùng chung (Portal @media print)
-    │   ├── dd-email-html-template-standard.md # Chuẩn mẫu Email HTML SmartPC & thư thông báo khóa tài khoản (mọi UC)
-    │   └── dd-local-dev-automation.md     # Thiết kế kịch bản tự động hóa Local Dev / Demo, Sinh kho hàng & Docker BuildKit Cache (v1.6)
+    │   ├── dd-frontend-print-preview.md   # Chuẩn hóa xem trước A4 & xuất PDF vector dùng chung (v2.0: jsPDF + autoTable + font Tiếng Việt)
+    │   ├── dd-email-html-template-standard.md # Chuẩn mẫu Email HTML MTPC & thư thông báo khóa tài khoản (mọi UC)
+    │   └── dd-local-dev-automation.md     # Thiết kế kịch bản tự động hóa Local Dev / Demo, Tách Docker Compose dev/prod, Sinh kho hàng & BuildKit Cache (v1.7)
     └── implementation-plan/
         ├── plan-uc0-auth-security.md      # Kế hoạch triển khai Quản lý Tài khoản & Xác thực (UC0, UC7 & WBS 7.1)
         ├── plan-uc2-pc-builder.md         # Wave & Coordination Plan PC Builder (UC2 & WBS 7.5)
@@ -1203,7 +1195,6 @@ Nền tảng TMĐT Linh kiện Thông minh
 │     ├──── Thiết kế Database User, Phân quyền Role (Admin/User)
 │     ├──── Đăng ký/Đăng nhập bằng Email & Mật khẩu
 │     ├──── Xác thực email bằng OTP khi đăng ký
-│     ├──── Đăng nhập qua mạng xã hội (Google, Facebook)
 │     ├──── Quản lý JWT Token/Session
 │     ├──── Quản lý trạng thái tài khoản (Admin khóa/mở tài khoản)
 │     ├──── Quản lý Quên mật khẩu & Khóa tạm thời khi sai mật khẩu 5 lần

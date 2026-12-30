@@ -139,7 +139,7 @@ export const LoyaltyPointsTab: React.FC = () => {
                 {summary.loyalty_points.toLocaleString('vi-VN')}
               </span>
               <span className="text-sm font-semibold text-slate-600">
-                điểm SmartPC
+                điểm MTPC
               </span>
             </div>
           </div>

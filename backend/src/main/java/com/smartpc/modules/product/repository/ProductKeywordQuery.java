@@ -32,6 +32,7 @@ public record ProductKeywordQuery(
         List<String> brands,
         Integer minPrice,
         Integer maxPrice,
+        List<String> connectionTypes,
         List<String> requiredTerms,
         List<String> optionalTerms,
         boolean hasCondition
@@ -128,7 +129,11 @@ public record ProductKeywordQuery(
                     .map(Pattern::pattern)
                     .collect(Collectors.joining("|")) + ")(?: (?:nuoc|khi))?(?: (?:120|240|280|360|420))?" + END
                     + "|(?!1080p|1440p|2160p)\\d{4,5}\\p{L}*(?:\\dd?)?" + END + ")");
-    private static final Pattern WIRED = phrases("co day");
+    private static final Pattern WIRELESS = phrases("khong day", "ko day", "wireless");
+    private static final Pattern WIRED = phrases("co day", "wired");
+    private static final List<String> WIRELESS_CONNECTION_TYPES = List.of(
+            "Wireless", "Bluetooth / Wireless", "Bluetooth / Wireless / Type-C");
+    private static final List<String> WIRED_CONNECTION_TYPES = List.of("Wired");
 
     /** Socket và loại RAM thường chỉ có trong thông số, không có trong tên. */
     private static final Pattern SPEC_TERM = Pattern.compile("am[45]|lga\\d{3,4}|ddr[345]");
@@ -206,11 +211,8 @@ public record ProductKeywordQuery(
         List<String> brands = takeBrands(
                 text, found.isEmpty() && hasCategoryFilter ? Set.of(categoryFilter.trim().toUpperCase()) : found, required);
 
+        List<String> connectionTypes = takeConnectionTypes(text);
         Set<String> optional = new LinkedHashSet<>();
-        if (text.eraseAll(WIRED)) {
-            // Giữ cả cụm, vì riêng "dây" cũng khớp "không dây"
-            optional.add("có dây");
-        }
         for (String word : text.words()) {
             String plain = withoutAccents(word);
             if (plain.length() < 2 || STOP_WORDS.contains(word)
@@ -227,10 +229,10 @@ public record ProductKeywordQuery(
             }
         }
 
-        boolean hasCondition = !found.isEmpty() || !brands.isEmpty() || !required.isEmpty()
-                || minPrice != null || maxPrice != null;
+        boolean hasCondition = !found.isEmpty() || !brands.isEmpty() || !connectionTypes.isEmpty()
+                || !required.isEmpty() || minPrice != null || maxPrice != null;
         return new ProductKeywordQuery(
-                List.copyOf(found), brands, minPrice, maxPrice,
+                List.copyOf(found), brands, minPrice, maxPrice, connectionTypes,
                 List.copyOf(required), List.copyOf(optional), hasCondition);
     }
 
@@ -271,6 +273,14 @@ public record ProductKeywordQuery(
         }
         if (maxPrice != null) {
             predicates.add(cb.lessThanOrEqualTo(root.get("price"), maxPrice));
+        }
+        if (!connectionTypes.isEmpty()) {
+            Expression<String> connectionExpr = cb.function(
+                    "JSON_UNQUOTE",
+                    String.class,
+                    cb.function("JSON_EXTRACT", String.class, root.get("specs"), cb.literal("$.connection_type"))
+            );
+            predicates.add(connectionExpr.in(connectionTypes));
         }
         requiredTerms.forEach(term -> predicates.add(hasTerm(root, cb, term)));
         return predicates;
@@ -498,6 +508,18 @@ public record ProductKeywordQuery(
             required.add("radeon");
         }
         return List.copyOf(brands);
+    }
+
+    private static List<String> takeConnectionTypes(Text text) {
+        Set<String> types = new LinkedHashSet<>();
+        // Xóa "không dây" trước "có dây" để không ảnh hưởng nhận diện cụm có chứa "dây"
+        if (text.eraseAll(WIRELESS)) {
+            types.addAll(WIRELESS_CONNECTION_TYPES);
+        }
+        if (text.eraseAll(WIRED)) {
+            types.addAll(WIRED_CONNECTION_TYPES);
+        }
+        return List.copyOf(types);
     }
 
     private static Pattern phrases(String... alternatives) {

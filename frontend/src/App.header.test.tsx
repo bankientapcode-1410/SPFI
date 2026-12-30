@@ -9,6 +9,11 @@ import { usePCBuilderStore } from './stores/usePCBuilderStore';
 import { useAuthStore } from './stores/useAuthStore';
 import { pcBuilderService } from './services/pcBuilderService';
 import { orderAdminService } from './services/orderAdminService';
+import { dashboardService } from './services/dashboardService';
+import { makeDashboard } from './test/dashboardFixture';
+import { productService } from './services/productService';
+import { categoryService } from './services/categoryService';
+import { personalizationService } from './services/personalizationService';
 import { CORE_SLOT_CONFIGS } from './features/pc-builder/constants/slotConfig';
 import type {
   PCBuilderEvaluateResponse,
@@ -384,7 +389,35 @@ describe('Final Wave Integration: App Header Compliance (TC-UC2-30) & End-to-End
     );
   });
 
-  it('TC-UC7-28: renders Admin Submenu with active "Quản lý đơn hàng" at /admin/orders and keeps standard Tier 2 nav', async () => {
+  it('TC-UC8-21: /admin mở Dashboard và mục Dashboard được chọn', async () => {
+    vi.spyOn(dashboardService, 'getDashboard').mockResolvedValue({
+      success: true,
+      status_code: 200,
+      message: 'OK',
+      data: makeDashboard(),
+    });
+    useAuthStore.setState({
+      isAuthenticated: true,
+      user: {
+        user_id: 'admin-1',
+        name: 'Admin SmartPC',
+        email: 'admin@smartpc.vn',
+        role: 'ADMIN',
+        auth_provider: 'LOCAL',
+        is_active: true,
+      },
+    });
+    window.history.pushState({}, '', '/admin');
+    render(h(App));
+
+    expect(await screen.findByRole('heading', { name: 'Dashboard & Thống kê' })).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/admin/dashboard');
+    const header = document.querySelector('header')!;
+    expect(within(header).getByRole('link', { name: 'Dashboard & Thống kê' }).className).toContain('bg-white');
+    expect(within(header).getByRole('link', { name: 'MT PC' })).toHaveAttribute('href', '/admin/dashboard');
+  });
+
+  it('TC-UC7-28: renders Admin Portal-only header at /admin/orders and hides all storefront chrome', async () => {
     vi.spyOn(orderAdminService, 'getOrderStats').mockResolvedValue({
       success: true,
       status_code: 200,
@@ -425,6 +458,8 @@ describe('Final Wave Integration: App Header Compliance (TC-UC2-30) & End-to-End
         role: 'ADMIN',
         auth_provider: 'LOCAL',
         is_active: true,
+        member_tier: 'PLATINUM',
+        loyalty_points: 5000,
       },
     });
 
@@ -436,21 +471,107 @@ describe('Final Wave Integration: App Header Compliance (TC-UC2-30) & End-to-End
     ).toBeInTheDocument();
 
     const header = document.querySelector('header')!;
-    const navLinks = header.querySelectorAll('nav a');
-    expect(navLinks).toHaveLength(4);
+    expect(within(header).getByText('Portal Quản Trị')).toBeInTheDocument();
+
+    // Only the 6 admin navigation links are rendered in header nav
+    const adminNav = within(header).getByRole('navigation', { name: 'Điều hướng quản trị' });
+    const navLinks = adminNav.querySelectorAll('a');
     expect(Array.from(navLinks).map((el) => el.textContent?.trim())).toEqual([
-      'Sản phẩm',
-      'Danh mục linh kiện',
-      'PC Builder',
-      'Hỗ trợ kỹ thuật',
+      'Dashboard & Thống kê',
+      'Linh kiện & Vector Specs',
+      'Cây danh mục',
+      'Tập Luật Tương Thích',
+      'Quản lý đơn hàng',
+      'Quản lý tài khoản',
     ]);
-    expect(header.textContent).not.toContain('PC Builder (AI)');
-    expect(header.textContent).not.toMatch(/\bPRO\b/);
-    expect(header.textContent).not.toMatch(/\bUC\d/i);
-    expect(document.querySelector('footer')!.textContent).not.toMatch(/\bUC\d/i);
 
     const ordersLink = within(header).getByRole('link', { name: 'Quản lý đơn hàng' });
     expect(ordersLink).toHaveAttribute('href', '/admin/orders');
     expect(ordersLink.className).toContain('bg-white');
+
+    // All storefront header elements are hidden for Admin
+    expect(within(header).queryByTestId('header-cart-badge')).not.toBeInTheDocument();
+    expect(within(header).queryByRole('button', { name: 'Tìm kiếm' })).not.toBeInTheDocument();
+    expect(within(header).queryByText('1900 8899')).not.toBeInTheDocument();
+    expect(within(header).queryByText('VN')).not.toBeInTheDocument();
+    expect(within(header).queryByRole('link', { name: 'Sản phẩm' })).not.toBeInTheDocument();
+    expect(within(header).queryByRole('link', { name: 'PC Builder' })).not.toBeInTheDocument();
+    expect(within(header).queryByText('Phổ biến:')).not.toBeInTheDocument();
+    expect(header.textContent).not.toMatch(/\bUC\d/i);
+
+    // Admin account dropdown contains only role + logout (no loyalty or customer links)
+    fireEvent.click(within(header).getByRole('button', { name: /Admin SmartPC/i }));
+    expect(within(header).getByText('admin@smartpc.vn')).toBeInTheDocument();
+    expect(within(header).getAllByText('Quản trị viên').length).toBeGreaterThanOrEqual(1);
+    expect(within(header).getByRole('button', { name: 'Đăng xuất' })).toBeInTheDocument();
+    expect(within(header).queryByText(/điểm/i)).not.toBeInTheDocument();
+    expect(within(header).queryByText('Hồ sơ & Đơn hàng')).not.toBeInTheDocument();
+    expect(within(header).queryByText('Sản phẩm đã lưu')).not.toBeInTheDocument();
+    expect(within(header).queryByText('Gợi ý cho bạn')).not.toBeInTheDocument();
+
+    // Footer and AI Chat Widget are hidden for Admin
+    expect(document.querySelector('footer')).toBeNull();
+    expect(screen.queryByRole('button', { name: /trợ lý|chatbot|tư vấn ai/i })).not.toBeInTheDocument();
+  });
+
+  it('TC-UC7-55: keeps Admin Portal-only chrome when Admin manually visits storefront URL /products', async () => {
+    vi.spyOn(categoryService, 'getCategoryTree').mockResolvedValue({
+      success: true,
+      status_code: 200,
+      message: 'OK',
+      data: [],
+    });
+    vi.spyOn(productService, 'getProducts').mockResolvedValue({
+      success: true,
+      status_code: 200,
+      message: 'OK',
+      data: {
+        content: [],
+        page: 0,
+        size: 12,
+        total_elements: 0,
+        total_pages: 0,
+        first: true,
+        last: true,
+      },
+    });
+    vi.spyOn(personalizationService, 'getRecommendations').mockResolvedValue({
+      success: true,
+      status_code: 200,
+      message: 'OK',
+      data: {
+        is_personalized: false,
+        signal_counts: { purchased: 0, bookmarked: 0, watched: 0 },
+        items: [],
+      },
+    });
+
+    useAuthStore.setState({
+      isAuthenticated: true,
+      user: {
+        user_id: 'admin-1',
+        name: 'Admin SmartPC',
+        email: 'admin@smartpc.vn',
+        role: 'ADMIN',
+        auth_provider: 'LOCAL',
+        is_active: true,
+      },
+    });
+
+    window.history.pushState({}, '', '/products');
+    render(h(App));
+
+    // Page is still accessible (no forced redirect) and finishes loading
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/products');
+      expect(productService.getProducts).toHaveBeenCalled();
+    });
+
+    const header = document.querySelector('header')!;
+    expect(within(header).getByRole('navigation', { name: 'Điều hướng quản trị' })).toBeInTheDocument();
+    expect(within(header).queryByTestId('header-cart-badge')).not.toBeInTheDocument();
+    expect(within(header).queryByRole('button', { name: 'Tìm kiếm' })).not.toBeInTheDocument();
+    expect(within(header).queryByText('Phổ biến:')).not.toBeInTheDocument();
+    expect(document.querySelector('footer')).toBeNull();
   });
 });

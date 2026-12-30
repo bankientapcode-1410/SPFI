@@ -91,7 +91,7 @@ sequenceDiagram
 ## 3. Thiết kế Logic & Quy tắc Hiển thị Nội bộ
 
 ### 3.1. Ánh xạ Màu sắc & Mức độ Nghiêm trọng (`SlotStatusLevel` Design Tokens)
-Tuân thủ thiết kế nền sáng của SmartPC (`tailwind.config.js`), các thành phần tuyệt đối không dùng nền tối HUD; toàn bộ trạng thái dùng hệ viền + badge độ tương phản cao WCAG AA:
+Tuân thủ thiết kế nền sáng của MTPC (`tailwind.config.js`), các thành phần tuyệt đối không dùng nền tối HUD; toàn bộ trạng thái dùng hệ viền + badge độ tương phản cao WCAG AA:
 
 | Mức độ (`SlotStatusLevel`) | Thứ tự ưu tiên | Màu chủ đạo | Class Tailwind Viền & Nền Banner | Biểu tượng (`lucide-react`) | Nhãn trạng thái tiếng Việt |
 | :--- | :---: | :--- | :--- | :--- | :--- |
@@ -143,7 +143,7 @@ export interface AskAIBuildEventDetail {
 
 ### 4.2. Mẫu Prompt Sinh tự động cho AI Advisor (`buildAIPrompt`)
 ```text
-Tôi đang lắp cấu hình PC trên SmartPC Builder:
+Tôi đang lắp cấu hình PC trên MTPC Builder:
 - CPU: Intel Core i9-14900K (SL: 1)
 - MOTHERBOARD: MSI MAG B650 TOMAHAWK WIFI (SL: 1)
 - Tổng công suất ước tính: 485W | Ngân sách hiện tại: 25.400.000đ

@@ -41,7 +41,7 @@ describe('TC-UC4-30b: App.tsx Bright Global Header & UC4 Routes Integration', ()
     window.history.pushState({}, '', '/cart');
     render(<App />);
 
-    const cartLink = screen.getByTitle('Giỏ hàng SmartPC');
+    const cartLink = screen.getByTitle('Giỏ hàng MTPC');
     expect(cartLink).toHaveAttribute('href', '/cart');
 
     const builderNavLinks = screen.getAllByRole('link', { name: 'PC Builder' });

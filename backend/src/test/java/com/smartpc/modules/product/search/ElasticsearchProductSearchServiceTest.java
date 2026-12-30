@@ -190,6 +190,66 @@ class ElasticsearchProductSearchServiceTest {
         assertThat(searchBodies).isEmpty();
     }
 
+    @Test
+    @DisplayName("TC-CHAT-56: Lọc specs.connection_type theo từ khóa, không fuzzy khong/day, xử lý xung đột sidebar")
+    void filtersByConnectionTypeWithoutFuzzyAndDetectsConflict() {
+        searchResponses.add(hitsJson(0));
+        service.search(
+                ProductFilterCriteria.builder().search("ban phim khong day").build(),
+                ProductKeywordQuery.parse("ban phim khong day", null),
+                PageRequest.of(0, 12));
+        JsonNode wirelessBody = searchBodies.getLast();
+        assertThat(wirelessBody.toString())
+                .contains("\"category_code\":[\"KEYBOARD\"]")
+                .contains("\"specs.connection_type\":[\"Wireless\",\"Bluetooth / Wireless\",\"Bluetooth / Wireless / Type-C\"]")
+                .doesNotContain("\"must\"")
+                .doesNotContain("multi_match");
+
+        searchResponses.add(hitsJson(0));
+        service.search(
+                ProductFilterCriteria.builder().search("bàn phím có dây").build(),
+                ProductKeywordQuery.parse("bàn phím có dây", null),
+                PageRequest.of(0, 12));
+        JsonNode wiredBody = searchBodies.getLast();
+        assertThat(wiredBody.toString())
+                .contains("\"specs.connection_type\":[\"Wired\"]")
+                .doesNotContain("\"must\"");
+
+        searchBodies.clear();
+        searchResponses.add(hitsJson(0));
+        service.search(
+                ProductFilterCriteria.builder().search("bàn phím không dây corsair").build(),
+                ProductKeywordQuery.parse("bàn phím không dây corsair", null),
+                PageRequest.of(0, 12));
+        assertThat(searchBodies).hasSize(1);
+        assertThat(searchBodies.getFirst().toString())
+                .contains("\"brand\":[\"CORSAIR\"]")
+                .contains("\"specs.connection_type\":[\"Wireless\",\"Bluetooth / Wireless\",\"Bluetooth / Wireless / Type-C\"]");
+
+        searchBodies.clear();
+        Optional<Page<Product>> conflictRes = service.search(
+                ProductFilterCriteria.builder()
+                        .search("bàn phím không dây")
+                        .specs(Map.of("connection_type", "Wired"))
+                        .build(),
+                ProductKeywordQuery.parse("bàn phím không dây", null),
+                PageRequest.of(0, 12));
+        assertThat(conflictRes).isPresent();
+        assertThat(conflictRes.get().getContent()).isEmpty();
+        assertThat(searchBodies).isEmpty();
+
+        searchResponses.add(hitsJson(0));
+        service.search(
+                ProductFilterCriteria.builder()
+                        .search("bàn phím không dây")
+                        .specs(Map.of("connection_type", "wireless"))
+                        .build(),
+                ProductKeywordQuery.parse("bàn phím không dây", null),
+                PageRequest.of(0, 12));
+        assertThat(searchBodies.getLast().toString())
+                .contains("\"specs.connection_type\":[\"Wireless\"]");
+    }
+
     private static Product product(String id, int price) {
         return Product.builder()
                 .productId(id)

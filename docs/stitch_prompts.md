@@ -1,6 +1,6 @@
-# Hướng dẫn Prompt Dùng Cho Google Stitch (SmartPC)
+# Hướng dẫn Prompt Dùng Cho Google Stitch (MTPC)
 
-Dưới đây là các câu lệnh (prompts) hoàn chỉnh được thiết kế theo đúng nhận diện thương hiệu **SmartPC** (Bảng màu: Navy đậm `#1A2332`, Xanh dương `#1A44D8`, Xanh ngọc `#00BCD4`, Nền sáng `#FFFFFF`/`#F8F9FA`, Đỏ CTA `#E30019`).
+Dưới đây là các câu lệnh (prompts) hoàn chỉnh được thiết kế theo đúng nhận diện thương hiệu **MTPC** (Bảng màu: Navy đậm `#1A2332`, Xanh dương `#1A44D8`, Xanh ngọc `#00BCD4`, Nền sáng `#FFFFFF`/`#F8F9FA`, Đỏ CTA `#E30019`).
 
 Các prompt này tương ứng chính xác với các màn hình mẫu (`docs/screens/screen0.png` — `docs/screens/screen6.png`) trong tài liệu thiết kế đặc tả `prj1.md`.
 
@@ -9,7 +9,7 @@ Các prompt này tương ứng chính xác với các màn hình mẫu (`docs/sc
 ## 1. Màn hình Đăng nhập / Đăng ký (Screen 0 - `docs/screens/screen0.png`)
 **Prompt:**
 ```text
-Design a professional e-commerce login page for a Vietnamese PC hardware store called "SmartPC".
+Design a professional e-commerce login page for a Vietnamese PC hardware store called "MTPC".
 
 LAYOUT: Split-screen, 2 equal columns.
 
@@ -29,11 +29,9 @@ RIGHT COLUMN (50%):
 - Form fields: Email input with mail icon, Password input with lock icon and show/hide eye toggle
 - Checkbox: "Ghi nhớ đăng nhập (30 ngày)" with link "Quên mật khẩu?" aligned right
 - Large blue (#1A44D8) CTA button: "🔒 ĐĂNG NHẬP"
-- Divider line with text "HOẶC TIẾP TỤC VỚI"
-- Two outlined social login buttons side by side: "G Google" and "f Facebook"
 - Bottom text: "Chưa có tài khoản? Đăng ký tài khoản mới ngay" (link in blue)
 
-HEADER: Navy bar (#1A2332) with logo "SmartPC", nav items: Trang chủ, Sản phẩm, Danh mục, PC Builder, PC Profile, Hỗ trợ. Language selector "VN", cart icon, user icon.
+HEADER: Navy bar (#1A2332) with logo "MTPC", nav items: Trang chủ, Sản phẩm, Danh mục, PC Builder, PC Profile, Hỗ trợ. Language selector "VN", cart icon, user icon.
 
 FOOTER: 4-column footer.
 ```
@@ -43,10 +41,10 @@ FOOTER: 4-column footer.
 ## 2. Màn hình Trang Chủ (Screen 1 - `docs/screens/screen1.png`)
 **Prompt:**
 ```text
-Design a comprehensive Vietnamese e-commerce homepage for a PC hardware store called "SmartPC". Aspect ratio: 9:16 (tall).
+Design a comprehensive Vietnamese e-commerce homepage for a PC hardware store called "MTPC". Aspect ratio: 9:16 (tall).
 
 HEADER (sticky, dark navy #1A2332):
-- Logo "SmartPC", search bar with placeholder and "✨ AI prompt" button
+- Logo "MTPC", search bar with placeholder and "✨ AI prompt" button
 - Cart icon with red badge "5", user avatar "Nguyễn Văn A"
 - Navigation row below: 🏠 Trang chủ | 📦 Danh mục linh kiện ▾ | 🔧 PC Builder & Check Tương Thích | 💻 PC Profile của tôi
 
@@ -75,7 +73,7 @@ FOOTER: Dark footer (#1A2332) with 4 columns.
 ## 3. Nhóm Màn hình Tìm kiếm AI (Screen 2a, 2b, 2c - `docs/screens/screen2a.png`, `docs/screens/screen2b.png`, `docs/screens/screen2c.png`)
 **Prompt:**
 ```text
-Design an AI-powered search results page for a Vietnamese PC hardware store "SmartPC". User searched: "Card đồ họa chơi game tầm 8 triệu".
+Design an AI-powered search results page for a Vietnamese PC hardware store "MTPC". User searched: "Card đồ họa chơi game tầm 8 triệu".
 
 HEADER: Dark navy header (#1A2332).
 
@@ -101,7 +99,7 @@ PRODUCT RESULTS (vertical list cards on light background):
 ## 4. Màn hình Chi tiết Sản phẩm (Screen 3 - `docs/screens/screen3.png`)
 **Prompt:**
 ```text
-Design a product detail page for an NVIDIA GeForce RTX 4060 8GB GPU on "SmartPC". Layout: 2.5 columns on light background.
+Design a product detail page for an NVIDIA GeForce RTX 4060 8GB GPU on "MTPC". Layout: 2.5 columns on light background.
 
 LEFT COLUMN (45% — Gallery):
 - Large product image on white background, "ADA LOVELACE" and "DLSS 3 Ready" badges.
@@ -131,7 +129,7 @@ BELOW FOLD:
 ## 5. Màn hình PC Builder & Kiểm tra tương thích (Screen 4 - `docs/screens/screen4.png`)
 **Prompt:**
 ```text
-Design a PC Builder & Compatibility Checker tool page for "SmartPC".
+Design a PC Builder & Compatibility Checker tool page for "MTPC".
 
 HEADER & TITLE: "XÂY DỰNG CẤU HÌNH MÁY TÍNH & KIỂM TRA TƯƠNG THÍCH" with Rule Engine status.
 
@@ -161,7 +159,7 @@ STICKY BOTTOM BAR: Progress (5/8 linh kiện), Total Price, "Thêm tất cả v�
 ## 6. Nhóm Màn hình Giỏ hàng & Thanh toán (Screen 5a, 5b, 5c - `docs/screens/screen5a.png`, `docs/screens/screen5b.png`, `docs/screens/screen5c.png`)
 **Prompt:**
 ```text
-Design a shopping cart and one-page checkout flow for "SmartPC".
+Design a shopping cart and one-page checkout flow for "MTPC".
 
 CART PAGE (docs/screens/screen5a.png):
 - Step indicator: ① Giỏ hàng & Rule Engine (active) ——→ ② Thanh toán ——→ ③ Hoàn tất
@@ -186,7 +184,7 @@ ORDER CONFIRMATION (docs/screens/screen5c.png):
 ## 7. Màn hình PC Profile & Đề xuất nâng cấp (Screen 6 - `docs/screens/screen6.png`)
 **Prompt:**
 ```text
-Design a PC Profile and AI-powered upgrade suggestion page for "SmartPC".
+Design a PC Profile and AI-powered upgrade suggestion page for "MTPC".
 
 TITLE SECTION: "HỒ SƠ HỆ THỐNG: PC Gaming của tôi" with "AI Verified Profile" badge.
 

@@ -206,7 +206,7 @@ export const CategoryBrowsePage: React.FC = () => {
                 type="submit"
                 className="absolute right-1.5 h-8 px-4 bg-smart-blue hover:bg-smart-blue-hover active:scale-[0.98] text-white rounded-[8px] text-xs font-medium transition-[background-color,transform] duration-150 ease-smooth"
                 title={
-                  searchMode === 'keyword' ? 'Tìm kiếm linh kiện' : 'Tìm kiếm và tư vấn cấu hình SmartPC'
+                  searchMode === 'keyword' ? 'Tìm kiếm linh kiện' : 'Tìm kiếm và tư vấn cấu hình MTPC'
                 }
               >
                 Tìm kiếm

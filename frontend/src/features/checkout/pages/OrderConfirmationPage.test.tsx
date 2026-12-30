@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { OrderConfirmationPage } from '../pages/OrderConfirmationPage';
 import { orderService } from '@/services/orderService';
+import * as orderInvoicePdf from '../utils/orderInvoicePdf';
 import type { OrderResponseDTO } from '../types/checkout.types';
 
 describe('TC-UC4-30: OrderConfirmationPage Render, Builder Link & Print Modal', () => {
@@ -56,6 +57,9 @@ describe('TC-UC4-30: OrderConfirmationPage Render, Builder Link & Print Modal', 
       },
     });
 
+    const downloadSpy = vi
+      .spyOn(orderInvoicePdf, 'downloadOrderInvoicePdf')
+      .mockResolvedValue();
     const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {});
 
     render(
@@ -86,12 +90,18 @@ describe('TC-UC4-30: OrderConfirmationPage Render, Builder Link & Print Modal', 
     expect(printModal).toHaveClass('smartpc-print-portal');
     expect(printModal.parentElement).toBe(document.body);
     expect(document.body).toHaveClass('smartpc-print-active');
-    expect(printModal).toHaveTextContent('CARD (PAID)');
+    expect(printModal).toHaveTextContent('Thẻ ngân hàng (Đã thanh toán)');
     expect(printModal).toHaveTextContent('14592031');
     expect(printModal).toHaveTextContent('Phí vận chuyển');
 
     fireEvent.click(screen.getByTestId('order-print-trigger-btn'));
-    expect(printSpy).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(downloadSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(downloadSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ order_code: 'SPC-20261129-882419' })
+    );
+    expect(printSpy).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByTestId('order-print-close-btn'));
     expect(document.body).not.toHaveClass('smartpc-print-active');

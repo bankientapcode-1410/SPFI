@@ -478,6 +478,12 @@ describe('useCartStore & UC2 Wave 5 Integration (WBS 7.5.6)', () => {
         configurable: true,
         value: { writeText: writeTextMock },
       });
+      const builderQuotePdf = await import(
+        '@/features/pc-builder/utils/builderQuotePdf'
+      );
+      const downloadSpy = vi
+        .spyOn(builderQuotePdf, 'downloadBuilderQuotePdf')
+        .mockResolvedValue();
       const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {});
 
       render(
@@ -514,7 +520,10 @@ describe('useCartStore & UC2 Wave 5 Integration (WBS 7.5.6)', () => {
       ).toBeInTheDocument();
 
       fireEvent.click(screen.getByTestId('print-sheet-trigger-btn'));
-      expect(printSpy).toHaveBeenCalledTimes(1);
+      await waitFor(() => {
+        expect(downloadSpy).toHaveBeenCalledTimes(1);
+      });
+      expect(printSpy).not.toHaveBeenCalled();
     });
   });
 

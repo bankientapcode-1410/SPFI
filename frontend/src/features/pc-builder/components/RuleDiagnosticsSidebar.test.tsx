@@ -416,7 +416,7 @@ describe('RuleDiagnosticsSidebar & SlotViolationBanner (WBS 7.5.3)', () => {
 
       // AIChatWidget mở drawer & hiển thị phản hồi của AI
       expect(
-        screen.getByRole('heading', { name: 'Trợ lý phần cứng SmartPC' })
+        screen.getByRole('heading', { name: 'Trợ lý phần cứng MTPC' })
       ).toBeInTheDocument();
       await waitFor(() => {
         expect(

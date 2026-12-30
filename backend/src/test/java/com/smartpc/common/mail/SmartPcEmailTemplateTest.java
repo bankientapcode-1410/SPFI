@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class SmartPcEmailTemplateTest {
 
     @Test
-    @DisplayName("TC-MAIL-01: Dựng khung HTML chuẩn SmartPC với header, callout, detailBox và footer")
+    @DisplayName("TC-MAIL-01: Dựng khung HTML chuẩn MTPC với header, callout, detailBox và footer")
     void rendersStandardHtmlDocument() {
         String body = SmartPcEmailTemplate.greeting("Nguyễn Văn An")
                 + SmartPcEmailTemplate.calloutText(CalloutTone.DANGER, "Tài khoản bị khóa", "Vi phạm chính sách")
@@ -31,13 +31,13 @@ class SmartPcEmailTemplateTest {
         assertTrue(html.startsWith("<!DOCTYPE html><html lang=\"vi\">"));
         assertTrue(html.contains("max-width:520px"));
         assertTrue(html.contains("background:#1a2332"));
-        assertTrue(html.contains("SmartPC"));
+        assertTrue(html.contains("MTPC"));
         assertTrue(html.contains("Thông báo tài khoản"));
         assertTrue(html.contains("background:#fef2f2"));
         assertTrue(html.contains("an@smartpc.vn"));
         assertFalse(html.contains("Bị bỏ qua"));
         assertTrue(html.contains("Ghi chú chân trang"));
-        assertTrue(html.contains("Đội ngũ SmartPC"));
+        assertTrue(html.contains("Đội ngũ MTPC"));
         assertTrue(html.contains("1900 8899"));
     }
 

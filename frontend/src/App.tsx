@@ -4,11 +4,13 @@ import {
   Routes,
   Route,
   Link,
+  Navigate,
   useLocation,
   useNavigate,
   useSearchParams,
 } from 'react-router-dom';
 import {
+  BarChart3,
   Cpu,
   ShoppingCart,
   Wrench,
@@ -35,6 +37,7 @@ import {
 
 import { CategoryBrowsePage } from './features/product-catalog/pages/CategoryBrowsePage';
 import { ProductDetailPage } from './features/product-catalog/pages/ProductDetailPage';
+import { AdminDashboardPage } from './features/admin/dashboard/pages/AdminDashboardPage';
 import { AdminProductListPage } from './features/admin/products/pages/AdminProductListPage';
 import { AdminCategoryPage } from './features/admin/categories/pages/AdminCategoryPage';
 import { AdminRuleListPage } from './features/admin/rules/pages/AdminRuleListPage';
@@ -76,7 +79,6 @@ function Header() {
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const isAdminRoute = location.pathname.startsWith('/admin');
   const activeCategory = searchParams.get('category') || '';
   const urlSearch = searchParams.get('q') || searchParams.get('search') || '';
   const cartCount = useCartStore((s) => s.totalItemsCount());
@@ -93,12 +95,12 @@ function Header() {
   }, [urlSearch]);
 
   useEffect(() => {
-    if (isAuthenticated) {
+    if (isAuthenticated && !isAdmin) {
       void usePersonalizationStore.getState().hydrateBookmarks();
     } else {
       usePersonalizationStore.getState().reset();
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, isAdmin]);
 
   useEffect(() => {
     setUserMenuOpen(false);
@@ -119,6 +121,146 @@ function Header() {
     search(headerSearch);
   };
 
+  if (isAdmin && user) {
+    return (
+      <header className="sticky top-0 z-50 bg-white text-ink-primary border-b border-slate-900/[0.08]">
+        <div className="bg-white border-b border-slate-900/[0.06]">
+          <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 flex-shrink-0">
+              <Link to="/admin/dashboard" className="flex items-center gap-2.5 group">
+                <div className="bg-smart-blue p-2 rounded-lg text-white flex items-center justify-center group-hover:bg-smart-blue-hover transition-colors duration-150 ease-smooth">
+                  <Cpu className="w-4 h-4 text-white" strokeWidth={1.75} />
+                </div>
+                <span className="text-lg font-semibold tracking-tight text-ink-primary leading-none">
+                  MT<span className="text-smart-blue">PC</span>
+                </span>
+              </Link>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200/80 text-amber-900 text-xs font-medium whitespace-nowrap">
+                <ShieldAlert className="w-3.5 h-3.5 text-amber-700" strokeWidth={1.5} />
+                <span>Portal Quản Trị</span>
+              </span>
+            </div>
+
+            <div className="relative" ref={userMenuRef}>
+              <button
+                type="button"
+                onClick={() => setUserMenuOpen(!userMenuOpen)}
+                className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-ink-bg hover:bg-ink-raised text-ink-primary font-medium text-xs border border-slate-900/[0.08] transition-colors duration-150 ease-smooth"
+              >
+                <span className="w-6 h-6 rounded-[6px] bg-smart-blue text-white flex items-center justify-center font-medium text-xs">
+                  {user.name?.charAt(0)?.toUpperCase() || 'A'}
+                </span>
+                <span className="hidden md:inline max-w-[140px] truncate">{user.name}</span>
+                <span className="hidden sm:inline px-1.5 py-0.5 rounded bg-ink-raised border border-slate-900/[0.08] text-ink-secondary font-mono text-[11px]">
+                  Quản trị viên
+                </span>
+                <ChevronDown className="w-3.5 h-3.5 text-ink-muted" strokeWidth={1.5} />
+              </button>
+
+              {userMenuOpen && (
+                <div className="absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-ink-float border border-slate-900/[0.08] py-1.5 z-50 text-xs">
+                  <div className="px-3.5 py-2 border-b border-slate-900/[0.06] space-y-1">
+                    <p className="font-medium text-ink-primary truncate">{user.name}</p>
+                    <p className="text-xs text-ink-muted truncate">{user.email}</p>
+                    <span className="inline-flex items-center px-2 py-0.5 rounded bg-amber-50 border border-amber-200/80 text-amber-900 text-[11px] font-medium">
+                      Quản trị viên
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setUserMenuOpen(false);
+                      await logout();
+                      navigate('/login');
+                    }}
+                    className="w-full flex items-center gap-2 px-3.5 py-2 text-smart-red hover:bg-red-50 font-medium transition-colors duration-150 ease-smooth mt-1"
+                  >
+                    <LogOut className="w-4 h-4" strokeWidth={1.5} />
+                    <span>Đăng xuất</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <nav
+          aria-label="Điều hướng quản trị"
+          className="bg-amber-50/70 border-t border-amber-200/70 px-4 py-2"
+        >
+          <div className="max-w-7xl mx-auto flex items-center gap-2 md:gap-3 text-xs font-medium overflow-x-auto scrollbar-none">
+            <Link
+              to="/admin/dashboard"
+              className={`flex items-center gap-1.5 px-3 py-1 rounded-lg transition-colors duration-150 ease-smooth whitespace-nowrap ${
+                location.pathname === '/admin/dashboard'
+                  ? 'bg-white text-ink-primary border border-slate-900/[0.1] shadow-ink-xs'
+                  : 'text-ink-secondary hover:text-ink-primary hover:bg-white/70'
+              }`}
+            >
+              <BarChart3 className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
+              <span>Dashboard &amp; Thống kê</span>
+            </Link>
+            <Link
+              to="/admin/products"
+              className={`flex items-center gap-1.5 px-3 py-1 rounded-lg transition-colors duration-150 ease-smooth whitespace-nowrap ${
+                location.pathname === '/admin/products'
+                  ? 'bg-white text-ink-primary border border-slate-900/[0.1] shadow-ink-xs'
+                  : 'text-ink-secondary hover:text-ink-primary hover:bg-white/70'
+              }`}
+            >
+              <Layers className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
+              <span>Linh kiện &amp; Vector Specs</span>
+            </Link>
+            <Link
+              to="/admin/categories"
+              className={`flex items-center gap-1.5 px-3 py-1 rounded-lg transition-colors duration-150 ease-smooth whitespace-nowrap ${
+                location.pathname === '/admin/categories'
+                  ? 'bg-white text-ink-primary border border-slate-900/[0.1] shadow-ink-xs'
+                  : 'text-ink-secondary hover:text-ink-primary hover:bg-white/70'
+              }`}
+            >
+              <FolderTree className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
+              <span>Cây danh mục</span>
+            </Link>
+            <Link
+              to="/admin/rules"
+              className={`flex items-center gap-1.5 px-3 py-1 rounded-lg transition-colors duration-150 ease-smooth whitespace-nowrap ${
+                location.pathname === '/admin/rules'
+                  ? 'bg-white text-ink-primary border border-slate-900/[0.1] shadow-ink-xs'
+                  : 'text-ink-secondary hover:text-ink-primary hover:bg-white/70'
+              }`}
+            >
+              <Sliders className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
+              <span>Tập Luật Tương Thích</span>
+            </Link>
+            <Link
+              to="/admin/orders"
+              className={`flex items-center gap-1.5 px-3 py-1 rounded-lg transition-colors duration-150 ease-smooth whitespace-nowrap ${
+                location.pathname === '/admin/orders'
+                  ? 'bg-white text-ink-primary border border-slate-900/[0.1] shadow-ink-xs'
+                  : 'text-ink-secondary hover:text-ink-primary hover:bg-white/70'
+              }`}
+            >
+              <ClipboardList className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
+              <span>Quản lý đơn hàng</span>
+            </Link>
+            <Link
+              to="/admin/users"
+              className={`flex items-center gap-1.5 px-3 py-1 rounded-lg transition-colors duration-150 ease-smooth whitespace-nowrap ${
+                location.pathname === '/admin/users'
+                  ? 'bg-white text-ink-primary border border-slate-900/[0.1] shadow-ink-xs'
+                  : 'text-ink-secondary hover:text-ink-primary hover:bg-white/70'
+              }`}
+            >
+              <Users className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
+              <span>Quản lý tài khoản</span>
+            </Link>
+          </div>
+        </nav>
+      </header>
+    );
+  }
+
   return (
     <header className="sticky top-0 z-50 bg-white text-ink-primary border-b border-slate-900/[0.08]">
       {/* Tier 1: Main Top Bar (Bright White) */}
@@ -126,12 +268,12 @@ function Header() {
         <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
           {/* Logo */}
           <div className="flex items-center flex-shrink-0">
-            <Link to={isAdmin ? '/admin/products' : '/'} className="flex items-center gap-2.5 group">
+            <Link to="/" className="flex items-center gap-2.5 group">
               <div className="bg-smart-blue p-2 rounded-lg text-white flex items-center justify-center group-hover:bg-smart-blue-hover transition-colors duration-150 ease-smooth">
                 <Cpu className="w-4 h-4 text-white" strokeWidth={1.75} />
               </div>
               <span className="text-lg font-semibold tracking-tight text-ink-primary leading-none">
-                Smart<span className="text-smart-blue">PC</span>
+                MT<span className="text-smart-blue">PC</span>
               </span>
             </Link>
           </div>
@@ -163,7 +305,7 @@ function Header() {
               type="submit"
               className="bg-smart-blue hover:bg-smart-blue-hover active:scale-[0.98] text-white text-xs font-medium px-4 py-1.5 rounded-full flex items-center gap-1.5 transition-[background-color,transform] duration-150 ease-smooth flex-shrink-0"
               title={
-                searchMode === 'keyword' ? 'Tìm kiếm linh kiện' : 'Tìm kiếm và tư vấn cấu hình SmartPC'
+                searchMode === 'keyword' ? 'Tìm kiếm linh kiện' : 'Tìm kiếm và tư vấn cấu hình MTPC'
               }
             >
               <span>Tìm kiếm</span>
@@ -193,7 +335,7 @@ function Header() {
             <Link
               to="/cart"
               className="relative p-2 text-ink-secondary hover:text-ink-primary hover:bg-ink-raised rounded-lg transition-colors duration-150 ease-smooth"
-              title="Giỏ hàng SmartPC"
+              title="Giỏ hàng MTPC"
             >
               <ShoppingCart className="w-[18px] h-[18px]" strokeWidth={1.5} />
               <span
@@ -374,110 +516,49 @@ function Header() {
         </div>
       </div>
 
-      {/* Tier 3: Popular Hardware Bar (Storefront) OR Admin Submenu Bar (Admin) */}
-      {isAdminRoute || isAdmin ? (
-        <div className="bg-amber-50/70 border-t border-amber-200/70 px-4 py-2">
-          <div className="max-w-7xl mx-auto flex items-center gap-2 md:gap-3 text-xs font-medium overflow-x-auto scrollbar-none">
-            <span className="text-amber-900 flex items-center gap-1.5 whitespace-nowrap pr-2 border-r border-amber-200/80">
-              <ShieldAlert className="w-4 h-4 text-amber-700" strokeWidth={1.5} />
-              <span>Portal Quản Trị</span>
-            </span>
-            <Link
-              to="/admin/products"
-              className={`flex items-center gap-1.5 px-3 py-1 rounded-lg transition-colors duration-150 ease-smooth whitespace-nowrap ${
-                location.pathname === '/admin/products'
-                  ? 'bg-white text-ink-primary border border-slate-900/[0.1] shadow-ink-xs'
-                  : 'text-ink-secondary hover:text-ink-primary hover:bg-white/70'
-              }`}
-            >
-              <Layers className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
-              <span>Linh kiện &amp; Vector Specs</span>
-            </Link>
-            <Link
-              to="/admin/categories"
-              className={`flex items-center gap-1.5 px-3 py-1 rounded-lg transition-colors duration-150 ease-smooth whitespace-nowrap ${
-                location.pathname === '/admin/categories'
-                  ? 'bg-white text-ink-primary border border-slate-900/[0.1] shadow-ink-xs'
-                  : 'text-ink-secondary hover:text-ink-primary hover:bg-white/70'
-              }`}
-            >
-              <FolderTree className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
-              <span>Cây danh mục</span>
-            </Link>
-            <Link
-              to="/admin/rules"
-              className={`flex items-center gap-1.5 px-3 py-1 rounded-lg transition-colors duration-150 ease-smooth whitespace-nowrap ${
-                location.pathname === '/admin/rules'
-                  ? 'bg-white text-ink-primary border border-slate-900/[0.1] shadow-ink-xs'
-                  : 'text-ink-secondary hover:text-ink-primary hover:bg-white/70'
-              }`}
-            >
-              <Sliders className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
-              <span>Tập Luật Tương Thích</span>
-            </Link>
-            <Link
-              to="/admin/orders"
-              className={`flex items-center gap-1.5 px-3 py-1 rounded-lg transition-colors duration-150 ease-smooth whitespace-nowrap ${
-                location.pathname === '/admin/orders'
-                  ? 'bg-white text-ink-primary border border-slate-900/[0.1] shadow-ink-xs'
-                  : 'text-ink-secondary hover:text-ink-primary hover:bg-white/70'
-              }`}
-            >
-              <ClipboardList className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
-              <span>Quản lý đơn hàng</span>
-            </Link>
-            <Link
-              to="/admin/users"
-              className={`flex items-center gap-1.5 px-3 py-1 rounded-lg transition-colors duration-150 ease-smooth whitespace-nowrap ${
-                location.pathname === '/admin/users'
-                  ? 'bg-white text-ink-primary border border-slate-900/[0.1] shadow-ink-xs'
-                  : 'text-ink-secondary hover:text-ink-primary hover:bg-white/70'
-              }`}
-            >
-              <Users className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
-              <span>Quản lý tài khoản</span>
-            </Link>
+      {/* Tier 3: Popular Hardware Bar (Storefront) */}
+      <div className="bg-ink-bg px-4 py-2">
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-4 text-xs">
+          <div className="flex items-center gap-2 overflow-x-auto scrollbar-none whitespace-nowrap">
+            <span className="font-medium text-ink-primary">Phổ biến:</span>
+            {POPULAR_CATEGORIES.map((item, index) => {
+              const isSelected = activeCategory.toUpperCase() === item.code;
+              return (
+                <React.Fragment key={item.code}>
+                  {index > 0 && <span className="text-slate-300">·</span>}
+                  <Link
+                    to={`/products?category=${item.code}`}
+                    className={`transition-colors duration-150 ease-smooth ${
+                      isSelected
+                        ? 'text-smart-blue font-medium underline underline-offset-4'
+                        : 'text-ink-secondary hover:text-ink-primary'
+                    }`}
+                  >
+                    {item.label}
+                  </Link>
+                </React.Fragment>
+              );
+            })}
           </div>
-        </div>
-      ) : (
-        <div className="bg-ink-bg px-4 py-2">
-          <div className="max-w-7xl mx-auto flex items-center justify-between gap-4 text-xs">
-            <div className="flex items-center gap-2 overflow-x-auto scrollbar-none whitespace-nowrap">
-              <span className="font-medium text-ink-primary">Phổ biến:</span>
-              {POPULAR_CATEGORIES.map((item, index) => {
-                const isSelected = activeCategory.toUpperCase() === item.code;
-                return (
-                  <React.Fragment key={item.code}>
-                    {index > 0 && <span className="text-slate-300">·</span>}
-                    <Link
-                      to={`/products?category=${item.code}`}
-                      className={`transition-colors duration-150 ease-smooth ${
-                        isSelected
-                          ? 'text-smart-blue font-medium underline underline-offset-4'
-                          : 'text-ink-secondary hover:text-ink-primary'
-                      }`}
-                    >
-                      {item.label}
-                    </Link>
-                  </React.Fragment>
-                );
-              })}
-            </div>
 
-            <div className="hidden xl:flex items-center gap-4 flex-shrink-0 text-xs text-ink-muted">
-              <span className="inline-flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
-                Bảo hành 36T 1 đổi 1 tận nơi
-              </span>
-            </div>
+          <div className="hidden xl:flex items-center gap-4 flex-shrink-0 text-xs text-ink-muted">
+            <span className="inline-flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
+              Bảo hành 36T 1 đổi 1 tận nơi
+            </span>
           </div>
         </div>
-      )}
+      </div>
     </header>
   );
 }
 
 function Footer() {
+  const { isAuthenticated, user } = useAuthStore();
+  if (isAuthenticated && user?.role === 'ADMIN') {
+    return null;
+  }
+
   return (
     <footer className="bg-white text-ink-secondary text-xs py-12 border-t border-slate-900/[0.08] mt-16">
       <div className="max-w-7xl mx-auto px-4 space-y-8">
@@ -489,7 +570,7 @@ function Footer() {
                 <Cpu className="w-4 h-4" strokeWidth={1.75} />
               </div>
               <span className="text-base font-semibold text-ink-primary">
-                Smart<span className="text-smart-blue">PC</span>
+                MT<span className="text-smart-blue">PC</span>
               </span>
             </div>
             <p className="text-ink-muted leading-relaxed">
@@ -511,7 +592,7 @@ function Footer() {
 
           {/* Col 2 */}
           <div className="space-y-3">
-            <h4 className="font-medium text-ink-primary text-sm">Hệ sinh thái SmartPC</h4>
+            <h4 className="font-medium text-ink-primary text-sm">Hệ sinh thái MTPC</h4>
             <ul className="space-y-2 text-ink-muted">
               <li>
                 <Link to="/products" className="hover:text-ink-primary transition-colors duration-150 ease-smooth">
@@ -524,7 +605,7 @@ function Footer() {
                 </Link>
               </li>
               <li>
-                <Link to="/admin/products" className="hover:text-ink-primary transition-colors duration-150 ease-smooth">
+                <Link to="/admin/dashboard" className="hover:text-ink-primary transition-colors duration-150 ease-smooth">
                   Portal quản trị hệ thống
                 </Link>
               </li>
@@ -563,7 +644,7 @@ function Footer() {
         </div>
 
         <div className="pt-6 border-t border-slate-900/[0.06] text-center sm:text-left text-ink-muted">
-          © 2026 SmartPC Vietnam. Phân phối linh kiện PC chính hãng.
+          © 2026 MTPC Vietnam. Phân phối linh kiện PC chính hãng.
         </div>
       </div>
     </footer>
@@ -572,10 +653,23 @@ function Footer() {
 
 function ConditionalAIChatWidget() {
   const location = useLocation();
-  if (location.pathname === '/login' || location.pathname === '/register') {
+  const { isAuthenticated, user } = useAuthStore();
+  if (
+    (isAuthenticated && user?.role === 'ADMIN') ||
+    location.pathname === '/login' ||
+    location.pathname === '/register'
+  ) {
     return null;
   }
   return <AIChatWidget />;
+}
+
+function ConditionalAddToCartSuccessModal() {
+  const { isAuthenticated, user } = useAuthStore();
+  if (isAuthenticated && user?.role === 'ADMIN') {
+    return null;
+  }
+  return <AddToCartSuccessModal />;
 }
 
 export default function App() {
@@ -597,6 +691,15 @@ export default function App() {
             <Route path="/login" element={<AuthPage />} />
             <Route path="/register" element={<AuthPage />} />
             <Route path="/account" element={<AccountProfilePage />} />
+            <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
+            <Route
+              path="/admin/dashboard"
+              element={
+                <AdminRouteGuard>
+                  <AdminDashboardPage />
+                </AdminRouteGuard>
+              }
+            />
             <Route
               path="/admin/products"
               element={
@@ -641,7 +744,7 @@ export default function App() {
         </main>
         <Footer />
         <ConditionalAIChatWidget />
-        <AddToCartSuccessModal />
+        <ConditionalAddToCartSuccessModal />
       </div>
     </BrowserRouter>
   );

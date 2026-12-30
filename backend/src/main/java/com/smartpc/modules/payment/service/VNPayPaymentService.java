@@ -273,7 +273,7 @@ public class VNPayPaymentService {
 
         String message;
         if (cancelledAfterPayment) {
-            message = "Đơn hàng đã bị hủy sau khi thanh toán. SmartPC đang hoàn tiền cho bạn.";
+            message = "Đơn hàng đã bị hủy sau khi thanh toán. MTPC đang hoàn tiền cho bạn.";
         } else if (latePaymentDetected) {
             message = "Đơn hàng đã hết hạn hoặc bị hủy trước khi giao dịch hoàn tất. Vui lòng liên hệ hỗ trợ để đối soát hoàn tiền.";
         } else {

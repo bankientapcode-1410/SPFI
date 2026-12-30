@@ -1,6 +1,6 @@
 # Product Sort Standard Rule
 
-Mọi AI Agent khi phát triển, chỉnh sửa hoặc review tính năng sắp xếp danh sách sản phẩm/linh kiện trong dự án **SmartPC** (bao gồm Frontend UI, API Query, Validator, Service và Tài liệu Thiết kế Chi tiết DD/SDD — VD: Catalog UC1a/UC5, PC Builder UC2...) **bắt buộc** phải tuân thủ chuẩn bộ sắp xếp dưới đây.
+Mọi AI Agent khi phát triển, chỉnh sửa hoặc review tính năng sắp xếp danh sách sản phẩm/linh kiện trong dự án **MTPC** (bao gồm Frontend UI, API Query, Validator, Service và Tài liệu Thiết kế Chi tiết DD/SDD — VD: Catalog UC1a/UC5, PC Builder UC2...) **bắt buộc** phải tuân thủ chuẩn bộ sắp xếp dưới đây.
 
 ## Bộ lựa chọn & Thứ tự bắt buộc (chỉ gồm đúng 4 giá trị):
 1. `newest` — **Mới nhất** (mặc định; `created_at DESC, product_id ASC`)

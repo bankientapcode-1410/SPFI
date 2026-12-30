@@ -199,7 +199,7 @@ export const CheckoutSummaryCard: React.FC<CheckoutSummaryCardProps> = ({
           className="rounded-xl border border-blue-200/80 bg-blue-50/70 p-3 space-y-1.5"
         >
           <p className="text-xs text-slate-700 leading-snug">
-            Đăng nhập để áp dụng mã giảm giá &amp; tích điểm thưởng SmartPC.
+            Đăng nhập để áp dụng mã giảm giá &amp; tích điểm thưởng MTPC.
           </p>
           <Link
             to="/login?redirect=/checkout"

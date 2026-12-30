@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Plus,
   Search,
@@ -13,6 +14,7 @@ import {
   ChevronsRight,
   Flame,
   Power,
+  X,
 } from 'lucide-react';
 import { LoadErrorNotice } from '@/components/LoadErrorNotice';
 import { AdminProductDTO } from '../../../product-catalog/types/product.types';
@@ -27,6 +29,9 @@ import { getProductImageFallback } from '@/utils/productImageFallback';
 export const AdminProductListPage: React.FC = () => {
   const { categories, error: categoryError, fetchCategories, getLeafCategories } = useCategoryStore();
   const leafCategories = getLeafCategories();
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Mở từ Dashboard: chỉ hiện đúng một sản phẩm, kể cả đã ẩn hoặc đã xóa.
+  const productId = searchParams.get('product_id') || '';
 
   const [products, setProducts] = useState<AdminProductDTO[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -77,14 +82,18 @@ export const AdminProductListPage: React.FC = () => {
     setIsLoading(true);
     setLoadError(null);
     try {
-      const res = await productAdminService.getAdminProducts({
-        search: search || undefined,
-        category: categoryFilter || undefined,
-        sync_status: syncStatusFilter || undefined,
-        include_deleted: includeDeleted,
-        page,
-        size,
-      });
+      const res = await productAdminService.getAdminProducts(
+        productId
+          ? { product_id: productId, include_deleted: true, page: 0, size }
+          : {
+              search: search || undefined,
+              category: categoryFilter || undefined,
+              sync_status: syncStatusFilter || undefined,
+              include_deleted: includeDeleted,
+              page,
+              size,
+            }
+      );
 
       if (res.success && res.data) {
         setProducts(res.data.content);
@@ -98,11 +107,17 @@ export const AdminProductListPage: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [search, categoryFilter, syncStatusFilter, includeDeleted, page, size]);
+  }, [productId, search, categoryFilter, syncStatusFilter, includeDeleted, page, size]);
 
   useEffect(() => {
     loadProducts();
   }, [loadProducts]);
+
+  const handleClearProductFilter = () => {
+    setPage(0);
+    setSelectedIds([]);
+    setSearchParams({}, { replace: true });
+  };
 
   // Handle Multi-select
   const handleToggleSelectAll = () => {
@@ -238,8 +253,25 @@ export const AdminProductListPage: React.FC = () => {
         </div>
       </div>
 
+      {productId && (
+        <div className="flex items-center justify-between gap-3 bg-white px-4 py-3 rounded-2xl border border-slate-200/80 shadow-sm text-xs text-slate-600">
+          <span>Đang xem 1 sản phẩm</span>
+          <button
+            type="button"
+            onClick={handleClearProductFilter}
+            className="inline-flex items-center gap-1 font-semibold text-smart-blue hover:underline"
+          >
+            <X className="w-3.5 h-3.5" />
+            <span>Bỏ lọc</span>
+          </button>
+        </div>
+      )}
+
       {/* Filter Toolbar */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
+      <div
+        hidden={Boolean(productId)}
+        className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm space-y-3"
+      >
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
           {/* Search */}
           <div className="relative">

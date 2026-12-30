@@ -11,7 +11,7 @@
 
 ## 1. Mục tiêu & Phạm vi (`WBS 7.7.1`)
 
-Chức năng `7.7.1` xây dựng tầng quản lý Giỏ hàng bền vững trên MySQL (`carts`, `cart_items`) và đồng bộ hai chiều với Frontend (`useCartStore`), khép kín 3 điểm vào mua hàng của SmartPC:
+Chức năng `7.7.1` xây dựng tầng quản lý Giỏ hàng bền vững trên MySQL (`carts`, `cart_items`) và đồng bộ hai chiều với Frontend (`useCartStore`), khép kín 3 điểm vào mua hàng của MTPC:
 1. **CRUD Giỏ hàng phía Server:** Xem giỏ hàng (luôn nạp giá & tồn kho thực tế mới nhất từ `products`), thêm mới/cộng dồn số lượng, cập nhật số lượng hoặc trạng thái chọn mua (`is_selected`), chọn/bỏ chọn tất cả, xóa lẻ hoặc xóa toàn bộ mục đã chọn.
 2. **Gộp Giỏ hàng Nguyên tử (`POST /api/v1/cart/items/merge`):** Dùng cho 2 kịch bản: (a) đẩy trọn bộ từ `PCBuilderCartService` (`UC2` — mở khóa bài kiểm thử `TC-UC2-27` đã hoãn ở UC2), và (b) gộp giỏ hàng tạm trong `localStorage` (`smartpc_cart_v1`) lên server khi người dùng đăng nhập hoặc đồng bộ phiên.
 3. **Nối nút `"Thêm vào giỏ hàng"` thực tế trên Storefront:** Thay thế nhánh toast giả ở `ProductCard.tsx` và `ProductDetailPage.tsx` bằng lệnh gọi `useCartStore.addItemAndSync(...)`, cập nhật tức thời badge số lượng trên Header và cung cấp liên kết nhanh `"Xem giỏ hàng"` (`/cart`).

@@ -11,7 +11,7 @@ describe('TC-UI-09: hộp thoại lưu cấu hình và nhập mã', () => {
 
     fireEvent.paste(code);
     fireEvent.change(code, { target: { value: 'khong-phai-ma' } });
-    expect(screen.getByRole('alert')).toHaveTextContent('Đây không phải mã cấu hình SmartPC');
+    expect(screen.getByRole('alert')).toHaveTextContent('Đây không phải mã cấu hình MTPC');
 
     fireEvent.submit(code.closest('form')!);
     expect(onImport).not.toHaveBeenCalled();

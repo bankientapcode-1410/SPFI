@@ -2,8 +2,8 @@
 ## UC1 - Chuyển đổi giữa tìm kiếm AI và tìm kiếm thường
 
 ### Agent Context Card
-* **Mã tài liệu:** `DD-UC1-SEARCH-MODE` — **Phiên bản:** `v1.0` — **Trạng thái:** Đã triển khai (2026-12-26). `TC-CHAT-34` chưa chạy bằng Testcontainers vì máy không có Docker; các ca này đã kiểm tra qua API trên MySQL 8 local
-* **DD Check:** PASS (2026-12-26) — đã đối chiếu: `sdd.md` UC1, `dd-uc1-ai-chat`, `dd-uc5-product-catalog`, `dd-uc5-catalog-api-errors`, `dd-frontend-ui-standards`, `AGENTS.md` Mục 4, 6, 7, 8, code Backend / Frontend, tên sản phẩm trong dữ liệu seed
+* **Mã tài liệu:** `DD-UC1-SEARCH-MODE` — **Phiên bản:** `v1.1` — **Trạng thái:** Đã triển khai (2026-12-27) — User đã xác nhận; `TC-CHAT-29`, `TC-CHAT-34` đã pass trên cả Elasticsearch lẫn MySQL fallback (v1.0 đã triển khai 2026-12-26)
+* **DD Check:** PASS (2026-12-27, v1.1) — đã đối chiếu: `sdd.md` UC1, `dd-uc1-ai-chat`, `dd-uc1-elasticsearch-fuzzy-search`, `CategorySpecSchemaRegistry.java`, `ProductKeywordQuery.java`, `ProductSpecifications.java`, `ProductKeywordSearchIT.java`, dữ liệu seed `V6`/`V7`/`V11` (v1.0: PASS 2026-12-26)
 * **Parent DD:** [dd-uc1-ai-chat.md](../dd-uc1-ai-chat.md) (Mục 4.4, 4.8). API sản phẩm thuộc [dd-uc5-product-catalog.md](../dd-uc5-product-catalog.md) Mục 4.7, 5.2.A
 * **WBS:** `7.3`, hai mục "Giao diện Chat/Thanh tìm kiếm AI" và "Fallback sang tìm kiếm từ khóa khi AI lỗi"
 * **Owned Files:**
@@ -103,9 +103,11 @@ classDiagram
         +List~String~ brands
         +Integer minPrice
         +Integer maxPrice
+        +List~String~ connectionTypes
         +List~String~ requiredTerms
         +List~String~ optionalTerms
-        +parse(String search, boolean hasCategoryFilter)$ ProductKeywordQuery
+        +boolean hasCondition
+        +parse(String search, String categoryFilter)$ ProductKeywordQuery
         +canRelax() boolean
         +matchingAll() Specification~Product~
         +matchingRelaxed() Specification~Product~
@@ -136,8 +138,9 @@ Câu tìm được chuẩn hóa Unicode NFKC (chữ kiểu như `𝐫𝐭𝐱` v
 | 2. Giá | Khoảng, cận trên, cận dưới, mức ước lượng (bảng dưới) | `dưới 8 triệu` |
 | 3. Danh mục | Một hoặc nhiều danh mục, cùng bộ từ với `detectExplicitCategories` ở Frontend, so theo ranh giới từ. "Card màn hình" là `GPU`, không phải `MONITOR`. Từ chỉ nhu cầu (`chiến lol`, `fps`, `esports`) là `GPU` chỉ khi không có danh mục khác và không hỏi cả bộ máy. `ddr4`, `ddr5` là `RAM` chỉ khi không có danh mục khác. Câu đã gọi tên danh mục thì danh mục hoặc mã đứng sau `cho`, `lắp`, `hỗ trợ`, `kèm`, và dòng / mã của danh mục khác, là linh kiện đi kèm nên bỏ qua. Khách đã chọn danh mục ở bộ lọc thì chỉ xét danh mục được gọi tên, kết hợp AND với bộ lọc | `main b760` → `MOTHERBOARD`; `nguồn cho rtx 4060` → `PSU`; lọc `CPU` + `chuột` → rỗng |
 | 4. Hãng | Hãng trong danh sách `ProductSpecifications` đang dùng; nhiều hãng thì lấy tất cả. `AMD`, `INTEL` chỉ là hãng khi câu không nêu danh mục hoặc có `CPU`; với `GPU` thì `amd` đổi thành từ bắt buộc `radeon` | `card asus` → hãng `ASUS` |
-| 5. Từ bắt buộc | Từ có chữ số, và `rtx`, `gtx`, `rx`, `geforce`, `radeon`, `ryzen`; `nvidia` đổi thành `geforce` | `4060`, `b760`, `nv2`, `1tb` |
-| 6. Từ tùy chọn | Các từ còn lại, trừ từ nối và từ chỉ danh mục đã hiểu ở bước 3. `có dây` giữ thành một cụm, vì riêng `dây` cũng khớp `không dây`. Gồm cả từ có số nhưng chỉ nhu cầu: `2k`, `4k`, `1080p`, `1440p`, `3d`, `100fps`, `3 quạt`, `cs2`, `fo4`, `gta5`, `dota2` | `tuf`, `gaming`, `ngon` |
+| 5. Chuẩn kết nối | So trên bản bỏ dấu theo ranh giới từ trước khi tách từ tự do rồi xóa khỏi câu để không rơi vào `optionalTerms`. Không dây (`khong day`, `ko day`, `wireless`) → thêm `["Wireless", "Bluetooth / Wireless", "Bluetooth / Wireless / Type-C"]` vào `connectionTypes`. Có dây (`co day`, `wired`) → thêm `["Wired"]`. Nếu câu nêu cả hai thì lấy hợp. `hasCondition` tính thêm `!connectionTypes.isEmpty()` nên đây là điều kiện cứng, **không** bị bỏ khi nới ở Mức 2 (`matchingRelaxed`) | `ban phim khong day` → `connectionTypes = ["Wireless", "Bluetooth / Wireless", "Bluetooth / Wireless / Type-C"]` |
+| 6. Từ bắt buộc | Từ có chữ số, và `rtx`, `gtx`, `rx`, `geforce`, `radeon`, `ryzen`; `nvidia` đổi thành `geforce` | `4060`, `b760`, `nv2`, `1tb` |
+| 7. Từ tùy chọn | Các từ còn lại, trừ từ nối và từ chỉ danh mục đã hiểu ở bước 3. Gồm cả từ có số nhưng chỉ nhu cầu: `2k`, `4k`, `1080p`, `1440p`, `3d`, `100fps`, `3 quạt`, `cs2`, `fo4`, `gta5`, `dota2` | `tuf`, `gaming`, `ngon` |
 
 | Mức giá | Mẫu | Điều kiện |
 |---|---|---|
@@ -160,6 +163,7 @@ Câu tìm được chuẩn hóa Unicode NFKC (chữ kiểu như `𝐫𝐭𝐱` v
 * Từ có số mà bắt đầu bằng chữ thì ký tự liền trước không được là chữ. Từ dài tối đa 2 ký tự (`ti`, `xt`, `rx`) phải đứng riêng.
 * Socket và loại RAM (`am5`, `lga1700`, `ddr5`) thường không có trong tên, nên khớp thêm khi thông số của sản phẩm có đúng giá trị đó: `JSON_SEARCH(specs, 'one', 'AM5')`.
 * Từ chỉ còn chữ và số sau khi làm sạch nên không chèn được cú pháp biểu thức.
+* Chuẩn kết nối (`connectionTypes`) ở MySQL lọc bằng `JSON_UNQUOTE(JSON_EXTRACT(specs, '$.connection_type')) IN (...)` trong `conditions(...)`, tự động kết hợp `AND` với bộ lọc `specs[connection_type]` từ sidebar nếu có.
 
 ### 4.3. Hai mức kết quả
 
@@ -250,12 +254,12 @@ Không đổi bảng, không thêm migration. `REGEXP_LIKE` không dùng đượ
 
 | Mã | File test | Kịch bản | Kỳ vọng |
 |---|---|---|---|
-| `TC-CHAT-29` | `ProductKeywordQueryTest` | Phân tích các câu ở Mục 1.2, 4.1, 4.3, có dấu và không dấu | Đúng danh mục, hãng, giá, từ bắt buộc, từ tùy chọn; `i5-12400F` và `hơn 4060` không có giá |
+| `TC-CHAT-29` | `ProductKeywordQueryTest` | Phân tích các câu ở Mục 1.2, 4.1, 4.3, có dấu và không dấu; tách `connectionTypes` cho `ban phim khong day`, `bàn phím không dây`, `bàn phím có dây`, `chuột có dây`, `chuột không dây`, `wireless`, `wired`, `không dây` (không nêu danh mục), `bàn phím không dây corsair` | Đúng danh mục, hãng, giá, chuẩn kết nối, từ bắt buộc, từ tùy chọn; `i5-12400F` và `hơn 4060` không có giá; `không dây` có `hasCondition = true`; `bàn phím không dây corsair` có `canRelax() = false` |
 | `TC-CHAT-30` | như trên | `termPattern` với tên sản phẩm thật | `i5-12400f`, `rtx4060`, `gskill` khớp; `16gb` khớp `16G GAMING`, không khớp `32GB (2x16GB)`; `4gb` không khớp `24GB`; `ti` không khớp `Edition` |
 | `TC-CHAT-31` | `ProductServiceKeywordSearchTest` | Mức 1 có / không có kết quả; `rtx 5090`; `search` trống | Chỉ gọi mức 2 khi mức 1 rỗng và có từ để bỏ; `rtx 5090` rỗng; `search` trống thì như không tìm |
 | `TC-CHAT-32` | `ProductListCacheManagerTest` | Hai câu tìm khác nhau; khác hoa thường; giá trị chứa `&search=`; hơn 500 câu tìm khi không có Redis | Khóa khác nhau; dùng chung khóa; không trùng khóa; không lưu quá 500 |
 | `TC-CHAT-33` | `ProductFilterValidatorTest` | `search` 200 và 201 ký tự | Qua; `PROD_INVALID_FILTER`, trường `search` |
-| `TC-CHAT-34` | `ProductKeywordSearchIT` (MySQL, cần Docker) | Gọi API với các câu ở Mục 4.3 và `ban phim khong day`, kèm `category`, `sort`, `page` | Đúng sản phẩm từ dữ liệu seed, đúng `total_elements` |
+| `TC-CHAT-34` | `ProductKeywordSearchIT` (MySQL, cần Docker) | Gọi API với các câu ở Mục 4.3, `ban phim khong day`, `bàn phím có dây`, `chuột có dây`, `chuột không dây`, `bàn phím không dây corsair`, kèm `category`, `sort`, `page` (kiểm tra được cả khi ES chạy lẫn khi tắt ES fallback MySQL) | Đúng sản phẩm từ dữ liệu seed, không lẫn có dây và không dây, `bàn phím không dây corsair` trả rỗng, đúng `total_elements` |
 | `TC-CHAT-35` | `searchMode.test.tsx` | Mở lần đầu; chọn "Thường" ở trang chủ rồi tìm từ Header; tải lại | Mặc định AI; mở `/products?search=`; vẫn là "Thường" |
 | `TC-CHAT-36` | như trên | Đang chờ AI thì bấm "Thường", sau đó AI trả lời hoặc lỗi | Chuyển ngay sang `/products?search=`; không bị chuyển trang lần nữa, không có thông báo AI lỗi |
 | `TC-CHAT-37` | như trên | `500`, quá 30 giây, `is_fallback = true` | `/products?search=` kèm thông báo; "Thử lại với AI" mở lại `/ai-search`; chế độ đã lưu vẫn là AI, kể cả sau khi sắp xếp; câu 300 ký tự được hỏi lại đủ; không hiện câu viết sẵn |

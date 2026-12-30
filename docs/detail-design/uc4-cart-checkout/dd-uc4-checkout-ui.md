@@ -190,7 +190,7 @@ export interface CheckoutRequestPayload {
 
 ## 5. Thiết kế Lưu trữ Cục bộ & Giao diện
 * **Thay đổi DDL / SQL:** Không có (Sub-DD thuần Frontend).
-* **Tuân thủ Design System:** Tông sáng SmartPC (`bg-smart-bg`, card `bg-white rounded-2xl border-slate-200`), nút CTA chính màu đỏ nổi bật `bg-smart-red hover:bg-red-700` đồng bộ Screen 5b, bước 2 active trên `CheckoutStepper`.
+* **Tuân thủ Design System:** Tông sáng MTPC (`bg-smart-bg`, card `bg-white rounded-2xl border-slate-200`), nút CTA chính màu đỏ nổi bật `bg-smart-red hover:bg-red-700` đồng bộ Screen 5b, bước 2 active trên `CheckoutStepper`.
 
 ---
 

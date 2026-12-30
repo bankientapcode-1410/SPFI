@@ -87,7 +87,7 @@ function askInWidget(question: string) {
       <AIChatWidget />
     </MemoryRouter>
   );
-  fireEvent.click(screen.getByTitle('Chat tư vấn cấu hình SmartPC'));
+  fireEvent.click(screen.getByTitle('Chat tư vấn cấu hình MTPC'));
   fireEvent.change(screen.getByPlaceholderText('Hỏi về cấu hình PC, VGA, socket CPU'), {
     target: { value: question },
   });

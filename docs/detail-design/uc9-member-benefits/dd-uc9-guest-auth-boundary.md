@@ -131,13 +131,13 @@ sequenceDiagram
    * Mọi action `fetchCart`, `addItemAndSync`, `syncBuildBundle`, `updateItemAndSync`, `toggleSelectItem`, `toggleSelectAll`, `removeItemAndSync`, `removeSelectedItems`: kiểm tra `useAuthStore.getState().isAuthenticated`. Nếu `false` $\rightarrow$ cập nhật thẳng state Zustand (`localStorage`), **không gọi API `/api/v1/cart/**`**.
    * Thêm hàm `mergeGuestCartToServer()`: sau khi `login()` hoặc `register()` thành công ở `useAuthStore.ts`, nếu `localStorage` đang có sản phẩm $\rightarrow$ gọi `POST /api/v1/cart/items/merge` rồi `fetchCart()`. Khi `logout()`, xóa `cartId` và `appliedVoucherCode` (tránh rò voucher phiên trước).
 2. **`CartPage.tsx`:** Khi Guest, gửi `items: selectedItems.map(i => ({ product_id, quantity }))` tới `POST /api/v1/cart/evaluate`.
-3. **`CartOrderSummary.tsx` & `CheckoutSummaryCard.tsx`:** Khi `!isAuthenticated`, ẩn ô nhập Voucher và hiển thị thẻ nhắc nhẹ: *"Đăng nhập để áp dụng mã giảm giá & tích điểm thưởng SmartPC"* kèm `<Link to="/login?redirect=/cart">` (hoặc `/checkout`).
+3. **`CartOrderSummary.tsx` & `CheckoutSummaryCard.tsx`:** Khi `!isAuthenticated`, ẩn ô nhập Voucher và hiển thị thẻ nhắc nhẹ: *"Đăng nhập để áp dụng mã giảm giá & tích điểm thưởng MTPC"* kèm `<Link to="/login?redirect=/cart">` (hoặc `/checkout`).
 4. **`CheckoutPage.tsx`:**
    * Khi `isAuthenticated`: tự động điền sẵn `recipient_name`, `phone`, `recipient_email`, `street_address` từ `user` (nếu trống) và hiện dự kiến điểm thưởng `calculateLoyaltyPoints(totalAmount)` (`1 điểm / 50.000₫`, xem [Sub-DD 7.9.2](dd-uc9-loyalty-points.md) §3.3).
    * Khi Guest: truyền `items` trong body checkout, luôn gửi `voucher_code: null`, và lưu `res.data.guest_access_token` vào `sessionStorage.setItem("smartpc_guest_order_token:" + order.order_id, token)`.
 5. **`orderService.ts`, `OrderConfirmationPage.tsx`, `VNPayReturnPage.tsx`:**
    * Tự động đính kèm header `X-Guest-Order-Token` đọc từ `sessionStorage` khi `!isAuthenticated`.
-   * Trên `OrderConfirmationPage.tsx`, nếu là đơn Guest (`!isAuthenticated`), hiển thị banner: *"Đăng ký / Đăng nhập SmartPC để lưu lịch sử mua hàng, dùng mã giảm giá và tích điểm thưởng cho đơn tiếp theo"*.
+   * Trên `OrderConfirmationPage.tsx`, nếu là đơn Guest (`!isAuthenticated`), hiển thị banner: *"Đăng ký / Đăng nhập MTPC để lưu lịch sử mua hàng, dùng mã giảm giá và tích điểm thưởng cho đơn tiếp theo"*.
 
 ---
 

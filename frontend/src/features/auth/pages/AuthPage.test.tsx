@@ -301,6 +301,46 @@ describe('TC-AUTH-13: AuthPage validates each field on blur', () => {
   });
 });
 
+describe('TC-UC8-20: trang mở ra sau khi Admin đăng nhập', () => {
+  const originalLogin = useAuthStore.getState().login;
+  const admin = { ...AUTH.user, role: 'ADMIN' as const };
+
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    useAuthStore.setState({ user: null, accessToken: null, isAuthenticated: false, isLoading: false });
+  });
+
+  afterEach(() => {
+    useAuthStore.setState({ login: originalLogin, user: null, isAuthenticated: false });
+  });
+
+  it.each([
+    ['/login', '/admin/dashboard'],
+    ['/login?redirect=/admin/orders', '/admin/orders'],
+  ])('%s mở %s', async (url, expected) => {
+    useAuthStore.setState({
+      login: vi.fn().mockImplementation(async () => {
+        useAuthStore.setState({ user: admin, isAuthenticated: true });
+        return { ...AUTH, user: admin, redirect_to: undefined };
+      }),
+    });
+    const { container } = render(
+      <MemoryRouter initialEntries={[url]}>
+        <Routes>
+          <Route path="/login" element={<AuthPage />} />
+          <Route path="/admin/dashboard" element={<div>/admin/dashboard</div>} />
+          <Route path="/admin/orders" element={<div>/admin/orders</div>} />
+        </Routes>
+      </MemoryRouter>
+    );
+    fireEvent.change(screen.getByPlaceholderText('ten@smartpc.vn'), { target: { value: 'admin' } });
+    fireEvent.change(screen.getByPlaceholderText('Nhập mật khẩu'), { target: { value: 'admin123' } });
+    fireEvent.submit(container.querySelector('form')!);
+    expect(await screen.findByText(expected)).toBeInTheDocument();
+  });
+});
+
 describe('TC-AUTH-25: AuthPage xác thực OTP trước khi tạo tài khoản', () => {
   const { register, verifyRegistration, resendRegistrationOtp } = useAuthStore.getState();
 

@@ -56,7 +56,7 @@ classDiagram
     class BuilderPrintSheetModal {
         +boolean isOpen
         +PCBuilderEvaluateResponse evaluation
-        +handlePrint() void
+        +handleDownloadPdf() Promise~void~
     }
 
     PCBuilderController --> PCBuilderCartService
@@ -133,7 +133,7 @@ sequenceDiagram
   * Thay con số tĩnh `2` tại badge icon `ShoppingCart` ở Tầng 1 bằng `useCartStore((s) => s.totalItemsCount())`.
 
 ### 3.4. Xuất Bảng Báo giá In (`BuilderPrintSheetModal.tsx`)
-* Trình bày bảng kê chuẩn A4 (tên cấu hình, ngày giờ, bảng từng Slot: Tên linh kiện, Số lượng, Đơn giá, Thành tiền; khối tổng kết Công suất TDP, trạng thái tương thích). Tái sử dụng `PrintPreviewModal` (Portal tách khỏi `#root` + `@media print` cô lập) theo [dd-frontend-print-preview.md](../dd-frontend-print-preview.md).
+* Trình bày bảng kê chuẩn A4 (tên cấu hình, ngày giờ, bảng từng Slot: Tên linh kiện, Số lượng, Đơn giá, Thành tiền; khối tổng kết Công suất TDP, trạng thái tương thích). Tái sử dụng `PrintPreviewModal` xem trước A4 và bấm `"Tải xuống PDF"` để sinh/tải ngay file vector PDF `Bao-gia-cau-hinh-PC-MTPC.pdf` (cô lập portal `@media print` chỉ giữ dự phòng khi nhấn `Ctrl+P`) theo [dd-frontend-print-preview.md](../dd-frontend-print-preview.md).
 
 ---
 

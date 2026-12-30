@@ -31,7 +31,7 @@ export const BUILD_CODE_ERROR_MESSAGES: Record<BuildCodeErrorReason, string> = {
   EMPTY: 'Vui lòng dán mã cấu hình',
   UNSUPPORTED_VERSION:
     'Mã này được tạo từ phiên bản mới hơn, vui lòng tải lại trang',
-  INVALID_FORMAT: 'Đây không phải mã cấu hình SmartPC',
+  INVALID_FORMAT: 'Đây không phải mã cấu hình MTPC',
   CORRUPTED:
     'Mã bị thiếu hoặc sai ký tự, vui lòng sao chép lại toàn bộ mã',
 };

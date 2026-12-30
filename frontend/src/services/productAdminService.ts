@@ -31,6 +31,7 @@ export const productAdminService = {
    * Danh sách SP gồm cả SP ẩn, lọc theo sync_status, include_deleted
    */
   async getAdminProducts(criteria: {
+    product_id?: string;
     category?: string;
     brand?: string;
     search?: string;
@@ -52,6 +53,9 @@ export const productAdminService = {
 
       if (!criteria.include_deleted) {
         items = items.filter((p) => !p.deleted_at);
+      }
+      if (criteria.product_id) {
+        items = items.filter((p) => p.product_id === criteria.product_id);
       }
       if (criteria.category) {
         items = items.filter((p) => p.category.category_code === criteria.category);

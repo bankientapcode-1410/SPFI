@@ -93,7 +93,7 @@ public class OrderEmailService {
             MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
             helper.setFrom(senderAddress);
             helper.setTo(order.getRecipientEmail());
-            helper.setSubject("[SmartPC] Xác nhận đơn hàng #" + order.getOrderCode());
+            helper.setSubject("[MTPC] Xác nhận đơn hàng #" + order.getOrderCode());
             helper.setText(htmlBody, true);
 
             mailSender.send(message);
@@ -144,9 +144,9 @@ public class OrderEmailService {
         StringBuilder html = new StringBuilder();
         html.append("<!DOCTYPE html><html lang='vi'><body style='font-family:Arial,sans-serif;background:#f8fafc;padding:24px;color:#0f172a;'>")
             .append("<div style='max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:24px;'>")
-            .append("<h2 style='color:#0052CC;margin-top:0;'>SmartPC - Xác nhận đơn hàng #").append(safeCode).append("</h2>")
+            .append("<h2 style='color:#0052CC;margin-top:0;'>MTPC - Xác nhận đơn hàng #").append(safeCode).append("</h2>")
             .append("<p>Xin chào <strong>").append(safeRecipient).append("</strong>,</p>")
-            .append("<p>Cảm ơn bạn đã đặt hàng tại SmartPC. Thông tin đơn hàng của bạn:</p>");
+            .append("<p>Cảm ơn bạn đã đặt hàng tại MTPC. Thông tin đơn hàng của bạn:</p>");
 
         if (order.getPaymentStatus() == PaymentStatus.PAID) {
             html.append("<div style='background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;padding:12px;border-radius:10px;margin-bottom:16px;'>")
@@ -161,7 +161,7 @@ public class OrderEmailService {
 
         if (Boolean.TRUE.equals(order.getCompatibilityBypassed())) {
             html.append("<div style='background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:12px;border-radius:10px;margin-bottom:16px;'>")
-                .append("<strong>Lưu ý kỹ thuật:</strong> Bạn đã xác nhận mua lẻ cấu hình có linh kiện không tương thích theo kiểm tra tự động của SmartPC.")
+                .append("<strong>Lưu ý kỹ thuật:</strong> Bạn đã xác nhận mua lẻ cấu hình có linh kiện không tương thích theo kiểm tra tự động của MTPC.")
                 .append("</div>");
         }
 
@@ -239,10 +239,10 @@ public class OrderEmailService {
     public String buildOrderStatusChangedSubject(OrderStatusChangedEvent event) {
         String code = event.orderCode();
         return switch (event.toStatus()) {
-            case CONFIRMED -> "[SmartPC] Đơn hàng #" + code + " đã được xác nhận";
-            case SHIPPING -> "[SmartPC] Đơn hàng #" + code + " đang được giao đến bạn";
-            case DELIVERED -> "[SmartPC] Giao hàng thành công đơn #" + code;
-            case CANCELLED -> "[SmartPC] Thông báo hủy đơn hàng #" + code;
+            case CONFIRMED -> "[MTPC] Đơn hàng #" + code + " đã được xác nhận";
+            case SHIPPING -> "[MTPC] Đơn hàng #" + code + " đang được giao đến bạn";
+            case DELIVERED -> "[MTPC] Giao hàng thành công đơn #" + code;
+            case CANCELLED -> "[MTPC] Thông báo hủy đơn hàng #" + code;
             case PENDING -> throw new IllegalArgumentException("PENDING has no status email");
         };
     }
@@ -262,7 +262,7 @@ public class OrderEmailService {
         String subtitle = switch (event.toStatus()) {
             case CONFIRMED -> {
                 body.append(SmartPcEmailTemplate.calloutText(CalloutTone.INFO, "Đơn hàng đã được xác nhận",
-                        "SmartPC đang đóng gói linh kiện và sẽ sớm bàn giao cho đơn vị vận chuyển."));
+                        "MTPC đang đóng gói linh kiện và sẽ sớm bàn giao cho đơn vị vận chuyển."));
                 yield "Xác nhận đơn hàng";
             }
             case SHIPPING -> {
@@ -278,12 +278,12 @@ public class OrderEmailService {
             }
             case DELIVERED -> {
                 body.append(SmartPcEmailTemplate.calloutText(CalloutTone.SUCCESS, "Giao hàng thành công",
-                        "Cảm ơn bạn đã mua hàng tại SmartPC. Sản phẩm được bảo hành 36 tháng, 1 đổi 1."));
+                        "Cảm ơn bạn đã mua hàng tại MTPC. Sản phẩm được bảo hành 36 tháng, 1 đổi 1."));
                 yield "Giao hàng thành công";
             }
             case CANCELLED -> {
                 body.append(SmartPcEmailTemplate.calloutText(CalloutTone.DANGER, "Đơn hàng đã bị hủy",
-                        "SmartPC rất tiếc phải thông báo đơn hàng của bạn đã bị hủy. Thành thật xin lỗi vì sự bất tiện này."));
+                        "MTPC rất tiếc phải thông báo đơn hàng của bạn đã bị hủy. Thành thật xin lỗi vì sự bất tiện này."));
                 rows.add(DetailRow.multiline("Lý do hủy", event.reason()));
                 if (order.getPointsAwardedAt() != null && order.getPointsEarned() != null && order.getPointsEarned() > 0L) {
                     rows.add(DetailRow.text("Điểm thưởng đã trừ lại", formatNumber(order.getPointsEarned()) + " điểm"));
@@ -299,7 +299,7 @@ public class OrderEmailService {
                 && event.toPaymentStatus() == PaymentStatus.REFUNDED;
         if (refunded && total > 0L) {
             body.append(SmartPcEmailTemplate.calloutText(CalloutTone.INFO, "Hoàn tiền",
-                    "SmartPC đang gửi yêu cầu hoàn " + totalText + " về phương thức thanh toán ban đầu. "
+                    "MTPC đang gửi yêu cầu hoàn " + totalText + " về phương thức thanh toán ban đầu. "
                             + "Ngân hàng thường cần 3–5 ngày làm việc để xử lý."));
         }
         return SmartPcEmailTemplate.renderDocument(subtitle, body.toString(), null, SmartPcEmailTemplate.DEFAULT_MAX_WIDTH);

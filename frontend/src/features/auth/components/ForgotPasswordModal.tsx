@@ -110,7 +110,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
         <div className="bg-smart-navy text-white px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <KeyRound className="w-5 h-5 text-smart-cyan" />
-            <h3 className="font-bold text-base">Khôi phục mật khẩu SmartPC</h3>
+            <h3 className="font-bold text-base">Khôi phục mật khẩu MTPC</h3>
           </div>
           <button
             type="button"
@@ -155,7 +155,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
           {step === 'EMAIL' && (
             <form noValidate onSubmit={handleSendOtp} className="space-y-4">
               <p className="text-xs text-slate-600 leading-relaxed">
-                Nhập địa chỉ email đã đăng ký tài khoản SmartPC. Hệ thống sẽ gửi mã OTP gồm 6 chữ số (có hiệu lực 15 phút) để xác thực và đặt lại mật khẩu.
+                Nhập địa chỉ email đã đăng ký tài khoản MTPC. Hệ thống sẽ gửi mã OTP gồm 6 chữ số (có hiệu lực 15 phút) để xác thực và đặt lại mật khẩu.
               </p>
 
               <div className="space-y-1.5">

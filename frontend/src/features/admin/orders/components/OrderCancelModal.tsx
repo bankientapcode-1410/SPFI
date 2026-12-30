@@ -134,7 +134,7 @@ export const OrderCancelModal: React.FC<OrderCancelModalProps> = ({
           >
             <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
             <span>
-              Đơn đã thanh toán {formatOrderVnd(order.total_amount)}. Khi hủy, SmartPC sẽ gửi yêu cầu hoàn toàn bộ số tiền này cho khách qua VNPAY.
+              Đơn đã thanh toán {formatOrderVnd(order.total_amount)}. Khi hủy, MTPC sẽ gửi yêu cầu hoàn toàn bộ số tiền này cho khách qua VNPAY.
             </span>
           </div>
         )}

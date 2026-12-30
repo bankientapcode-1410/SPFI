@@ -1,6 +1,6 @@
 # Quality Gates Rule
 
-Mọi AI Agent khi phát triển **SmartPC** phải đi qua 3 cổng kiểm tra, đúng thứ tự:
+Mọi AI Agent khi phát triển **MTPC** phải đi qua 3 cổng kiểm tra, đúng thứ tự:
 
 `DD` → **Cổng 1: kiểm tra & đối chiếu chéo DD** → User xác nhận → `Code` → **Cổng 2: kiểm tra code & verify** → **Cổng 3: tích hợp với phần khác** → Hoàn thành
 
@@ -34,7 +34,7 @@ Chọn mức **cao nhất** mà thay đổi chạm tới:
 | Master DD ↔ Sub-DD ↔ Wave Plan | `Shared Contracts`, `Owned Files`, `Depends on`, `Test Target`, mã `TC-*` không trùng |
 | DD của các UC liên quan | Bảng, endpoint, enum, event và file dùng chung; hai DD không quy định khác nhau về cùng một thứ |
 | Code đang có | Class, method, cột mà DD ghi là "đã có" thì có thật và đúng chữ ký; số Flyway chưa dùng; endpoint và `ErrorCode` mới không trùng; phân quyền trong cấu hình bảo mật |
-| `AGENTS.md` Mục 4, 6, 7, 8, 9 | Header, bộ sắp xếp, báo lỗi ô nhập, chữ hiển thị (nếu DD có giao diện) và mẫu email HTML (nếu DD có gửi email) |
+| `AGENTS.md` Mục 4, 6, 7, 8, 9, 10, 11 | Header, bộ sắp xếp, báo lỗi ô nhập, chữ hiển thị (nếu DD có giao diện), mẫu email HTML (nếu có gửi email), chuẩn in/xuất PDF vector (nếu có in/xuất phiếu) và quy tắc hỏi rõ khi chưa chắc chắn |
 
 **Kết quả**
 * Mỗi phát hiện ghi: mức (`BLOCKER` / `MINOR`), vị trí (`file:dòng` hoặc mục DD), vấn đề, cách sửa. `BLOCKER` là lỗi khiến code sai, thiếu yêu cầu hoặc xung đột với phần khác.

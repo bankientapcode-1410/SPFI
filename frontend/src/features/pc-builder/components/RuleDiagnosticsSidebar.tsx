@@ -119,7 +119,7 @@ export function buildAIPrompt(
 
   if (!evaluation) {
     return [
-      'Tôi đang lắp cấu hình PC trên SmartPC Builder:',
+      'Tôi đang lắp cấu hình PC trên MTPC Builder:',
       ...itemLines,
       `- Ngân sách hiện tại: ${formatVnd(totalPrice)}`,
       'Chưa kiểm tra được tương thích của cấu hình này.',
@@ -141,7 +141,7 @@ export function buildAIPrompt(
       : '';
 
   return [
-    'Tôi đang lắp cấu hình PC trên SmartPC Builder:',
+    'Tôi đang lắp cấu hình PC trên MTPC Builder:',
     ...itemLines,
     `- Tổng công suất ước tính: ${estimatedTdpW}W | Ngân sách hiện tại: ${formatVnd(totalPrice)}`,
     `Kết quả kiểm tra tương thích: ${errors.length} LỖI${errorSummary} và ${warnings.length} CẢNH BÁO${warningSummary}.`,

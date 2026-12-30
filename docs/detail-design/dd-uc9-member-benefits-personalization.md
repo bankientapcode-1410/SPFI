@@ -14,9 +14,9 @@
 
 ## 1. Tổng quan Phân hệ & Kiến trúc Tổng thể
 
-Nguyên tắc sản phẩm cốt lõi của SmartPC: **Xác thực (`Auth`) chỉ bắt buộc cho Quyền lợi Thành viên**, tuyệt đối không chặn luồng mua sắm tự do của khách vãng lai (`Guest`).
+Nguyên tắc sản phẩm cốt lõi của MTPC: **Xác thực (`Auth`) chỉ bắt buộc cho Quyền lợi Thành viên**, tuyệt đối không chặn luồng mua sắm tự do của khách vãng lai (`Guest`).
 * **Khách vãng lai (Không cần đăng nhập):** Duyệt danh mục (`UC1a`), Tìm kiếm ngữ nghĩa & AI Chat (`UC1`), PC Builder & kiểm tra tương thích (`UC2`), quản lý giỏ hàng qua `localStorage`, kiểm tra tương thích giỏ hàng stateless, đặt hàng COD / VNPAY Sandbox (`UC4` Guest Checkout) và tra cứu/hủy đơn bằng `guest_access_token`.
-* **Thành viên đã đăng nhập (`ROLE_USER` / `ROLE_ADMIN`):** (1) Áp dụng mã giảm giá (**Voucher**), (2) Tích lũy **Điểm thưởng SmartPC** & thăng hạng (**Silver / Gold / Platinum**), (3) Lưu **Lịch sử mua hàng** gắn tài khoản, (4) **Bookmark** sản phẩm yêu thích, (5) Lưu **Lịch sử sản phẩm đã xem**, (6) Nhận **Gợi ý cá nhân hóa ("Gợi ý cho bạn")** dựa trên hành vi mua + lưu + xem; cùng quyền truy cập `/admin/**` cho `ROLE_ADMIN`.
+* **Thành viên đã đăng nhập (`ROLE_USER` / `ROLE_ADMIN`):** (1) Áp dụng mã giảm giá (**Voucher**), (2) Tích lũy **Điểm thưởng MTPC** & thăng hạng (**Silver / Gold / Platinum**), (3) Lưu **Lịch sử mua hàng** gắn tài khoản, (4) **Bookmark** sản phẩm yêu thích, (5) Lưu **Lịch sử sản phẩm đã xem**, (6) Nhận **Gợi ý cá nhân hóa ("Gợi ý cho bạn")** dựa trên hành vi mua + lưu + xem; cùng quyền truy cập `/admin/**` cho `ROLE_ADMIN`.
 
 ```mermaid
 flowchart LR

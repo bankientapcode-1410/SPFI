@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { AdminOrderListPage } from './AdminOrderListPage';
 import { orderAdminService } from '@/services/orderAdminService';
 import type {
@@ -179,6 +179,50 @@ describe('AdminOrderListPage (TC-UC7-22, 23, 24, 26, 38)', () => {
     vi.restoreAllMocks();
   });
 
+  it('TC-UC8-22: lọc theo status, from_date, to_date trên URL; đổi URL thì lọc lại; Đặt lại xóa URL', async () => {
+    vi.spyOn(orderAdminService, 'getOrderStats').mockResolvedValue(ok(makeStats()));
+    const getOrdersSpy = vi.spyOn(orderAdminService, 'getOrders').mockResolvedValue(ok(makePage([makeOrder()])));
+    const Url = () => <output data-testid="url">{useLocation().search}</output>;
+    render(
+      <MemoryRouter initialEntries={['/admin/orders?status=SHIPPING&from_date=2026-12-01&to_date=2026-12-28']}>
+        <Link to="/admin/orders?status=ABC&from_date=2026-12-28&to_date=2026-12-01">URL sai</Link>
+        <Link to="/admin/orders?status=PENDING&from_date=2026-13-45">URL khác</Link>
+        <AdminOrderListPage />
+        <Url />
+      </MemoryRouter>
+    );
+    await screen.findByTestId('order-row-SPC-20261227-0001');
+    expect(getOrdersSpy).toHaveBeenCalledTimes(1);
+    expect(getOrdersSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ status: 'SHIPPING', from_date: '2026-12-01', to_date: '2026-12-28' })
+    );
+
+    const none = { status: '', from_date: '', to_date: '' };
+    fireEvent.click(screen.getByText('URL sai'));
+    await waitFor(() => expect(getOrdersSpy).toHaveBeenLastCalledWith(expect.objectContaining(none)));
+
+    fireEvent.click(screen.getByText('URL khác'));
+    await waitFor(() =>
+      expect(getOrdersSpy).toHaveBeenLastCalledWith(expect.objectContaining({ ...none, status: 'PENDING' }))
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Đặt lại bộ lọc' }));
+    await waitFor(() => expect(getOrdersSpy).toHaveBeenLastCalledWith(expect.objectContaining(none)));
+    expect(screen.getByTestId('url')).toBeEmptyDOMElement();
+  });
+
+  it('TC-UC8-22: bấm dải hoàn tiền thì bỏ lọc trạng thái và ngày đến từ Dashboard', async () => {
+    vi.spyOn(orderAdminService, 'getOrderStats').mockResolvedValue(ok(makeStats({ refund_attention_count: 5 })));
+    const getOrdersSpy = vi.spyOn(orderAdminService, 'getOrders').mockResolvedValue(ok(makePage([])));
+    renderPage('/admin/orders?status=PENDING&from_date=2026-12-28&to_date=2026-12-28');
+    fireEvent.click(await screen.findByTestId('refund-attention-banner'));
+    await waitFor(() =>
+      expect(getOrdersSpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({ refund_attention: true, status: '', from_date: '', to_date: '' })
+      )
+    );
+  });
+
   it('TC-UC7-22: renders 6 KPI cards, order rows without UC7/WBS labels, and retry notice on list error', async () => {
     vi.spyOn(orderAdminService, 'getOrderStats').mockResolvedValue(ok(makeStats()));
     const getOrdersSpy = vi
@@ -227,7 +271,7 @@ describe('AdminOrderListPage (TC-UC7-22, 23, 24, 26, 38)', () => {
     });
   });
 
-  it('TC-UC7-24: disables confirm on UNPAID VNPAY order and submits SHIPPING carrier/tracking', async () => {
+  it('TC-UC7-24: disables confirm on UNPAID VNPAY order, defaults carrier by shipping_method, auto-generates read-only tracking code, and validates carrier selection (TC-UC7-54)', async () => {
     const unpaidVNPay = makeOrder({
       order_id: 'o-vnpay',
       order_code: 'SPC-VNPAY-1',
@@ -235,16 +279,24 @@ describe('AdminOrderListPage (TC-UC7-22, 23, 24, 26, 38)', () => {
       payment_gateway: 'VNPAY',
       payment_status: 'UNPAID',
     });
-    const confirmedOrder = makeOrder({
+    const confirmedExpress = makeOrder({
       order_id: 'o-conf',
       order_code: 'SPC-CONF-1',
       status: 'CONFIRMED',
       payment_status: 'PAID',
+      shipping_method: 'SMARTSPEED_2H',
+    });
+    const confirmedStandard = makeOrder({
+      order_id: 'o-std',
+      order_code: 'SPC-STD-1',
+      status: 'CONFIRMED',
+      payment_status: 'PAID',
+      shipping_method: 'STANDARD_ESD',
     });
 
     vi.spyOn(orderAdminService, 'getOrderStats').mockResolvedValue(ok(makeStats()));
     vi.spyOn(orderAdminService, 'getOrders').mockResolvedValue(
-      ok(makePage([unpaidVNPay, confirmedOrder]))
+      ok(makePage([unpaidVNPay, confirmedExpress, confirmedStandard]))
     );
     const updateSpy = vi
       .spyOn(orderAdminService, 'updateOrderStatus')
@@ -255,23 +307,62 @@ describe('AdminOrderListPage (TC-UC7-22, 23, 24, 26, 38)', () => {
     const confirmBtn = within(vnpayRow).getByRole('button', { name: 'Xác nhận đơn' });
     expect(confirmBtn).toBeDisabled();
 
+    // Standard order defaults to GHN
+    const stdRow = screen.getByTestId('order-row-SPC-STD-1');
+    fireEvent.click(within(stdRow).getByRole('button', { name: 'Bàn giao vận chuyển' }));
+    const stdModal = await screen.findByTestId('order-transition-modal');
+    expect(within(stdModal).getByLabelText('Đơn vị vận chuyển')).toHaveValue(
+      'Giao Hàng Nhanh (GHN)'
+    );
+    expect(
+      (within(stdModal).getByLabelText('Mã vận đơn') as HTMLInputElement).value
+    ).toMatch(/^GHN-\d{8}-[A-Z2-9]{6}$/);
+    fireEvent.click(within(stdModal).getByRole('button', { name: 'Hủy bỏ' }));
+
+    // Express order defaults to SmartSpeed 2H with SS2H-... read-only tracking code
     const confRow = screen.getByTestId('order-row-SPC-CONF-1');
     fireEvent.click(within(confRow).getByRole('button', { name: 'Bàn giao vận chuyển' }));
 
     const modal = await screen.findByTestId('order-transition-modal');
-    fireEvent.change(within(modal).getByLabelText('Đơn vị vận chuyển'), {
-      target: { value: 'GHN' },
-    });
-    fireEvent.change(within(modal).getByLabelText('Mã vận đơn'), {
-      target: { value: 'GHN999' },
-    });
+    const carrierSelect = within(modal).getByLabelText('Đơn vị vận chuyển');
+    const trackingInput = within(modal).getByLabelText('Mã vận đơn') as HTMLInputElement;
+    const regenBtn = within(modal).getByRole('button', { name: 'Tạo mã mới' });
+
+    expect(carrierSelect).toHaveValue('SmartSpeed 2H');
+    expect(trackingInput).toHaveAttribute('readonly');
+    expect(trackingInput.value).toMatch(/^SS2H-\d{8}-[A-Z2-9]{6}$/);
+
+    // Switch carrier -> tracking code updates to matching prefix
+    fireEvent.change(carrierSelect, { target: { value: 'Giao Hàng Nhanh (GHN)' } });
+    const firstGhnCode = trackingInput.value;
+    expect(firstGhnCode).toMatch(/^GHN-\d{8}-[A-Z2-9]{6}$/);
+
+    // Regenerate keeps GHN prefix and yields a code
+    fireEvent.click(regenBtn);
+    const secondGhnCode = trackingInput.value;
+    expect(secondGhnCode).toMatch(/^GHN-\d{8}-[A-Z2-9]{6}$/);
+
+    // Clearing carrier shows inline validation error immediately, disables regenerate, blocks submit
+    fireEvent.change(carrierSelect, { target: { value: '' } });
+    expect(trackingInput.value).toBe('');
+    expect(regenBtn).toBeDisabled();
+    expect(
+      await within(modal).findByText('Vui lòng chọn đơn vị vận chuyển hợp lệ')
+    ).toBeInTheDocument();
+    fireEvent.click(within(modal).getByRole('button', { name: 'Chuyển sang đang giao' }));
+    expect(updateSpy).not.toHaveBeenCalled();
+
+    // Select valid carrier and submit -> sends generated carrier & tracking_code
+    fireEvent.change(carrierSelect, { target: { value: 'Viettel Post' } });
+    const submittedCode = trackingInput.value;
+    expect(submittedCode).toMatch(/^VTP-\d{8}-[A-Z2-9]{6}$/);
     fireEvent.click(within(modal).getByRole('button', { name: 'Chuyển sang đang giao' }));
 
     await waitFor(() => {
       expect(updateSpy).toHaveBeenCalledWith('o-conf', {
         status: 'SHIPPING',
-        shipping_carrier: 'GHN',
-        tracking_code: 'GHN999',
+        shipping_carrier: 'Viettel Post',
+        tracking_code: submittedCode,
       });
     });
   });

@@ -52,7 +52,7 @@ public class GeminiChatServiceTest {
 
         assertNotNull(response);
         assertTrue(response.isFallback());
-        assertTrue(response.getReply().contains("15 triệu") || response.getReply().contains("SmartPC"));
+        assertTrue(response.getReply().contains("15 triệu") || response.getReply().contains("MTPC"));
         assertTrue(response.getReply().contains("RTX 4060"));
         assertTrue(response.getReply().contains("i5-13600K"));
     }

@@ -24,7 +24,7 @@ class AuthEmailServiceTest {
     private final JavaMailSender mailSender = mock(JavaMailSender.class);
 
     @Test
-    @DisplayName("TC-AUTH-23, TC-MAIL-08: Email OTP đăng ký là HTML chuẩn SmartPC có mã, thời hạn và tên đã escape")
+    @DisplayName("TC-AUTH-23, TC-MAIL-08: Email OTP đăng ký là HTML chuẩn MTPC có mã, thời hạn và tên đã escape")
     void sendsRegistrationOtpHtml() throws Exception {
         MimeMessage message = new MimeMessage(Session.getInstance(new Properties()));
         when(mailSender.createMimeMessage()).thenReturn(message);
@@ -56,7 +56,7 @@ class AuthEmailServiceTest {
     }
 
     @Test
-    @DisplayName("TC-AUTH-29, TC-MAIL-08: Email OTP quên mật khẩu là HTML chuẩn SmartPC có mã, thời hạn và escape tên")
+    @DisplayName("TC-AUTH-29, TC-MAIL-08: Email OTP quên mật khẩu là HTML chuẩn MTPC có mã, thời hạn và escape tên")
     void sendsForgotPasswordOtpHtml() throws Exception {
         MimeMessage message = new MimeMessage(Session.getInstance(new Properties()));
         when(mailSender.createMimeMessage()).thenReturn(message);
@@ -95,7 +95,7 @@ class AuthEmailServiceTest {
         String html = (String) message.getContent();
         assertTrue(message.getContentType().toLowerCase().startsWith("text/html"));
         assertEquals(FROM, message.getFrom()[0].toString());
-        assertEquals("[SmartPC] Thông báo khóa tài khoản SmartPC", message.getSubject());
+        assertEquals("[MTPC] Thông báo khóa tài khoản MTPC", message.getSubject());
         assertTrue(html.contains("background:#1a2332"));
         assertTrue(html.contains("background:#fef2f2"));
         assertTrue(html.contains("&lt;b&gt;Nguyễn Văn An&lt;/b&gt;"));
@@ -135,7 +135,7 @@ class AuthEmailServiceTest {
         String html = (String) message.getContent();
         assertTrue(message.getContentType().toLowerCase().startsWith("text/html"));
         assertEquals(FROM, message.getFrom()[0].toString());
-        assertEquals("[SmartPC] Tài khoản của bạn đã được mở khóa", message.getSubject());
+        assertEquals("[MTPC] Tài khoản của bạn đã được mở khóa", message.getSubject());
         assertTrue(html.contains("background:#ecfdf5"));
         assertTrue(html.contains("Đang hoạt động"));
         assertTrue(html.contains("user@smartpc.vn"));

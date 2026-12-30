@@ -19,7 +19,7 @@ export const ShippingMethodSelector: React.FC<ShippingMethodSelectorProps> = ({
             2
           </span>
           <h2 className="text-base sm:text-lg font-black text-smart-navy">
-            Phương thức vận chuyển SmartPC
+            Phương thức vận chuyển MTPC
           </h2>
         </div>
         <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700">

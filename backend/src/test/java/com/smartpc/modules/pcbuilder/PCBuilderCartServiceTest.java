@@ -31,6 +31,7 @@ import com.smartpc.modules.ruleengine.evaluator.RuleEvaluator;
 import com.smartpc.modules.ruleengine.model.PreIndexedRuleCache;
 import com.smartpc.modules.ruleengine.model.RuleOperator;
 import com.smartpc.modules.ruleengine.model.RuleSeverity;
+import com.smartpc.modules.ruleengine.service.CompatCheckStatsRecorder;
 import com.smartpc.modules.ruleengine.service.CompatibilityService;
 import com.smartpc.modules.ruleengine.service.RuleCacheManager;
 import com.smartpc.modules.ruleengine.strategy.EqualsOperatorStrategy;
@@ -78,6 +79,9 @@ class PCBuilderCartServiceTest {
 
     @Mock
     private PCBuilderQuickFixService quickFixService;
+
+    @Mock
+    private CompatCheckStatsRecorder compatStatsRecorder;
 
     private PCBuilderCartService cartService;
     private MockMvc mockMvc;
@@ -132,7 +136,8 @@ class PCBuilderCartServiceTest {
                 candidateService,
                 quickFixService,
                 cartService,
-                null
+                null,
+                compatStatsRecorder
         );
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())

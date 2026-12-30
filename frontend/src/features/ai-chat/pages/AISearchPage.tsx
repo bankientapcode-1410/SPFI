@@ -239,7 +239,7 @@ export function AISearchPage() {
           <div className="bg-ink-bg rounded-lg px-4 py-3 border border-slate-900/[0.06] text-xs text-ink-secondary">
             {elapsedSeconds < 3 && 'Đang gửi truy vấn và ngữ cảnh phần cứng tới hệ thống phân tích...'}
             {elapsedSeconds >= 3 && elapsedSeconds < 7 && 'Đang tính toán cấu hình cân bằng hiệu năng và ngân sách...'}
-            {elapsedSeconds >= 7 && elapsedSeconds < 12 && 'Đang rà soát giá niêm yết và tồn kho thực tế tại SmartPC...'}
+            {elapsedSeconds >= 7 && elapsedSeconds < 12 && 'Đang rà soát giá niêm yết và tồn kho thực tế tại MTPC...'}
             {elapsedSeconds >= 12 && 'Đang hoàn tất danh sách linh kiện đề xuất...'}
           </div>
         </div>

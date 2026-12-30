@@ -169,7 +169,7 @@ Mã chỉ chứa `product_id` và số lượng. **Không** chứa tên bản l�
 | :--- | :--- |
 | `EMPTY` | "Vui lòng dán mã cấu hình" |
 | `UNSUPPORTED_VERSION` (`SPC` + số khác `1`) | "Mã này được tạo từ phiên bản mới hơn, vui lòng tải lại trang" |
-| `INVALID_FORMAT` | "Đây không phải mã cấu hình SmartPC" |
+| `INVALID_FORMAT` | "Đây không phải mã cấu hình MTPC" |
 | `CORRUPTED` (đúng tiền tố nhưng sai ký tự, checksum hoặc độ dài) | "Mã bị thiếu hoặc sai ký tự, vui lòng sao chép lại toàn bộ mã" |
 
 Checksum chỉ để phát hiện chép thiếu hoặc sai, không phải chữ ký bảo mật. Mọi linh kiện đọc từ mã đều đi qua `/resolve` để server kiểm tra lại, giá luôn lấy từ DB.

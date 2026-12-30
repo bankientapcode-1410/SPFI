@@ -190,11 +190,11 @@ sequenceDiagram
 | `/products` (`CategoryBrowsePage`) | Đoạn "Mọi linh kiện đều chuẩn hóa..." và cột phải 3 mục ("Đối soát tương thích tự động", "Rule Engine < 2 ms"...) |
 | Chi tiết sản phẩm | Ô "Rule < 2ms" (còn 3 ô cam kết) |
 | `/ai-search` | Đoạn dưới tiêu đề |
-| `/login`, `/register` | Câu phụ dưới "Đăng nhập tài khoản" và "Tạo tài khoản SmartPC" |
-| `/cart` | Câu phụ dưới "Giỏ hàng SmartPC" |
+| `/login`, `/register` | Câu phụ dưới "Đăng nhập tài khoản" và "Tạo tài khoản MTPC" |
+| `/cart` | Câu phụ dưới "Giỏ hàng MTPC" |
 | `/builder` | Huy hiệu "Rule Engine Real-time", câu phụ dưới tiêu đề, "• Kiểm tra tương thích tự động bởi Rule Engine", "Đối soát tự động qua Rule Engine", câu phụ của hộp chọn linh kiện, nhãn thời gian xử lý (`ms`) ở thẻ Tương thích và khung gợi ý sửa lỗi |
 | Tư vấn nâng cấp | Câu phụ dưới tiêu đề, dòng "Mọi đề xuất đều kiểm chứng...", "Thời gian phân tích: n ms", huy hiệu "Phân tích kỹ thuật nội bộ" |
-| Khung chat AI | Dòng chân "SmartPC Hardware Advisor / Đối soát Rule Engine"; "· Đối soát tương thích" cạnh "Trực tuyến" |
+| Khung chat AI | Dòng chân "MTPC Hardware Advisor / Đối soát Rule Engine"; "· Đối soát tương thích" cạnh "Trực tuyến" |
 | `/account` tab Bảo mật | Hai dòng về Brute-force và Refresh Token Rotation |
 | Admin: sản phẩm, danh mục, luật, tài khoản | Câu phụ dưới tiêu đề; thẻ "Caffeine Cache Ready"; câu phụ trong modal sản phẩm và modal luật; tiêu đề lặp "JSON Specs (...)"; "Đồng bộ trực tiếp với quy tắc đang thao tác"; "Đối chiếu thông số trực tiếp theo quy tắc" |
 | Footer | "MySQL 8.0 JSON Specs · Compatibility Rule Engine" |

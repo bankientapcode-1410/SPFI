@@ -291,7 +291,7 @@ describe('PCBuilderPage: bản lưu và mã cấu hình', () => {
       renderPage();
       importCode('không phải mã');
       expect(screen.getByTestId('import-code-modal')).toHaveTextContent(
-        'Đây không phải mã cấu hình SmartPC'
+        'Đây không phải mã cấu hình MTPC'
       );
       expect(draftIds()).toEqual(['cpu-draft']);
     });

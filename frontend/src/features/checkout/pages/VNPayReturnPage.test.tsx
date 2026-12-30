@@ -205,7 +205,7 @@ describe('TC-UC4-38: VNPayReturnPage Verification & Retry Flow', () => {
         vnp_bank_code: 'NCB',
         vnp_card_type: 'ATM',
         vnp_response_code: '00',
-        response_message: 'Đơn hàng đã bị hủy sau khi thanh toán. SmartPC đang hoàn tiền cho bạn.',
+        response_message: 'Đơn hàng đã bị hủy sau khi thanh toán. MTPC đang hoàn tiền cho bạn.',
         paid_at: null,
         can_retry: false,
         late_payment_detected: false,
@@ -224,7 +224,7 @@ describe('TC-UC4-38: VNPayReturnPage Verification & Retry Flow', () => {
     const card = await screen.findByTestId('vnpay-return-cancelled');
     expect(card).toHaveTextContent('Đơn hàng đã bị hủy');
     expect(card).toHaveTextContent(
-      'Đơn hàng đã bị hủy sau khi thanh toán. SmartPC đang hoàn tiền cho bạn.'
+      'Đơn hàng đã bị hủy sau khi thanh toán. MTPC đang hoàn tiền cho bạn.'
     );
     expect(document.body.textContent).not.toContain('Thanh toán VNPAY chưa hoàn tất');
     expect(document.body.textContent).not.toContain('vẫn giữ hàng cho bạn');

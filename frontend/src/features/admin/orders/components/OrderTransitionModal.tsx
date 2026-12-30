@@ -1,5 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Truck, PackageCheck, Loader2, AlertCircle } from 'lucide-react';
+import {
+  CheckCircle2,
+  Truck,
+  PackageCheck,
+  Loader2,
+  AlertCircle,
+  RefreshCw,
+} from 'lucide-react';
 import {
   BuilderDialog,
   DIALOG_PRIMARY_BUTTON,
@@ -22,12 +29,20 @@ import {
   validateTrackingCode,
   validateTransitionNote,
 } from '../utils/orderValidation';
+import {
+  SHIPPING_CARRIERS,
+  generateTrackingCode,
+  getDefaultCarrierForShippingMethod,
+} from '../utils/shippingCarriers';
 
 type ForwardStatus = Exclude<OrderStatus, 'PENDING' | 'CANCELLED'>;
 type FieldName = 'shipping_carrier' | 'tracking_code' | 'note';
 
 interface OrderTransitionModalProps {
-  order: Pick<AdminOrderSummary, 'order_id' | 'order_code' | 'payment_status'> | null;
+  order: Pick<
+    AdminOrderSummary,
+    'order_id' | 'order_code' | 'payment_status' | 'shipping_method'
+  > | null;
   targetStatus: ForwardStatus | null;
   onClose: () => void;
   onConfirm: (payload: UpdateOrderStatusPayload) => Promise<void>;
@@ -71,20 +86,37 @@ export const OrderTransitionModal: React.FC<OrderTransitionModalProps> = ({
     ? ['shipping_carrier', 'tracking_code', 'note']
     : ['note'];
 
-  const { errorOf, fieldProps, revealAll, showServerErrors, clearServerError, reset } =
-    useFieldErrors<FieldName>({
-      shipping_carrier: validateShippingCarrier(shippingCarrier),
-      tracking_code: validateTrackingCode(trackingCode),
-      note: validateTransitionNote(note),
-    });
+  const {
+    errorOf,
+    fieldProps,
+    touch,
+    revealAll,
+    showServerErrors,
+    clearServerError,
+    reset,
+  } = useFieldErrors<FieldName>({
+    shipping_carrier: isShipping
+      ? validateShippingCarrier(shippingCarrier)
+      : undefined,
+    tracking_code: isShipping ? validateTrackingCode(trackingCode) : undefined,
+    note: validateTransitionNote(note),
+  });
 
   useEffect(() => {
-    setShippingCarrier('');
-    setTrackingCode('');
+    if (order && targetStatus === 'SHIPPING') {
+      const defaultCarrier = getDefaultCarrierForShippingMethod(
+        order.shipping_method
+      );
+      setShippingCarrier(defaultCarrier);
+      setTrackingCode(generateTrackingCode(defaultCarrier));
+    } else {
+      setShippingCarrier('');
+      setTrackingCode('');
+    }
     setNote('');
     setSubmitError(null);
     reset();
-  }, [order?.order_id, targetStatus]);
+  }, [order?.order_id, order?.shipping_method, targetStatus]);
 
   if (!order || !targetStatus) return null;
 
@@ -185,18 +217,30 @@ export const OrderTransitionModal: React.FC<OrderTransitionModalProps> = ({
               >
                 Đơn vị vận chuyển
               </label>
-              <input
+              <select
                 id="transition-shipping-carrier"
-                type="text"
                 value={shippingCarrier}
                 onChange={(e) => {
-                  setShippingCarrier(e.target.value);
+                  const next = e.target.value;
+                  setShippingCarrier(next);
+                  setTrackingCode(next ? generateTrackingCode(next) : '');
                   clearServerError('shipping_carrier');
+                  clearServerError('tracking_code');
+                  touch('shipping_carrier');
+                  if (!next) {
+                    touch('tracking_code');
+                  }
                 }}
                 {...fieldProps('shipping_carrier')}
-                placeholder="VD: GHN, GHTK"
-                className={`w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:outline-none ${INVALID_INPUT_CLASS}`}
-              />
+                className={`w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white focus:border-smart-blue focus:outline-none ${INVALID_INPUT_CLASS}`}
+              >
+                <option value="">-- Chọn đơn vị vận chuyển --</option>
+                {SHIPPING_CARRIERS.map((carrier) => (
+                  <option key={carrier.name} value={carrier.name}>
+                    {carrier.name}
+                  </option>
+                ))}
+              </select>
               <FieldError field="shipping_carrier" message={errorOf('shipping_carrier')} />
             </div>
 
@@ -207,18 +251,32 @@ export const OrderTransitionModal: React.FC<OrderTransitionModalProps> = ({
               >
                 Mã vận đơn
               </label>
-              <input
-                id="transition-tracking-code"
-                type="text"
-                value={trackingCode}
-                onChange={(e) => {
-                  setTrackingCode(e.target.value);
-                  clearServerError('tracking_code');
-                }}
-                {...fieldProps('tracking_code')}
-                placeholder="VD: GHN123456"
-                className={`w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:border-smart-blue focus:outline-none ${INVALID_INPUT_CLASS}`}
-              />
+              <div className="flex items-center gap-2">
+                <input
+                  id="transition-tracking-code"
+                  type="text"
+                  readOnly
+                  aria-readonly="true"
+                  value={trackingCode}
+                  {...fieldProps('tracking_code')}
+                  placeholder="Chọn đơn vị để tạo mã"
+                  className={`w-full min-w-0 px-3 py-2 text-sm font-mono bg-slate-50 text-ink-primary cursor-default border border-slate-200 rounded-xl focus:border-smart-blue focus:outline-none ${INVALID_INPUT_CLASS}`}
+                />
+                <button
+                  type="button"
+                  disabled={!shippingCarrier || isSubmitting}
+                  onMouseDown={keepFocus}
+                  onClick={() => {
+                    if (!shippingCarrier) return;
+                    setTrackingCode(generateTrackingCode(shippingCarrier));
+                    clearServerError('tracking_code');
+                  }}
+                  className="flex-shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Tạo mã mới</span>
+                </button>
+              </div>
               <FieldError field="tracking_code" message={errorOf('tracking_code')} />
             </div>
           </div>

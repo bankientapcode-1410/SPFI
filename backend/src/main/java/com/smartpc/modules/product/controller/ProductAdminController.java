@@ -28,6 +28,7 @@ public class ProductAdminController {
 
     @GetMapping
     public ApiResponse<PageResponse<AdminProductDTO>> getAdminProducts(
+            @RequestParam(value = "product_id", required = false) String productId,
             @RequestParam(value = "search", required = false) String search,
             @RequestParam(value = "category", required = false) String category,
             @RequestParam(value = "brand", required = false) List<String> brand,
@@ -54,6 +55,7 @@ public class ProductAdminController {
         }
 
         ProductFilterCriteria criteria = ProductFilterCriteria.builder()
+                .productId(productId)
                 .search(search)
                 .category(category)
                 .brand(normalizedBrands)

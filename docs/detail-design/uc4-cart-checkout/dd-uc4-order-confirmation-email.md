@@ -20,7 +20,7 @@ Chức năng `7.7.5` hoàn tất trải nghiệm sau đặt hàng (Post-Checkout
    * `GET /api/v1/orders/{orderId}`: Phục vụ trang xác nhận đơn hàng (kể cả khi người dùng F5 tải lại trang). Kiểm tra chặt quyền sở hữu `order.userId.equals(currentUserId)` (hoặc role `ADMIN`), trả `403 ORDER_ACCESS_DENIED` nếu truy cập chéo đơn của người khác (chống IDOR).
    * `GET /api/v1/orders/my`: Danh sách đơn hàng phân trang của người dùng hiện tại, sắp xếp mới nhất trước (`created_at DESC`).
 3. **Trang Xác nhận Đơn hàng (`OrderConfirmationPage.tsx` — Screen 5c, route `/orders/:orderId/confirmation`):**
-   * Hiển thị `CheckoutStepper` (Bước 3 active), thanh thông tin nổi bật (`Mã đơn hàng`, `Thời gian đặt`, `Tổng thanh toán`, `Phương thức thanh toán`, `Trạng thái đơn` + `Badge Thanh toán VNPAY`: xanh `Đã thanh toán VNPAY` kèm `vnp_transaction_no` khi `PAID`; vàng `Chờ thanh toán VNPAY` kèm bộ đếm tới `payment_expires_at`, nút **"Thanh toán lại qua VNPAY"** & **"Hủy đơn hàng"** khi `PENDING + UNPAID + payment_gateway == VNPAY`), danh sách linh kiện đã đặt, thông tin nhận hàng & kỹ thuật, lộ trình xử lý đơn hàng (Live Tracker stepper), nút **In hóa đơn / Đơn hàng** (`OrderPrintInvoiceModal` + `window.print()`), nút **Xem cấu hình trong PC Builder** (`/builder?items=...`), nút **Tiếp tục mua sắm** (`/products`), và khối CTA teaser `"Lưu vào PC Profile"` (kết nối sang UC3).
+   * Hiển thị `CheckoutStepper` (Bước 3 active), thanh thông tin nổi bật (`Mã đơn hàng`, `Thời gian đặt`, `Tổng thanh toán`, `Phương thức thanh toán`, `Trạng thái đơn` + `Badge Thanh toán VNPAY`: xanh `Đã thanh toán VNPAY` kèm `vnp_transaction_no` khi `PAID`; vàng `Chờ thanh toán VNPAY` kèm bộ đếm tới `payment_expires_at`, nút **"Thanh toán lại qua VNPAY"** & **"Hủy đơn hàng"** khi `PENDING + UNPAID + payment_gateway == VNPAY`), danh sách linh kiện đã đặt, thông tin nhận hàng & kỹ thuật, lộ trình xử lý đơn hàng (Live Tracker stepper), nút **In hóa đơn / Đơn hàng** (mở `OrderPrintInvoiceModal` xem trước A4 và tải xuống ngay file PDF vector), nút **Xem cấu hình trong PC Builder** (`/builder?items=...`), nút **Tiếp tục mua sắm** (`/products`), và khối CTA teaser `"Lưu vào PC Profile"` (kết nối sang UC3).
 
 ---
 
@@ -125,7 +125,7 @@ sequenceDiagram
 
 ### 3.3. Liên kết Thông minh trên `OrderConfirmationPage` (Screen 5c)
 * **Nút `"Xem cấu hình trong PC Builder"`:** Lọc các dòng `items` thuộc nhóm linh kiện PC (`isBuilderSlotCode(item.category_code)`), tạo đường dẫn `/builder?items=<productId>:<qty>,...` để mở ngay cấu hình vừa mua trong `UC2` (tái sử dụng `/api/v1/pc-builder/resolve`).
-* **Nút `"In hóa đơn / Đơn hàng"`:** Mở `OrderPrintInvoiceModal` trình bày chuẩn A4 dùng `PrintPreviewModal` (Portal tách khỏi `#root` + `@media print` cô lập) theo [dd-frontend-print-preview.md](../dd-frontend-print-preview.md).
+* **Nút `"In hóa đơn / Đơn hàng"`:** Mở `OrderPrintInvoiceModal` xem trước chuẩn A4 dùng `PrintPreviewModal` và bấm `"Tải xuống PDF"` để sinh/tải ngay file vector PDF `Hoa-don-MTPC-<order_code>.pdf` (cô lập portal `@media print` chỉ giữ dự phòng khi nhấn `Ctrl+P`) theo [dd-frontend-print-preview.md](../dd-frontend-print-preview.md).
 * **Thông báo trạng thái Email:** Hiển thị nhãn nhỏ thân thiện `"Email xác nhận đã được gửi tới <recipient_email>"` (hoặc ghi chú kiểm tra hộp thư).
 
 ---

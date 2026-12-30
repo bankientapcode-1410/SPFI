@@ -215,7 +215,7 @@ export const ProductDetailPage: React.FC = () => {
           </div>
           <h2 className="text-xl font-bold text-slate-800">Không tìm thấy sản phẩm</h2>
           <p className="text-sm text-slate-500">
-            {error || 'Sản phẩm không tồn tại hoặc đã ngừng kinh doanh trên hệ thống SmartPC.'}
+            {error || 'Sản phẩm không tồn tại hoặc đã ngừng kinh doanh trên hệ thống MTPC.'}
           </p>
           <button
             onClick={() => navigate('/products')}

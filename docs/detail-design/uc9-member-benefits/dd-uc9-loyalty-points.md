@@ -12,7 +12,7 @@
 
 ## 1. Mục tiêu & Phạm vi (`WBS 7.9.2`)
 
-Khuyến khích khách hàng đăng ký và mua sắm gắn với tài khoản SmartPC thông qua cơ chế tích điểm minh bạch theo tổng số tiền thực trả (`total_amount`):
+Khuyến khích khách hàng đăng ký và mua sắm gắn với tài khoản MTPC thông qua cơ chế tích điểm minh bạch theo tổng số tiền thực trả (`total_amount`):
 1. **Quy tắc Tích điểm (v1.1 — Chỉ tích lũy, chưa trừ điểm đổi thưởng):**
    * Tỷ lệ cố định: **`1 điểm / 50.000₫`** thực trả (`points = Math.floorDiv(order.getTotalAmount(), 50_000L)`), phần lẻ dưới 50.000₫ của từng đơn không được cộng dồn.
    * Đơn Guest (`order.user_id == null`) hoặc đơn có `total_amount < 50.000₫` nhận `0 điểm`.
@@ -115,7 +115,7 @@ sequenceDiagram
   * Thẻ hạng hiện tại (Silver: slate, Gold: amber, Platinum: indigo/cobalt) hiển thị số dư điểm (`font-mono tabular-nums`), tổng chi tiêu tích lũy, thanh tiến trình tới hạng tiếp theo (hoặc trạng thái `"Hạng cao nhất"` khi `PLATINUM`).
   * Hộp giải thích ngắn: `"Tích 1 điểm cho mỗi 50.000₫ giá trị đơn hàng · Silver (0–499) · Gold (500–1.999) · Platinum (2.000+)"`. Số tiền lấy từ `summary.earn_rate_vnd_per_point` của API, không viết cứng trong component.
   * Bảng sổ cái giao dịch phân trang: Ngày giờ, Loại (`EARN_ORDER` $\rightarrow$ `Tích điểm`, `REVERSAL_CANCEL` $\rightarrow$ `Hoàn hủy`, `ADJUSTMENT` $\rightarrow$ `Điều chỉnh`; phân loại theo `tx_type`, không theo dấu của `points_delta`), Mã đơn liên quan, Giá trị đơn, Biến động điểm, Số dư sau giao dịch.
-* **`OrderConfirmationPage.tsx`:** Khi `order.points_earned > 0`, hiển thị badge xanh `"+X điểm SmartPC đã được cộng vào tài khoản"` (kèm link `/account?tab=loyalty`). Nếu là đơn VNPAY `UNPAID` của thành viên, hiển thị dự kiến `"Bạn sẽ nhận +X điểm sau khi thanh toán thành công"`.
+* **`OrderConfirmationPage.tsx`:** Khi `order.points_earned > 0`, hiển thị badge xanh `"+X điểm MTPC đã được cộng vào tài khoản"` (kèm link `/account?tab=loyalty`). Nếu là đơn VNPAY `UNPAID` của thành viên, hiển thị dự kiến `"Bạn sẽ nhận +X điểm sau khi thanh toán thành công"`.
 * **Điểm dự kiến (`loyaltyPoints.ts`):** `LOYALTY_VND_PER_POINT = 50_000` và `calculateLoyaltyPoints(amount)` (trả `0` khi `amount <= 0`) là nguồn duy nhất ở FE; `CheckoutSummaryCard.tsx` và `OrderConfirmationPage.tsx` gọi hàm này thay cho phép chia `/ 10000` viết cứng.
 
 ### 3.4. Quy đổi Điểm đã cộng theo Tỷ lệ mới (v1.1)
@@ -239,6 +239,6 @@ WHERE points_awarded_at IS NOT NULL AND points_earned > 0;
 | `TC-UC9-13` | Đơn Guest không cộng điểm | `awardPointsForOrder` với `order.user_id = null` | Trả `0L`, không ghi sổ cái |
 | `TC-UC9-14` | Hoàn điểm khi hủy đơn | `reversePointsForOrder` trên đơn đã cộng `600` điểm | Tạo `REVERSAL_CANCEL` (`-600`), hạ từ `GOLD` về `SILVER`, clamp `>= 0` |
 | `TC-UC9-15` | API Bảo mật Loyalty | Guest gọi `GET /api/v1/users/me/loyalty` | Trả `401 UNAUTHORIZED` |
-| `TC-UC9-16` | UI `LoyaltyPointsTab` & `OrderConfirmationPage` | Render user `GOLD` (1.250 pts) và đơn `+1250` pts | Hiển thị đúng tiến trình `50%`, bảng sổ cái & badge `+1.250 điểm SmartPC` |
+| `TC-UC9-16` | UI `LoyaltyPointsTab` & `OrderConfirmationPage` | Render user `GOLD` (1.250 pts) và đơn `+1250` pts | Hiển thị đúng tiến trình `50%`, bảng sổ cái & badge `+1.250 điểm MTPC` |
 | `TC-UC9-31` | FE `calculateLoyaltyPoints` | `-1`, `0`, `49.999`, `50.000`, `26.000.000` | `0`, `0`, `0`, `1`, `520` |
 | `TC-UC9-32` | Quy đổi dữ liệu `V18` trên MySQL | (a) User có 1 đơn 26.000.000₫ (`2.600` điểm, `PLATINUM`); (b) User có đơn đã cộng rồi hủy; (c) User chưa có giao dịch | (a) `520` điểm, `GOLD`, 1 dòng `ADJUSTMENT -2.080`, `orders.points_earned = 520`; (b) & (c) vẫn `0` điểm, không thêm dòng `ADJUSTMENT` |

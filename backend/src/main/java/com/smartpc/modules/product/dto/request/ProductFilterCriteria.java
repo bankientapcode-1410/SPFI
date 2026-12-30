@@ -18,6 +18,10 @@ import java.util.Map;
 @AllArgsConstructor
 public class ProductFilterCriteria {
 
+    /** Lọc đúng một sản phẩm, dùng cho liên kết từ Dashboard quản trị. */
+    @JsonProperty("product_id")
+    private String productId;
+
     private String category;
 
     @Builder.Default

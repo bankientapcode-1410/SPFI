@@ -1,7 +1,7 @@
 ---
 name: feature-flow
 description: >-
-  Chạy trọn quy trình phát triển SmartPC trong một phiên: viết hoặc cập nhật DD,
+  Chạy trọn quy trình phát triển MTPC trong một phiên: viết hoặc cập nhật DD,
   kiểm tra và đối chiếu chéo DD, chờ User xác nhận, code, kiểm tra code, tích hợp
   với phần khác, rồi báo cáo. Dùng khi User muốn làm, sửa hoặc làm tiếp một tính
   năng, Use-Case, Wave hay lỗi cần đổi code (VD "làm UC7", "thêm bộ lọc đơn hàng",

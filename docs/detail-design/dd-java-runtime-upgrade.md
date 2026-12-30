@@ -12,7 +12,7 @@
 
 ## 1. Module Overview & Technical Objectives
 
-Move the SmartPC backend from Java 21 LTS to Java 25 LTS consistently across developer builds, CI, and the production container while retaining the existing application behavior and Spring Boot 3.5 architecture.
+Move the MTPC backend from Java 21 LTS to Java 25 LTS consistently across developer builds, CI, and the production container while retaining the existing application behavior and Spring Boot 3.5 architecture.
 
 The Maven compiler target, CI JDK, Docker build JDK, and Docker runtime JRE must all use Java 25. Keep the application source/API behavior unchanged. Do not alter the frontend, database schema, REST contracts, or persistence behavior.
 

@@ -36,11 +36,11 @@ function buildStoreCatalogPrompt(): string {
     })
     .join('\n');
 
-  return `=== KHO HÀNG SMARTPC ===\n${items}\n========================`;
+  return `=== KHO HÀNG MTPC ===\n${items}\n========================`;
 }
 
 function buildSystemInstruction(): string {
-  return `Bạn là "Chuyên gia AI SmartPC" — trợ lý AI tư vấn phần cứng và máy tính chuyên nghiệp của SmartPC.
+  return `Bạn là "Chuyên gia AI MTPC" — trợ lý AI tư vấn phần cứng và máy tính chuyên nghiệp của MTPC.
 
 ${buildStoreCatalogPrompt()}
 
@@ -410,12 +410,12 @@ function generateDynamicSuggestions(userMessage: string): string[] {
   return [
     'Tư vấn cấu hình PC gaming 15 - 20 triệu',
     'Kiểm tra tính tương thích toàn bộ dàn máy',
-    'Xem chính sách bảo hành chính hãng SmartPC',
+    'Xem chính sách bảo hành chính hãng MTPC',
   ];
 }
 
 /**
- * Bộ sinh phản hồi nội bộ thông minh dựa trên 36 linh kiện có sẵn trong kho SmartPC
+ * Bộ sinh phản hồi nội bộ thông minh dựa trên 36 linh kiện có sẵn trong kho MTPC
  * Tự động gắn kèm khối JSON recommended_product_ids chuẩn để giao diện hiển thị ngay lập tức
  */
 function generateLocalFallback(userMessage: string): ChatResponse {
@@ -433,7 +433,7 @@ function generateLocalFallback(userMessage: string): ChatResponse {
       'e0000001-0000-0000-0000-000000000104', // MSI RTX 4090 SUPRIM X (56.990.000)
     ];
     return {
-      reply: `Chào bạn! Với nhu cầu tìm **Card màn hình (VGA) phân khúc cao cấp trên 30 triệu đồng**, SmartPC hiện có sẵn 3 mẫu card đồ họa flagship mạnh mẽ nhất:\n\n` +
+      reply: `Chào bạn! Với nhu cầu tìm **Card màn hình (VGA) phân khúc cao cấp trên 30 triệu đồng**, MTPC hiện có sẵn 3 mẫu card đồ họa flagship mạnh mẽ nhất:\n\n` +
         `1. 🏆 **Card màn hình GIGABYTE AORUS GeForce RTX 4080 SUPER MASTER 16G** — **32.990.000 đ**\n` +
         `   - Kiến trúc Ada Lovelace, 16GB VRAM GDDR6X, hệ thống tản nhiệt Windforce AORUS siêu mát mẻ, cân tốt mọi tựa game 4K.\n` +
         `2. 🏆 **Card màn hình ASUS ROG Strix GeForce RTX 4090 OC Edition 24GB** — **52.990.000 đ**\n` +
@@ -460,7 +460,7 @@ function generateLocalFallback(userMessage: string): ChatResponse {
       'e0000001-0000-0000-0000-000000000016', // ASUS ROG Strix RTX 4090 OC 24GB (52.990.000)
     ];
     return {
-      reply: `Chào bạn! Danh sách **Card màn hình ASUS GeForce RTX chính hãng đang có sẵn tại SmartPC**:\n\n` +
+      reply: `Chào bạn! Danh sách **Card màn hình ASUS GeForce RTX chính hãng đang có sẵn tại MTPC**:\n\n` +
         `1. 🔹 **Card màn hình ASUS Dual GeForce RTX 4060 V2 OC 8GB GDDR6** — **7.990.000 đ**\n` +
         `   - Kiến trúc Ada Lovelace, hỗ trợ DLSS 3 Frame Generation, ăn cực ít điện (TDP 115W), chiến mượt game Full HD / 2K.\n` +
         `2. 🔹 **Card màn hình ASUS Dual GeForce RTX 4070 White OC Edition 12GB GDDR6X** — **16.890.000 đ**\n` +
@@ -486,7 +486,7 @@ function generateLocalFallback(userMessage: string): ChatResponse {
       'e0000001-0000-0000-0000-000000000103', // ADATA XPG Lancer Blade RGB 16GB (2x8GB) DDR5 6000MHz Black (1.690.000)
     ];
     return {
-      reply: `Chào bạn! Danh sách **RAM 16GB chuẩn DDR5 thế hệ mới chính hãng đang có sẵn tại SmartPC**:\n\n` +
+      reply: `Chào bạn! Danh sách **RAM 16GB chuẩn DDR5 thế hệ mới chính hãng đang có sẵn tại MTPC**:\n\n` +
         `1. 🔸 **Bộ nhớ RAM Kingston FURY Beast Black 16GB (2x8GB) DDR5 5600MHz** — **1.490.000 đ**\n` +
         `   - Bộ kit Dual Channel 2x8GB tối ưu băng thông, tương thích cực tốt với cả Intel XMP 3.0 và AMD EXPO.\n` +
         `2. 🔸 **RAM Corsair Vengeance Black 16GB (1x16GB) DDR5 5200MHz** — **1.390.000 đ**\n` +
@@ -513,7 +513,7 @@ function generateLocalFallback(userMessage: string): ChatResponse {
       'e0000001-0000-0000-0000-000000000030', // Intel Core i5-14600KF (7.690.000)
     ];
     return {
-      reply: `Chào bạn! Dưới đây là các mã **Bộ vi xử lý Intel Core i5 thế hệ 13 và 14 chính hãng đang có sẵn tại SmartPC**:\n\n` +
+      reply: `Chào bạn! Dưới đây là các mã **Bộ vi xử lý Intel Core i5 thế hệ 13 và 14 chính hãng đang có sẵn tại MTPC**:\n\n` +
         `1. 🔹 **Bộ vi xử lý Intel Core i5-13400F** (10 nhân 16 luồng, Turbo 4.6GHz, 20MB Cache) — **4.890.000 đ**\n` +
         `   - Lựa chọn P/P quốc dân tuyệt hảo cho dàn PC gaming tầm trung, ăn ít điện (TDP 65W).\n` +
         `2. 🔹 **Bộ vi xử lý Intel Core i5-13600K** (14 nhân 20 luồng, Turbo 5.1GHz, 24MB Cache) — **7.490.000 đ**\n` +
@@ -546,7 +546,7 @@ function generateLocalFallback(userMessage: string): ChatResponse {
     ];
     return {
       reply: `Chào bạn! Với mức ngân sách **khoảng 50 triệu đồng**, bạn hoàn toàn có thể build một dàn PC cực kỳ mạnh mẽ, chiến mượt mà tựa game PUBG ở mức thiết lập đồ họa cao nhất (Ultra Settings) trên màn hình độ phân giải 2K, đồng thời đáp ứng tốt các tác vụ nặng như livestream, đồ họa hay dựng phim.\n\n` +
-        `Dưới đây là cấu hình hoàn hảo được **Chuyên gia AI SmartPC** chọn lọc kỹ lưỡng 100% từ các linh kiện chính hãng sẵn kho:\n` +
+        `Dưới đây là cấu hình hoàn hảo được **Chuyên gia AI MTPC** chọn lọc kỹ lưỡng 100% từ các linh kiện chính hãng sẵn kho:\n` +
         `* **Bộ vi xử lý (CPU):** AMD Ryzen 7 7800X3D (8 nhân 16 luồng, 3D V-Cache đỉnh cao) — **10.490.000 đ**\n` +
         `  - **Giải thích:** Bộ nhớ đệm 3D V-Cache dung lượng lớn giúp tối đa hóa FPS trong các game nặng CPU như PUBG, Valorant, CS2.\n` +
         `* **Bo mạch chủ:** Bo mạch chủ MSI MAG B650 TOMAHAWK WIFI — **5.890.000 đ**\n` +
@@ -588,7 +588,7 @@ function generateLocalFallback(userMessage: string): ChatResponse {
       'e0000001-0000-0000-0000-000000000049', // DeepCool AK620 Digital
     ];
     return {
-      reply: `Chào bạn! Với mức ngân sách **khoảng 30 triệu đồng**, SmartPC tư vấn cấu hình chuẩn cao cấp chơi game 2K/4K và làm đồ họa chuyên nghiệp:\n` +
+      reply: `Chào bạn! Với mức ngân sách **khoảng 30 triệu đồng**, MTPC tư vấn cấu hình chuẩn cao cấp chơi game 2K/4K và làm đồ họa chuyên nghiệp:\n` +
         `* **Bộ vi xử lý (CPU):** Bộ vi xử lý Intel Core i5-13600K (14 nhân 20 luồng) — **7.490.000 đ**\n` +
         `  - **Giải thích:** 14 nhân 20 luồng cân tốt cả gaming lẫn render video/3D, có iGPU hỗ trợ QuickSync khi dựng phim.\n` +
         `* **Bo mạch chủ:** Bo mạch chủ ASUS ROG STRIX B760-A GAMING WIFI — **5.490.000 đ**\n` +
@@ -630,8 +630,8 @@ function generateLocalFallback(userMessage: string): ChatResponse {
       'e0000001-0000-0000-0000-000000000022', // Thermalright Assassin X 120 SE ARGB
     ];
     return {
-      reply: `Chào bạn! Mình là **Chuyên gia AI SmartPC**.\n\n` +
-        `Với mức ngân sách **khoảng 20 triệu đồng**, đây là tầm giá tuyệt hảo để build dàn máy chiến mượt mà **FC Online (FO4)** và **LOL (Liên Minh Huyền Thoại)** ở mức 200+ FPS max setting, đồng thời chiến tốt các game AAA với linh kiện chính hãng sẵn kho tại SmartPC:\n` +
+      reply: `Chào bạn! Mình là **Chuyên gia AI MTPC**.\n\n` +
+        `Với mức ngân sách **khoảng 20 triệu đồng**, đây là tầm giá tuyệt hảo để build dàn máy chiến mượt mà **FC Online (FO4)** và **LOL (Liên Minh Huyền Thoại)** ở mức 200+ FPS max setting, đồng thời chiến tốt các game AAA với linh kiện chính hãng sẵn kho tại MTPC:\n` +
         `* **Bộ vi xử lý (CPU):** Bộ vi xử lý Intel Core i5-13400F (10 nhân 16 luồng) — **4.890.000 đ**\n` +
         `  - **Giải thích:** Hiệu năng/giá thành rất tốt ở phân khúc tầm trung, 10 nhân 16 luồng đủ khỏe để kéo RTX 4060 không nghẽn cổ chai.\n` +
         `* **Bo mạch chủ:** Bo mạch chủ MSI PRO B760M-A WIFI DDR4 — **3.390.000 đ**\n` +
@@ -648,7 +648,7 @@ function generateLocalFallback(userMessage: string): ChatResponse {
         `  - **Giải thích:** Tặng kèm sẵn 4 quạt ARGB lưu thông khí tốt, chuẩn Micro-ATX khớp hoàn toàn với mainboard B760M-A.\n` +
         `* **Tản nhiệt CPU:** Tản nhiệt khí Thermalright Assassin X 120 Refined SE ARGB — **390.000 đ**\n` +
         `  - **Giải thích:** Mát hơn và êm hơn nhiều so với tản stock đi kèm CPU trong tầm giá cực kỳ tiết kiệm.\n\n` +
-        `⚡ **Tổng chi phí ước tính:** ~ **22.220.000 đ** — Linh kiện chính hãng SmartPC 100%, bảo hành 36 tháng!\n\n` +
+        `⚡ **Tổng chi phí ước tính:** ~ **22.220.000 đ** — Linh kiện chính hãng MTPC 100%, bảo hành 36 tháng!\n\n` +
         `\`\`\`json\n{\n  "recommended_product_ids": [\n    "${ids.join('",\n    "')}"\n  ]\n}\n\`\`\``,
       suggestions: [
         'Đưa toàn bộ cấu hình vào PC Builder',
@@ -672,7 +672,7 @@ function generateLocalFallback(userMessage: string): ChatResponse {
       'e0000001-0000-0000-0000-000000000021', // Xigmatek NYX 3F
     ];
     return {
-      reply: `Chào bạn! Với ngân sách **khoảng 15 triệu đồng**, SmartPC đề xuất cấu hình tối ưu hiệu năng/giá thành (P/P) tốt nhất:\n` +
+      reply: `Chào bạn! Với ngân sách **khoảng 15 triệu đồng**, MTPC đề xuất cấu hình tối ưu hiệu năng/giá thành (P/P) tốt nhất:\n` +
         `* **Bộ vi xử lý (CPU):** Bộ vi xử lý Intel Core i5-13400F — **4.890.000 đ**\n` +
         `  - **Giải thích:** 10 nhân 16 luồng cân tốt cả game eSports lẫn đa nhiệm, mức tiêu thụ điện thấp (TDP 65W) không đòi hỏi main quá đắt.\n` +
         `* **Bo mạch chủ:** Bo mạch chủ ASUS PRIME H610M-K D4 — **1.790.000 đ**\n` +
@@ -708,7 +708,7 @@ function generateLocalFallback(userMessage: string): ChatResponse {
       'e0000001-0000-0000-0000-000000000002', // i7-14700K
     ];
     return {
-      reply: `Dưới đây là các mã **Bộ vi xử lý (CPU) chính hãng đang có sẵn hàng trong kho SmartPC**:\n\n` +
+      reply: `Dưới đây là các mã **Bộ vi xử lý (CPU) chính hãng đang có sẵn hàng trong kho MTPC**:\n\n` +
         `* 🔹 **Bộ vi xử lý Intel Core i5-13400F** (10 nhân 16 luồng, Socket LGA1700) — **4.890.000 đ**\n` +
         `  - **Giải thích:** Lựa chọn P/P quốc dân cho gaming tầm trung và văn phòng nặng, ăn ít điện (TDP 65W) nên không cần tản nhiệt hay mainboard đắt tiền.\n` +
         `* 🔹 **Bộ vi xử lý Intel Core i5-13600K** (14 nhân 20 luồng, Turbo 5.1GHz) — **7.490.000 đ**\n` +
@@ -746,7 +746,7 @@ function generateLocalFallback(userMessage: string): ChatResponse {
       'e0000001-0000-0000-0000-000000000104', // MSI RTX 4090 SUPRIM X 24G
     ];
     return {
-      reply: `Chào bạn! Để **train AI / Deep Learning thoải mái** (PyTorch, TensorFlow, Stable Diffusion, fine-tune LLM cục bộ), yếu tố quan trọng nhất là **dung lượng VRAM (từ 16GB trở lên)** để tránh tràn bộ nhớ (OOM) cùng **hệ sinh thái NVIDIA CUDA & nhân Tensor**. Dưới đây là các GPU phù hợp nhất đang sẵn kho **SmartPC**:\n\n` +
+      reply: `Chào bạn! Để **train AI / Deep Learning thoải mái** (PyTorch, TensorFlow, Stable Diffusion, fine-tune LLM cục bộ), yếu tố quan trọng nhất là **dung lượng VRAM (từ 16GB trở lên)** để tránh tràn bộ nhớ (OOM) cùng **hệ sinh thái NVIDIA CUDA & nhân Tensor**. Dưới đây là các GPU phù hợp nhất đang sẵn kho **MTPC**:\n\n` +
         `* 🚀 **Card màn hình MSI GeForce RTX 4070 Ti SUPER 16G GAMING X SLIM** — **24.490.000 đ**\n` +
         `  - **Giải thích:** Lựa chọn P/P tốt nhất để bắt đầu train AI nghiêm túc nhờ **16GB VRAM GDDR6X** và nhân Tensor thế hệ 4, thoải mái chạy mô hình 7B–13B quantized hoặc train/fine-tune ảnh độ phân giải cao. Yêu cầu nguồn từ 750W.\n` +
         `* 🔥 **Card màn hình GIGABYTE AORUS GeForce RTX 4080 SUPER MASTER 16G** — **32.990.000 đ**\n` +
@@ -777,7 +777,7 @@ function generateLocalFallback(userMessage: string): ChatResponse {
       'e0000001-0000-0000-0000-000000000104', // MSI RTX 4090 SUPRIM X 24G
     ];
     return {
-      reply: `Kho hàng **SmartPC** đang có sẵn các dòng Card màn hình chính hãng mới 100%, phân chia rõ theo từng nhu cầu sử dụng:\n\n` +
+      reply: `Kho hàng **MTPC** đang có sẵn các dòng Card màn hình chính hãng mới 100%, phân chia rõ theo từng nhu cầu sử dụng:\n\n` +
         `* 🟢 **Card màn hình ASUS Dual GeForce RTX 4060 V2 OC 8GB GDDR6** — Giá: **7.990.000 đ**\n` +
         `  - **Giải thích:** Phù hợp cho gaming Full HD/eSports và dựng video cơ bản nhờ DLSS 3, tiêu thụ điện rất thấp (TDP 115W, chỉ cần nguồn 550W).\n` +
         `* 🟢 **Card màn hình ASUS Dual GeForce RTX 4070 White OC Edition 12GB GDDR6X** — Giá: **16.890.000 đ**\n` +
@@ -812,7 +812,7 @@ function generateLocalFallback(userMessage: string): ChatResponse {
       'e0000001-0000-0000-0000-000000000011', // Corsair Vengeance RGB 32GB DDR5
     ];
     return {
-      reply: `Các dòng **RAM chính hãng có sẵn kho tại SmartPC**:\n\n` +
+      reply: `Các dòng **RAM chính hãng có sẵn kho tại MTPC**:\n\n` +
         `* 🔸 **Bộ nhớ RAM Kingston FURY Beast Black 16GB (2x8GB) DDR4 3200MHz** — **1.100.000 đ**\n` +
         `  - **Giải thích:** Kit Dual Channel 2x8GB chuẩn DDR4 tối ưu cho mainboard H610/B760 D4, giá hợp lý cho PC gaming/văn phòng phổ thông.\n` +
         `* 🔸 **Bộ nhớ RAM Kingston FURY Beast RGB 16GB (2x8GB) DDR4 3200MHz** — **1.190.000 đ**\n` +
@@ -846,7 +846,7 @@ function generateLocalFallback(userMessage: string): ChatResponse {
       'e0000001-0000-0000-0000-000000000095', // Samsung 870 EVO 1TB SATA 2.5"
     ];
     return {
-      reply: `SmartPC đang có sẵn đầy đủ cả **SSD M.2 NVMe** siêu tốc và **SSD SATA 2.5"** tối ưu chi phí cho máy tính cá nhân:\n\n` +
+      reply: `MTPC đang có sẵn đầy đủ cả **SSD M.2 NVMe** siêu tốc và **SSD SATA 2.5"** tối ưu chi phí cho máy tính cá nhân:\n\n` +
         `* 💾 **Ổ cứng SSD Kingston NV2 500GB M.2 PCIe Gen 4.0** — **1.090.000 đ**\n` +
         `  - **Giải thích:** Tốc độ đọc 3500MB/s, lựa chọn tiết kiệm nhất cho nhu cầu cài Windows, phần mềm văn phòng và vài game phổ biến.\n` +
         `* 💾 **Ổ cứng SSD Samsung 990 PRO 1TB PCIe Gen 4.0** — **2.890.000 đ**\n` +
@@ -878,7 +878,7 @@ function generateLocalFallback(userMessage: string): ChatResponse {
       'e0000001-0000-0000-0000-000000000042', // Corsair RM850e 850W
     ];
     return {
-      reply: `Các mẫu **Nguồn máy tính (PSU) chính hãng sẵn kho SmartPC**:\n\n` +
+      reply: `Các mẫu **Nguồn máy tính (PSU) chính hãng sẵn kho MTPC**:\n\n` +
         `* ⚡ **Nguồn máy tính MSI MAG A550BN 550W 80 Plus Bronze** — **1.090.000 đ**\n` +
         `  - **Giải thích:** Công suất 550W chuẩn 80 Plus Bronze, lựa chọn kinh tế và an toàn cho cấu hình tầm trung dùng i5-13400F + RTX 4060.\n` +
         `* ⚡ **Nguồn máy tính Corsair CV650 650W 80 Plus Bronze** — **1.490.000 đ**\n` +
@@ -910,7 +910,7 @@ function generateLocalFallback(userMessage: string): ChatResponse {
       'e0000001-0000-0000-0000-000000000050', // DeepCool LT720 360mm
     ];
     return {
-      reply: `SmartPC có sẵn đầy đủ **Vỏ Case & Tản nhiệt CPU**:\n\n` +
+      reply: `MTPC có sẵn đầy đủ **Vỏ Case & Tản nhiệt CPU**:\n\n` +
         `* 📦 **Vỏ case Xigmatek NYX 3F Micro-ATX** — **690.000 đ**\n` +
         `  - **Giải thích:** Giá siêu tiết kiệm nhưng vẫn tặng sẵn 3 fan RGB, hợp với dàn máy Micro-ATX nhỏ gọn.\n` +
         `* 📦 **Vỏ case Montech AIR 100 ARGB Black** — **1.190.000 đ**\n` +
@@ -954,7 +954,7 @@ function generateLocalFallback(userMessage: string): ChatResponse {
       .join('\n');
 
     return {
-      reply: `Chào bạn! Dưới đây là các sản phẩm phù hợp nhất với nhu cầu **"${userMessage.trim()}"** đang có sẵn hàng tại **SmartPC** kèm lý do lựa chọn cho từng mẫu:\n\n${listLines}\n\n` +
+      reply: `Chào bạn! Dưới đây là các sản phẩm phù hợp nhất với nhu cầu **"${userMessage.trim()}"** đang có sẵn hàng tại **MTPC** kèm lý do lựa chọn cho từng mẫu:\n\n${listLines}\n\n` +
         `Tất cả sản phẩm đều là hàng chính hãng 100%, sẵn sàng giao ngay hoặc thêm vào PC Builder. Bạn cần tư vấn chi tiết hơn về mẫu nào hoặc theo tầm giá cụ thể không?\n\n` +
         `\`\`\`json\n{\n  "recommended_product_ids": [\n    "${ids.join('",\n    "')}"\n  ]\n}\n\`\`\``,
       suggestions: generateDynamicSuggestions(userMessage),
@@ -973,8 +973,8 @@ function generateLocalFallback(userMessage: string): ChatResponse {
     'e0000001-0000-0000-0000-000000000024', // Kingston NV2 1TB
   ];
   return {
-    reply: `Chào bạn! Mình là **Chuyên gia AI SmartPC** — trợ lý tư vấn phần cứng máy tính.\n\n` +
-      `Dưới đây là một số linh kiện chủ lực tương thích tốt đang có sẵn trong kho SmartPC để bạn tham khảo:\n` +
+    reply: `Chào bạn! Mình là **Chuyên gia AI MTPC** — trợ lý tư vấn phần cứng máy tính.\n\n` +
+      `Dưới đây là một số linh kiện chủ lực tương thích tốt đang có sẵn trong kho MTPC để bạn tham khảo:\n` +
       `* 🖥️ **Bộ vi xử lý Intel Core i5-13600K** — **7.490.000 đ**\n` +
       `  - **Giải thích:** 14 nhân 20 luồng cân bằng cực tốt giữa chơi game FPS cao và làm đồ họa/render đa nhiệm.\n` +
       `* 🎮 **Card màn hình ASUS Dual GeForce RTX 4060 V2 OC 8GB GDDR6** — **7.990.000 đ**\n` +

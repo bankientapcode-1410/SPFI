@@ -41,7 +41,7 @@ public class AuthEmailService {
     public void sendRegistrationOtpEmail(String toEmail, String userName, String otpCode, int expiryMinutes) {
         sendOtp(
                 toEmail,
-                "[SmartPC] Mã xác thực đăng ký tài khoản",
+                "[MTPC] Mã xác thực đăng ký tài khoản",
                 buildRegistrationOtpHtml(userName, otpCode, expiryMinutes)
         );
     }
@@ -49,14 +49,14 @@ public class AuthEmailService {
     public void sendForgotPasswordOtpEmail(String toEmail, String userName, String otpCode, int expiryMinutes) {
         sendOtp(
                 toEmail,
-                "[SmartPC] Mã xác nhận (OTP) khôi phục mật khẩu",
+                "[MTPC] Mã xác nhận (OTP) khôi phục mật khẩu",
                 buildForgotPasswordOtpHtml(userName, otpCode, expiryMinutes)
         );
     }
 
     @Async
     public void sendAccountTempLockedEmail(String toEmail, String userName, int lockMinutes) {
-        String subject = "[SmartPC] Cảnh báo bảo mật: Tài khoản tạm thời bị khóa " + lockMinutes + " phút";
+        String subject = "[MTPC] Cảnh báo bảo mật: Tài khoản tạm thời bị khóa " + lockMinutes + " phút";
         String html = buildAccountTempLockedHtml(toEmail, userName, lockMinutes);
         sendSafeHtml(toEmail, subject, html);
     }
@@ -64,29 +64,29 @@ public class AuthEmailService {
     @Async
     public void sendAccountStatusChangedEmail(String toEmail, String userName, boolean active, String reason) {
         String subject = active
-                ? "[SmartPC] Tài khoản của bạn đã được mở khóa"
-                : "[SmartPC] Thông báo khóa tài khoản SmartPC";
+                ? "[MTPC] Tài khoản của bạn đã được mở khóa"
+                : "[MTPC] Thông báo khóa tài khoản MTPC";
         String html = buildAccountStatusChangedHtml(toEmail, userName, active, reason);
         sendSafeHtml(toEmail, subject, html);
     }
 
     private String buildRegistrationOtpHtml(String userName, String otpCode, int expiryMinutes) {
         String body = SmartPcEmailTemplate.greeting(userName)
-                + "<p style=\"margin:0 0 12px;\">Mã xác thực đăng ký tài khoản SmartPC của bạn:</p>"
+                + "<p style=\"margin:0 0 12px;\">Mã xác thực đăng ký tài khoản MTPC của bạn:</p>"
                 + SmartPcEmailTemplate.otpBox(otpCode)
                 + "<p style=\"margin:16px 0 0;\">Mã có hiệu lực trong <strong>" + expiryMinutes
                 + " phút</strong>. Không chia sẻ mã này cho bất kỳ ai.</p>";
         return SmartPcEmailTemplate.renderDocument(
                 "Xác thực tài khoản",
                 body,
-                "Nếu bạn không đăng ký tài khoản SmartPC, hãy bỏ qua email này.",
+                "Nếu bạn không đăng ký tài khoản MTPC, hãy bỏ qua email này.",
                 SmartPcEmailTemplate.DEFAULT_MAX_WIDTH
         );
     }
 
     private String buildForgotPasswordOtpHtml(String userName, String otpCode, int expiryMinutes) {
         String body = SmartPcEmailTemplate.greeting(userName)
-                + "<p style=\"margin:0 0 12px;\">Mã xác nhận (OTP) để đặt lại mật khẩu tài khoản SmartPC của bạn:</p>"
+                + "<p style=\"margin:0 0 12px;\">Mã xác nhận (OTP) để đặt lại mật khẩu tài khoản MTPC của bạn:</p>"
                 + SmartPcEmailTemplate.otpBox(otpCode)
                 + "<p style=\"margin:16px 0 0;\">Mã có hiệu lực trong <strong>" + expiryMinutes
                 + " phút</strong>. Tuyệt đối không chia sẻ mã này cho bất kỳ ai.</p>";
@@ -128,7 +128,7 @@ public class AuthEmailService {
             body.append(SmartPcEmailTemplate.calloutText(
                     CalloutTone.SUCCESS,
                     "Tài khoản đã được mở khóa trở lại",
-                    "Tài khoản SmartPC của bạn đã được Quản trị viên kích hoạt lại. Bạn có thể đăng nhập và tiếp tục sử dụng dịch vụ bình thường."
+                    "Tài khoản MTPC của bạn đã được Quản trị viên kích hoạt lại. Bạn có thể đăng nhập và tiếp tục sử dụng dịch vụ bình thường."
             ));
             body.append(SmartPcEmailTemplate.detailBox(List.of(
                     DetailRow.text("Tài khoản", toEmail),
@@ -138,7 +138,7 @@ public class AuthEmailService {
             body.append(SmartPcEmailTemplate.calloutText(
                     CalloutTone.DANGER,
                     "Tài khoản đã bị tạm ngừng hoạt động",
-                    "Tài khoản SmartPC của bạn đã bị Quản trị viên tạm ngừng hoạt động do vi phạm chính sách hệ thống."
+                    "Tài khoản MTPC của bạn đã bị Quản trị viên tạm ngừng hoạt động do vi phạm chính sách hệ thống."
             ));
             body.append(SmartPcEmailTemplate.detailBox(List.of(
                     DetailRow.text("Tài khoản", toEmail),

@@ -20,7 +20,7 @@
 
 ## 1. Tổng quan Phân hệ & Mục tiêu Kỹ thuật (Module Overview & Objectives)
 
-Phân hệ **Quản lý Sản phẩm & Danh mục (Product Catalog Subsystem)** là xương sống dữ liệu của toàn bộ nền tảng SmartPC. Khác với các hệ thống TMĐT bán lẻ thông thường, phân hệ linh kiện phần cứng máy tính đòi hỏi cấu trúc dữ liệu lai (Hybrid Relational & Dynamic Schema):
+Phân hệ **Quản lý Sản phẩm & Danh mục (Product Catalog Subsystem)** là xương sống dữ liệu của toàn bộ nền tảng MTPC. Khác với các hệ thống TMĐT bán lẻ thông thường, phân hệ linh kiện phần cứng máy tính đòi hỏi cấu trúc dữ liệu lai (Hybrid Relational & Dynamic Schema):
 * Thông tin thương mại cốt lõi (Tên, Hãng, Giá, Tồn kho, Trạng thái, Benchmark Score) được lưu trữ theo cấu trúc chuẩn RDBMS ACID.
 * Thông số kỹ thuật chuyên sâu (Hardware Specifications: Socket, TDP, Bus RAM, Form Factor, Chiều dài, Số khe cắm...) thay đổi hoàn toàn theo từng loại linh kiện và được mô hình hóa dưới dạng **Dynamic JSON Specs**. Dữ liệu này đóng vai trò quyết định đầu vào cho **Hardware Rule Engine (UC6)** và **AI Semantic Search (UC1)**.
 
@@ -868,7 +868,7 @@ Sự kiện `@Async` nằm trong bộ nhớ — mất khi ứng dụng restart h
 #### A0. Thiết kế Thanh Header Sáng Toàn Cục trên Mọi Trang (`App.tsx` — `Header` & `Footer`)
 Bám sát bộ màn hình mẫu trong `docs/screens/screen0.png` $\rightarrow$ `docs/screens/screen6.png`, thanh Header hiển thị xuyên suốt trên mọi trang Frontend (`/`, `/products`, `/products/:id`, `/admin/products`, `/admin/categories`) sử dụng tông màu **Sáng (Bright White `#FFFFFF` & Light Slate `#F8F9FA`)** thay vì nền tối:
 1. **Tầng 1 — Thanh Công cụ Chính (`bg-white border-b border-slate-100`):**
-   * **Logo SmartPC:** Biểu tượng hộp bo góc màu xanh `#1A44D8` (`bg-smart-blue text-white`) kết hợp chữ `Smart` (`text-smart-navy font-black`) và `PC` (`text-smart-blue font-black`).
+   * **Logo MTPC:** Biểu tượng hộp bo góc màu xanh `#1A44D8` (`bg-smart-blue text-white`) kết hợp chữ `MT` (`text-smart-navy font-black`) và `PC` (`text-smart-blue font-black`).
    * **Thanh Tìm kiếm Toàn cục (Global Search Bar):** Hộp input nền sáng (`bg-slate-50 border border-slate-200 rounded-full`) kèm nút `Tìm kiếm` màu xanh (`bg-smart-blue text-white`), đồng bộ trực tiếp với tham số `?search=` trên URL.
    * **Cụm Tiện ích & Chuyển đổi Chế độ (Right Actions):**
      * **Tổng đài tư vấn:** Icon điện thoại trên nền xanh nhạt (`bg-blue-50 text-smart-blue`) kèm số hotline `1900 8899` (`text-smart-navy font-extrabold`).
@@ -1018,7 +1018,7 @@ Bám sát mockup `docs/screens/screen1.png` và `docs/screens/screen3.png`:
 | **6** | `POST /api/v1/admin/categories` | `ROLE_ADMIN` | Thêm danh mục & evict cache | `201`, `400`, `409` |
 | **7** | `PUT /api/v1/admin/categories/{id}` | `ROLE_ADMIN` | Sửa tên/mô tả/cha (không đổi `category_code`) & evict cache | `200`, `400`, `404` |
 | **8** | `DELETE /api/v1/admin/categories/{id}` | `ROLE_ADMIN` | Xóa danh mục rỗng (không con, không SP, không luật) | `204`, `404`, `409` |
-| **9** | `GET /api/v1/admin/products` | `ROLE_ADMIN` | Danh sách SP gồm cả SP ẩn; lọc thêm `sync_status`, `include_deleted` | `200`, `400` |
+| **9** | `GET /api/v1/admin/products` | `ROLE_ADMIN` | Danh sách SP gồm cả SP ẩn; lọc thêm `sync_status`, `include_deleted`, `product_id` (đúng một mã, dùng cho liên kết từ [Dashboard](dd-uc8-dashboard-analytics.md) §5.8) | `200`, `400` |
 | **10**| `POST /api/v1/admin/products` | `ROLE_ADMIN` | Tạo linh kiện + validate specs + async vector sync | `201`, `400`, `404` |
 | **11**| `PUT /api/v1/admin/products/{id}` | `ROLE_ADMIN` | Cập nhật (kèm `version`) + validate specs + re-sync khi đổi nội dung ngữ nghĩa | `200`, `400`, `404`, `409` |
 | **12**| `PATCH /api/v1/admin/products/{id}/status` | `ROLE_ADMIN` | Bật/tắt `is_active` (body `{ "is_active": false }`) | `200`, `404` |

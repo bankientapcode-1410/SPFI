@@ -1,6 +1,6 @@
 # Frontend UI Copy Rule
 
-Mọi AI Agent khi thêm hoặc sửa chữ hiển thị trên Frontend **SmartPC** (Storefront và Admin) **không được** đưa lên giao diện các đoạn miêu tả tính năng hay cách hệ thống hoạt động. Phần đó thuộc về tài liệu `docs/`, không thuộc về web.
+Mọi AI Agent khi thêm hoặc sửa chữ hiển thị trên Frontend **MTPC** (Storefront và Admin) **không được** đưa lên giao diện các đoạn miêu tả tính năng hay cách hệ thống hoạt động. Phần đó thuộc về tài liệu `docs/`, không thuộc về web.
 
 ## Cấm hiển thị
 1. **Câu giới thiệu tính năng của trang / modal**, thường nằm ngay dưới tiêu đề. VD: "Quản lý thông số JSON Specs, kiểm soát phiên bản đồng thời...", "Kiểm chứng tương thích phần cứng tự động qua Rule Engine...".

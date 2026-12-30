@@ -50,6 +50,10 @@ public class ElasticsearchProductSearchService {
         if (minPrice != null && maxPrice != null && minPrice > maxPrice) {
             return Optional.of(Page.empty(pageRequest));
         }
+        List<String> connectionTypes = intersectConnectionTypes(criteria.getSpecs(), keywords.connectionTypes());
+        if (connectionTypes != null && connectionTypes.isEmpty()) {
+            return Optional.of(Page.empty(pageRequest));
+        }
 
         OptionalLong docCount = esClient.countDocuments();
         if (docCount.isEmpty() || docCount.getAsLong() == 0L) {
@@ -57,7 +61,7 @@ public class ElasticsearchProductSearchService {
         }
 
         Map<String, Object> strictBody = buildQueryBody(
-                criteria, keywords, categories, brands, minPrice, maxPrice, pageRequest, false);
+                criteria, keywords, categories, brands, minPrice, maxPrice, connectionTypes, pageRequest, false);
         Optional<SearchHitPage> strictRes = esClient.searchFuzzy(strictBody);
         if (strictRes.isEmpty()) {
             return Optional.empty();
@@ -66,7 +70,7 @@ public class ElasticsearchProductSearchService {
         SearchHitPage hitPage = strictRes.get();
         if (hitPage.totalElements() == 0 && keywords.canRelax()) {
             Map<String, Object> relaxedBody = buildQueryBody(
-                    criteria, keywords, categories, brands, minPrice, maxPrice, pageRequest, true);
+                    criteria, keywords, categories, brands, minPrice, maxPrice, connectionTypes, pageRequest, true);
             Optional<SearchHitPage> relaxedRes = esClient.searchFuzzy(relaxedBody);
             if (relaxedRes.isEmpty()) {
                 return Optional.empty();
@@ -106,7 +110,8 @@ public class ElasticsearchProductSearchService {
         List<String> brands = intersectBrands(criteria.getBrand(), keywords.brands());
         Integer minPrice = maxNullable(criteria.getMinPrice(), keywords.minPrice());
         Integer maxPrice = minNullable(criteria.getMaxPrice(), keywords.maxPrice());
-        return buildQueryBody(criteria, keywords, categories, brands, minPrice, maxPrice, pageRequest, relaxed);
+        List<String> connectionTypes = intersectConnectionTypes(criteria.getSpecs(), keywords.connectionTypes());
+        return buildQueryBody(criteria, keywords, categories, brands, minPrice, maxPrice, connectionTypes, pageRequest, relaxed);
     }
 
     private Map<String, Object> buildQueryBody(
@@ -116,6 +121,7 @@ public class ElasticsearchProductSearchService {
             List<String> brands,
             Integer minPrice,
             Integer maxPrice,
+            List<String> connectionTypes,
             PageRequest pageRequest,
             boolean relaxed
     ) {
@@ -135,7 +141,7 @@ public class ElasticsearchProductSearchService {
         }
         if (criteria.getSpecs() != null && !criteria.getSpecs().isEmpty()) {
             criteria.getSpecs().forEach((key, rawVal) -> {
-                if (rawVal == null || rawVal.isBlank()) {
+                if ("connection_type".equalsIgnoreCase(key) || rawVal == null || rawVal.isBlank()) {
                     return;
                 }
                 List<String> values = Arrays.stream(rawVal.split(","))
@@ -148,6 +154,9 @@ public class ElasticsearchProductSearchService {
                     filters.add(Map.of("terms", Map.of("specs." + key, values)));
                 }
             });
+        }
+        if (connectionTypes != null && !connectionTypes.isEmpty()) {
+            filters.add(Map.of("terms", Map.of("specs.connection_type", connectionTypes)));
         }
 
         List<Map<String, Object>> must = new ArrayList<>();
@@ -227,13 +236,6 @@ public class ElasticsearchProductSearchService {
     }
 
     private static Map<String, Object> buildOptionalTermClause(String term) {
-        if ("có dây".equalsIgnoreCase(term)) {
-            return Map.of("multi_match", Map.of(
-                    "query", "có dây",
-                    "type", "phrase",
-                    "fields", List.of("name", "specs_text", "description")
-            ));
-        }
         return Map.of("multi_match", Map.of(
                 "query", term,
                 "fields", List.of("name^3", "brand.text^2", "specs_text", "description"),
@@ -285,6 +287,35 @@ public class ElasticsearchProductSearchService {
         if (normFilter.isEmpty()) return normParsed;
         Set<String> set = new HashSet<>(normParsed);
         return normFilter.stream().filter(set::contains).toList();
+    }
+
+    private static List<String> intersectConnectionTypes(Map<String, String> specs, List<String> parsedConnectionTypes) {
+        List<String> filterValues = new ArrayList<>();
+        if (specs != null) {
+            specs.forEach((key, rawVal) -> {
+                if ("connection_type".equalsIgnoreCase(key) && rawVal != null && !rawVal.isBlank()) {
+                    Arrays.stream(rawVal.split(","))
+                            .map(String::trim)
+                            .filter(s -> !s.isBlank())
+                            .forEach(filterValues::add);
+                }
+            });
+        }
+        boolean hasFilter = !filterValues.isEmpty();
+        boolean hasParsed = parsedConnectionTypes != null && !parsedConnectionTypes.isEmpty();
+        if (!hasFilter && !hasParsed) return null;
+        if (!hasFilter) return parsedConnectionTypes;
+        if (!hasParsed) return filterValues.stream().distinct().toList();
+
+        Map<String, String> canonicalByLower = new LinkedHashMap<>();
+        for (String val : parsedConnectionTypes) {
+            canonicalByLower.put(val.toLowerCase(Locale.ROOT), val);
+        }
+        return filterValues.stream()
+                .map(v -> canonicalByLower.get(v.toLowerCase(Locale.ROOT)))
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
     }
 
     private static Integer maxNullable(Integer a, Integer b) {

@@ -163,9 +163,9 @@ class ProductKeywordQueryTest {
             "ram 16 g.skill               | GSKILL          | 16             | ''",
             "main socket 1700             | ''              | lga1700        | ''",
             "main lga 1700 ddr 5          | ''              | lga1700,ddr5   | ''",
-            "chuột có dây                 | ''              | ''             | có dây",
-            "chuot co day                 | ''              | ''             | có dây",
-            "chuột không dây              | ''              | ''             | không,dây",
+            "chuột có dây                 | ''              | ''             | ''",
+            "chuot co day                 | ''              | ''             | ''",
+            "chuột không dây              | ''              | ''             | ''",
             "𝐫𝐭𝐱 𝟒𝟎𝟔𝟎                    | ''              | rtx,4060       | ''",
             "𠀀𠀁 asus    | ASUS            | ''             | ''",
     })
@@ -174,6 +174,31 @@ class ProductKeywordQueryTest {
         assertThat(String.join(",", query.brands())).isEqualTo(brands);
         assertThat(String.join(",", query.requiredTerms())).isEqualTo(required);
         assertThat(String.join(",", query.optionalTerms())).isEqualTo(optional);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("TC-CHAT-29: Nhận ra chuẩn kết nối có dây/không dây và coi là điều kiện cứng")
+    @CsvSource(delimiter = '|', value = {
+            "ban phim khong day            | Wireless,Bluetooth / Wireless,Bluetooth / Wireless / Type-C | true  | false",
+            "bàn phím không dây            | Wireless,Bluetooth / Wireless,Bluetooth / Wireless / Type-C | true  | false",
+            "chuột không dây               | Wireless,Bluetooth / Wireless,Bluetooth / Wireless / Type-C | true  | false",
+            "bàn phím wireless             | Wireless,Bluetooth / Wireless,Bluetooth / Wireless / Type-C | true  | false",
+            "wireless                      | Wireless,Bluetooth / Wireless,Bluetooth / Wireless / Type-C | true  | false",
+            "không dây                     | Wireless,Bluetooth / Wireless,Bluetooth / Wireless / Type-C | true  | false",
+            "bàn phím ko dây               | Wireless,Bluetooth / Wireless,Bluetooth / Wireless / Type-C | true  | false",
+            "bàn phím có dây               | Wired                                                       | true  | false",
+            "chuột có dây                  | Wired                                                       | true  | false",
+            "chuot co day                  | Wired                                                       | true  | false",
+            "wired                         | Wired                                                       | true  | false",
+            "bàn phím có dây và không dây  | Wireless,Bluetooth / Wireless,Bluetooth / Wireless / Type-C,Wired | true | false",
+            "bàn phím không dây corsair    | Wireless,Bluetooth / Wireless,Bluetooth / Wireless / Type-C | true  | false",
+    })
+    void recognizesConnectionTypes(String search, String expectedTypes, boolean hasCondition, boolean canRelax) {
+        ProductKeywordQuery query = parse(search);
+        assertThat(query.connectionTypes()).containsExactly(expectedTypes.split(","));
+        assertThat(query.optionalTerms()).isEmpty();
+        assertThat(query.hasCondition()).isEqualTo(hasCondition);
+        assertThat(query.canRelax()).isEqualTo(canRelax);
     }
 
     @Test

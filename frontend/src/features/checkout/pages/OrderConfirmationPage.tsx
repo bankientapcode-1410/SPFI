@@ -413,7 +413,7 @@ export const OrderConfirmationPage: React.FC = () => {
             <div className="flex items-center gap-2 font-bold">
               <Award className="w-4 h-4 text-emerald-600" />
               <span>
-                +{(order.points_earned ?? 0).toLocaleString('vi-VN')} điểm SmartPC đã được cộng vào tài khoản
+                +{(order.points_earned ?? 0).toLocaleString('vi-VN')} điểm MTPC đã được cộng vào tài khoản
               </span>
             </div>
             <Link
@@ -444,7 +444,7 @@ export const OrderConfirmationPage: React.FC = () => {
             <div className="flex items-start gap-2.5 text-xs sm:text-sm text-slate-800">
               <UserPlus className="w-5 h-5 text-smart-blue flex-shrink-0 mt-0.5" />
               <p className="leading-snug">
-                Đăng ký / Đăng nhập SmartPC để lưu lịch sử mua hàng, dùng mã giảm giá và tích điểm thưởng cho đơn tiếp theo.
+                Đăng ký / Đăng nhập MTPC để lưu lịch sử mua hàng, dùng mã giảm giá và tích điểm thưởng cho đơn tiếp theo.
               </p>
             </div>
             <Link

@@ -146,7 +146,7 @@ export const CartOrderSummary: React.FC<CartOrderSummaryProps> = ({
       {isAuthenticated ? (
         <form onSubmit={(e) => void handleApplyVoucher(e)} className="space-y-2">
           <label className="block text-xs font-bold text-slate-700">
-            Mã giảm giá / Voucher SmartPC
+            Mã giảm giá / Voucher MTPC
           </label>
           <div className="flex gap-2">
             <div className="relative flex-1">
@@ -199,7 +199,7 @@ export const CartOrderSummary: React.FC<CartOrderSummaryProps> = ({
           <div className="flex items-start gap-2 text-xs text-slate-700">
             <Tag className="w-4 h-4 text-smart-blue flex-shrink-0 mt-0.5" />
             <p className="leading-snug">
-              Đăng nhập để áp dụng mã giảm giá &amp; tích điểm thưởng SmartPC cho đơn hàng này.
+              Đăng nhập để áp dụng mã giảm giá &amp; tích điểm thưởng MTPC cho đơn hàng này.
             </p>
           </div>
           <Link

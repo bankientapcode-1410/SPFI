@@ -25,6 +25,10 @@ public class ProductSpecifications {
             return cb.and(predicates.toArray(new Predicate[0]));
             }
 
+            if (criteria.getProductId() != null && !criteria.getProductId().isBlank()) {
+                predicates.add(cb.equal(root.get("productId"), criteria.getProductId().trim()));
+            }
+
             // 1. Soft delete filter
             if (criteria.getIncludeDeleted() == null || !criteria.getIncludeDeleted()) {
                 predicates.add(cb.isNull(root.get("deletedAt")));

@@ -15,7 +15,7 @@ import type { AskAIBuildEventDetail } from '../../pc-builder/types/builder.types
 const INITIAL_MESSAGE: ChatMessage = {
   id: 'welcome',
   role: 'assistant',
-  content: `Chào bạn, mình là trợ lý cấu hình phần cứng **SmartPC**.
+  content: `Chào bạn, mình là trợ lý cấu hình phần cứng **MTPC**.
 
 Mình có thể hỗ trợ:
 * **Tư vấn build PC trọn gói:** Theo ngân sách từ 10 – 100 triệu (Gaming, Đồ họa 3D, Văn phòng).
@@ -191,7 +191,7 @@ export function AIChatWidget() {
           <button
             onClick={() => setIsOpen(true)}
             className="relative flex items-center gap-2 bg-ink-primary hover:bg-slate-800 active:scale-[0.98] text-white h-11 px-4 rounded-xl shadow-ink-float transition-[background-color,transform] duration-150 ease-smooth border border-slate-900/[0.12]"
-            title="Chat tư vấn cấu hình SmartPC"
+            title="Chat tư vấn cấu hình MTPC"
           >
             <Bot className="w-[18px] h-[18px] text-white" strokeWidth={1.5} />
             <span className="hidden sm:inline font-medium text-sm">Tư vấn cấu hình</span>
@@ -213,7 +213,7 @@ export function AIChatWidget() {
                 <Bot className="w-[18px] h-[18px]" strokeWidth={1.5} />
               </div>
               <div className="leading-tight">
-                <h3 className="font-medium text-sm text-ink-primary">Trợ lý phần cứng SmartPC</h3>
+                <h3 className="font-medium text-sm text-ink-primary">Trợ lý phần cứng MTPC</h3>
                 <div className="flex items-center gap-1.5 text-xs text-ink-muted">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A] inline-block" />
                   <span>Trực tuyến</span>

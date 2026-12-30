@@ -1,3 +1,5 @@
+import { isValidShippingCarrier } from './shippingCarriers';
+
 export function validateCancelReason(value: string): string | undefined {
   const len = value.trim().length;
   if (len < 5 || len > 500) {
@@ -7,14 +9,18 @@ export function validateCancelReason(value: string): string | undefined {
 }
 
 export function validateShippingCarrier(value: string): string | undefined {
-  if (value.trim().length > 100) {
-    return 'Đơn vị vận chuyển tối đa 100 ký tự';
+  if (!isValidShippingCarrier(value)) {
+    return 'Vui lòng chọn đơn vị vận chuyển hợp lệ';
   }
   return undefined;
 }
 
 export function validateTrackingCode(value: string): string | undefined {
-  if (value.trim().length > 100) {
+  const len = value.trim().length;
+  if (len === 0) {
+    return 'Vui lòng chọn đơn vị vận chuyển để tạo mã vận đơn';
+  }
+  if (len > 100) {
     return 'Mã vận đơn tối đa 100 ký tự';
   }
   return undefined;

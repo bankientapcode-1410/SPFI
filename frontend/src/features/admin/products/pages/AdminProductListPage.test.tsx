@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import apiClient from '@/services/apiClient';
 import { useCategoryStore } from '@/stores/useCategoryStore';
 import { serverError } from '@/test/apiErrors';
@@ -20,6 +21,12 @@ const PRODUCT = {
   sync_status: 'FAILED',
   version: 0,
 };
+const renderPage = (url = '/admin/products') =>
+  render(
+    <MemoryRouter initialEntries={[url]}>
+      <AdminProductListPage />
+    </MemoryRouter>
+  );
 const ok = (data: unknown) => ({ data: { success: true, status_code: 200, message: 'OK', data } });
 const productPage = ok({
   content: [PRODUCT],
@@ -67,7 +74,7 @@ describe('TC-PROD-37: AdminProductListPage báo lỗi của server', () => {
     vi.spyOn(apiClient, method).mockRejectedValue(
       serverError(409, 'PROD_SYNC_IN_PROGRESS', 'Sản phẩm đang được xử lý ở nơi khác')
     );
-    render(<AdminProductListPage />);
+    renderPage();
     await screen.findByText(PRODUCT.name);
     act();
 
@@ -77,9 +84,23 @@ describe('TC-PROD-37: AdminProductListPage báo lỗi của server', () => {
     expect(screen.getByText(PRODUCT.name)).toBeInTheDocument();
   });
 
+  it('TC-UC8-23: mở với product_id thì chỉ lọc đúng sản phẩm đó, Bỏ lọc về danh sách đầy đủ', async () => {
+    renderPage('/admin/products?product_id=p-1');
+    await screen.findByText(PRODUCT.name);
+    const lastParams = () => get.mock.calls.filter(([url]) => url === LIST_URL).pop()![1]!.params;
+    expect(lastParams()).toEqual({ product_id: 'p-1', include_deleted: true, page: 0, size: 10 });
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bỏ lọc' }));
+    await waitFor(() => expect(lastParams()).not.toHaveProperty('product_id'));
+    expect(lastParams()).toMatchObject({ include_deleted: false, page: 0 });
+    expect(screen.queryByRole('button', { name: 'Bỏ lọc' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('combobox').length).toBeGreaterThan(0);
+  });
+
   it('đồng bộ hàng loạt lỗi: giữ các dòng đang chọn', async () => {
     vi.spyOn(apiClient, 'post').mockRejectedValue(serverError(409, 'PROD_SYNC_IN_PROGRESS', 'Đang đồng bộ'));
-    render(<AdminProductListPage />);
+    renderPage();
     await screen.findByText(PRODUCT.name);
     selectRow();
     fireEvent.click(screen.getByRole('button', { name: 'Đồng bộ (1)' }));
@@ -89,14 +110,14 @@ describe('TC-PROD-37: AdminProductListPage báo lỗi của server', () => {
 
   it('xóa được (204, body rỗng): tải lại danh sách, không báo lỗi', async () => {
     vi.spyOn(apiClient, 'delete').mockResolvedValue({ status: 204, data: '' });
-    render(<AdminProductListPage />);
+    renderPage();
     fireEvent.click(await screen.findByTitle('Ngưng bán và xóa'));
     await waitFor(() => expect(listCalls()).toBe(2));
     expect(alertSpy).not.toHaveBeenCalled();
   });
 
   it('tải danh sách lỗi: hiện lý do trong bảng, không giữ dữ liệu của bộ lọc cũ', async () => {
-    render(<AdminProductListPage />);
+    renderPage();
     await screen.findByText(PRODUCT.name);
 
     listResult = () => Promise.reject(serverError(403, 'FORBIDDEN', 'Bạn không có quyền thực hiện thao tác này'));
@@ -115,7 +136,7 @@ describe('TC-PROD-37: AdminProductListPage báo lỗi của server', () => {
         : Promise.reject(serverError(500, 'INTERNAL_SERVER_ERROR', 'Lỗi tải danh mục admin.'))
     ) as never);
 
-    render(<AdminProductListPage />);
+    renderPage();
     expect(await screen.findByText(PRODUCT.name)).toBeInTheDocument();
     expect(await screen.findByRole('alert')).toHaveTextContent('Lỗi tải danh mục admin.');
     expect(screen.getByRole('button', { name: 'Thêm linh kiện' })).toBeDisabled();
@@ -125,7 +146,7 @@ describe('TC-PROD-37: AdminProductListPage báo lỗi của server', () => {
     const post = vi.spyOn(apiClient, 'post').mockResolvedValueOnce(
       ok({ job_id: 'j-1', total_products: 12, elasticsearch_available: false })
     );
-    render(<AdminProductListPage />);
+    renderPage();
     await screen.findByText(PRODUCT.name);
 
     const btn = screen.getByRole('button', { name: 'Đồng bộ tất cả' });

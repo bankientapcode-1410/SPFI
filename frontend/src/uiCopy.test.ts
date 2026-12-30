@@ -8,11 +8,14 @@ const BANNED =
 // `typ` trong header của token giả lập, không hiện ra giao diện.
 const ALLOWED = ['./services/mockAuthDb.ts: JWT'];
 
-const sources = import.meta.glob<string>(['./**/*.{ts,tsx}', '!./**/*.test.{ts,tsx}'], {
-  query: '?raw',
-  import: 'default',
-  eager: true,
-});
+const sources = import.meta.glob<string>(
+  ['./**/*.{ts,tsx}', '!./**/*.test.{ts,tsx}', '!./utils/pdf/fonts/*.ts'],
+  {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }
+);
 
 /** Chữ JSX và chuỗi trong code; bỏ comment, import và nội dung ghi ra console. */
 function displayedTexts(fileName: string, source: string): string[] {

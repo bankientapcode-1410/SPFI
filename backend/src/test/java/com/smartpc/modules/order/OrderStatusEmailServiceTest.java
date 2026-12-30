@@ -69,7 +69,7 @@ class OrderStatusEmailServiceTest {
     void sendsConfirmedEmail() throws Exception {
         MimeMessage sent = send(event(OrderStatus.CONFIRMED, PaymentStatus.UNPAID, PaymentStatus.UNPAID, null));
 
-        assertEquals("[SmartPC] Đơn hàng #SPC-20261227-000001 đã được xác nhận", sent.getSubject());
+        assertEquals("[MTPC] Đơn hàng #SPC-20261227-000001 đã được xác nhận", sent.getSubject());
         assertEquals("long@example.com", sent.getAllRecipients()[0].toString());
         assertTrue(htmlOf(sent).contains("SPC-20261227-000001"));
         verify(orderRepository).updateEmailStatus("o-1", EmailDeliveryStatus.SENT);
@@ -99,7 +99,7 @@ class OrderStatusEmailServiceTest {
     void sendsDeliveredEmail() throws Exception {
         MimeMessage sent = send(event(OrderStatus.DELIVERED, PaymentStatus.UNPAID, PaymentStatus.PAID, null));
 
-        assertEquals("[SmartPC] Giao hàng thành công đơn #SPC-20261227-000001", sent.getSubject());
+        assertEquals("[MTPC] Giao hàng thành công đơn #SPC-20261227-000001", sent.getSubject());
         String html = htmlOf(sent);
         assertTrue(html.contains("Cảm ơn bạn"));
         assertTrue(html.contains("36 tháng"));
@@ -118,14 +118,14 @@ class OrderStatusEmailServiceTest {
 
         String html = emailService.buildOrderStatusChangedHtml(order, refunded);
 
-        assertEquals("[SmartPC] Thông báo hủy đơn hàng #SPC-20261227-000001",
+        assertEquals("[MTPC] Thông báo hủy đơn hàng #SPC-20261227-000001",
                 emailService.buildOrderStatusChangedSubject(refunded));
         assertTrue(html.contains("&lt;script&gt;alert(1)&lt;/script&gt; Hết hàng"));
         assertFalse(html.contains("<script>"));
         assertTrue(html.contains("đang gửi yêu cầu hoàn 12.500.000đ"));
         assertFalse(html.contains("Đã hoàn tiền"));
         assertTrue(html.contains("250 điểm"));
-        assertTrue(html.contains("Đội ngũ SmartPC"));
+        assertTrue(html.contains("Đội ngũ MTPC"));
         assertTrue(html.contains("1900 8899"));
         assertFalse(html.contains("INTERNAL_SECRET"));
 

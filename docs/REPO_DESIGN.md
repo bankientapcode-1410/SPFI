@@ -1,6 +1,6 @@
-# BẢN THIẾT KẾ CHI TIẾT REPOSITORY (SMARTPC REPOSITORY DESIGN)
+# BẢN THIẾT KẾ CHI TIẾT REPOSITORY (MTPC REPOSITORY DESIGN)
 
-Tài liệu này đặc tả toàn diện kiến trúc repository, cấu trúc mã nguồn, quy chuẩn phát triển và hướng dẫn hiện thực hóa dự án **SmartPC** dựa trên tài liệu đặc tả `prj1.md`.
+Tài liệu này đặc tả toàn diện kiến trúc repository, cấu trúc mã nguồn, quy chuẩn phát triển và hướng dẫn hiện thực hóa dự án **MTPC** dựa trên tài liệu đặc tả `prj1.md`.
 
 ---
 
@@ -23,12 +23,12 @@ Tài liệu này đặc tả toàn diện kiến trúc repository, cấu trúc m
   2. **Hiệu suất & Đồng bộ:** Bảng `product_embeddings` liên kết khóa ngoại trực tiếp `REFERENCES products(product_id) ON DELETE CASCADE`.
   3. **Hỗ trợ JSON Native:** MySQL 8 cung cấp hàm JSON phong phú (`JSON_EXTRACT`, `->`, `->>`) phù hợp cho các trường specs phần cứng linh hoạt.
 
-### ADR-03: Hardware Rule Engine nội bộ với Caffeine Cache & CompletableFuture
+### ADR-03: Hardware Rule Engine nội bộ với Caffeine Cache Tiền Phân Nhóm
 * **Bối cảnh:** Luồng PC Builder và Checkout yêu cầu kiểm tra tương thích liên tục khi người dùng thao tác. Độ trễ yêu cầu `< 2ms` và không được nghẽn CPU khi có nhiều luật.
 * **Quyết định:**
   - Nhúng Rule Engine thành một **Internal Module** trong Spring Boot.
-  - Sử dụng **Caffeine In-Memory Cache** lưu danh sách quy tắc đang active (`@Cacheable("compat_rules")`).
-  - Sử dụng `CompletableFuture.supplyAsync()` phân bổ các nhóm quy tắc (CPU-Main, RAM-Main, GPU-Case, PSU-TDP) chạy song song trên Thread Pool riêng biệt (`ruleEngineExecutor`).
+  - Sử dụng **Caffeine In-Memory Cache** tiền phân nhóm (`PreIndexedRuleCache`) lưu danh sách quy tắc đang active theo cặp `source_category:target_category` và `_SYSTEM`.
+  - Đánh giá tuần tự các luật phù hợp theo thứ tự `priority ASC` ngay trên luồng gọi. *(Ghi chú: từ `v1.2`, đã bỏ `CompletableFuture` / `ruleEngineExecutor` vì chi phí điều phối luồng lớn hơn chi phí so sánh trong RAM và gây tranh chấp thread pool dùng chung.)*
 
 ---
 
@@ -55,13 +55,12 @@ project1/
 │   │   │   │   │   ├── SecurityConfig.java
 │   │   │   │   │   ├── CorsConfig.java
 │   │   │   │   │   ├── CacheConfig.java   # Cấu hình Caffeine Cache
-│   │   │   │   │   ├── AsyncConfig.java   # Thread pool cho Rule Engine & Async Tasks
+│   │   │   │   │   ├── AsyncConfig.java   # Thread pool cho các Async Tasks (Email, Embedding Sync)
 │   │   │   │   │   └── SpringAiConfig.java # Vertex AI Gemini & Vector Search bean
 │   │   │   │   ├── security/              # Tầng bảo mật & phân quyền
 │   │   │   │   │   ├── JwtTokenProvider.java
 │   │   │   │   │   ├── JwtAuthenticationFilter.java
-│   │   │   │   │   ├── UserDetailsServiceImpl.java
-│   │   │   │   │   └── OAuth2SuccessHandler.java
+│   │   │   │   │   └── UserDetailsServiceImpl.java
 │   │   │   │   └── modules/               # Phân rã tính năng theo domain
 │   │   │   │       ├── auth/              # UC0: Đăng ký, Đăng nhập, Quên mật khẩu
 │   │   │   │       │   ├── controller/AuthController.java
@@ -121,7 +120,7 @@ project1/
 │   │   │   └── feedback/                  # RuleAlertBanner, AIThinkingIndicator
 │   │   ├── features/                      # Chức năng nghiệp vụ
 │   │   │   ├── auth/                      # Screen 0: Login, Register modal
-│   │   │   ├── home/                      # Screen 1: Trang chủ SmartPC
+│   │   │   ├── home/                      # Screen 1: Trang chủ MTPC
 │   │   │   ├── ai-search/                 # Screen 2a, 2b, 2c: Giao diện AI Search & Fallback
 │   │   │   ├── product-detail/            # Screen 3: Chi tiết SP & Mini Compat Checker
 │   │   │   ├── pc-builder/                # Screen 4: 8-slot PC Builder, Rule Diagnostics & Bản lưu cấu hình
@@ -176,7 +175,7 @@ project1/
      - `_sum_capacity_gb`: Tổng dung lượng RAM đã chọn.
      - `_total_tdp_w`: Tổng công suất TDP tiêu thụ của toàn bộ linh kiện.
   4. Lấy danh sách quy tắc đang kích hoạt (`is_active = true`) từ Caffeine In-Memory Cache (thời gian sống 60 phút, tự hủy khi Admin sửa luật).
-  5. Đánh giá song song bằng `CompletableFuture`:
+  5. Đánh giá tuần tự các luật phù hợp theo thứ tự `priority ASC` ngay trong bộ nhớ:
      - Nhóm quy tắc Socket (CPU ↔ Mainboard).
      - Nhóm quy tắc Bộ nhớ (RAM ↔ Mainboard).
      - Nhóm quy tắc Vật lý kích thước (GPU chiều dài ↔ Vỏ Case; Mainboard Form Factor ↔ Case).
@@ -210,10 +209,10 @@ project1/
 
 ### 4.2. Quy ước Commit (Conventional Commits)
 Format chuẩn: `<type>(<scope>): <mô tả ngắn>`
-- `feat(rule-engine): triển khai tính toán song song aggregate values`
+- `feat(rule-engine): triển khai tính toán aggregate values cho cấu hình PC`
 - `feat(ai): tích hợp intent parsing qua Gemini API`
 - `fix(cart): chặn thanh toán khi có xung đột phần cứng nghiêm trọng`
-- `style(frontend): cập nhật bảng màu Navy và Cyan theo nhận diện SmartPC`
+- `style(frontend): cập nhật bảng màu Navy và Cyan theo nhận diện MTPC`
 - `docs(readme): bổ sung hướng dẫn chạy docker-compose`
 
 ### 4.3. Quy trình Review Code (Pull Request Protocol)

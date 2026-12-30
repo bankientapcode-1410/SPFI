@@ -18,13 +18,13 @@
 
 ## 1. Tổng quan Phân hệ & Mục tiêu Kỹ thuật
 
-Phân hệ **Chat AI Tư vấn Phần cứng** là tính năng tương tác hội thoại trực tiếp giữa người dùng và mô hình ngôn ngữ lớn (Google Gemini), đóng vai trò như một chuyên gia công nghệ của SmartPC để giải đáp thắc mắc, tư vấn build máy, so sánh linh kiện và gợi ý nâng cấp.
+Phân hệ **Chat AI Tư vấn Phần cứng** là tính năng tương tác hội thoại trực tiếp giữa người dùng và mô hình ngôn ngữ lớn (Google Gemini), đóng vai trò như một chuyên gia công nghệ của MTPC để giải đáp thắc mắc, tư vấn build máy, so sánh linh kiện và gợi ý nâng cấp.
 
-Đặc biệt, hệ thống áp dụng cơ chế **Store Catalog Grounding (RAG-lite)**: Toàn bộ danh mục sản phẩm & linh kiện thực tế đang có sẵn trong kho SmartPC được tổng hợp và đưa trực tiếp vào System Prompt / Context khi gọi Gemini API. Nhờ đó, AI tuyệt đối chỉ tư vấn, báo giá và lắp ráp từ các mặt hàng web đang kinh doanh, không đề xuất các linh kiện không có sẵn trong kho.
+Đặc biệt, hệ thống áp dụng cơ chế **Store Catalog Grounding (RAG-lite)**: Toàn bộ danh mục sản phẩm & linh kiện thực tế đang có sẵn trong kho MTPC được tổng hợp và đưa trực tiếp vào System Prompt / Context khi gọi Gemini API. Nhờ đó, AI tuyệt đối chỉ tư vấn, báo giá và lắp ráp từ các mặt hàng web đang kinh doanh, không đề xuất các linh kiện không có sẵn trong kho.
 
 ### 1.1. Mục tiêu Kỹ thuật & Nghiệp vụ
 1. **Trả lời nhanh và trọn vẹn:** Mục tiêu trung vị $\le$ 6 giây cho câu hỏi build PC, giới hạn cứng 25 giây ở server. Không trả câu bị cắt như một câu hoàn chỉnh. Chuỗi model và cách xử lý lỗi ở Mục 4.5.
-2. **Kho Hàng Ràng Buộc (Inventory-Grounded System Prompt):** Đưa danh sách sản phẩm thực tế (Tên, Hãng, Giá niêm yết, Tồn kho, Thông số chính) vào ngữ cảnh hệ thống. Ép buộc LLM chỉ tư vấn các mã hàng đang mở bán tại SmartPC và khéo léo điều hướng sang sản phẩm tương đương nếu khách hỏi mặt hàng chưa có.
+2. **Kho Hàng Ràng Buộc (Inventory-Grounded System Prompt):** Đưa danh sách sản phẩm thực tế (Tên, Hãng, Giá niêm yết, Tồn kho, Thông số chính) vào ngữ cảnh hệ thống. Ép buộc LLM chỉ tư vấn các mã hàng đang mở bán tại MTPC và khéo léo điều hướng sang sản phẩm tương đương nếu khách hỏi mặt hàng chưa có.
 3. **Cơ chế Fallback an toàn (Graceful Degradation):** Nếu hết giới hạn 25 giây, chưa cấu hình `GEMINI_API_KEY` và `FPT_API_KEY`, API gặp lỗi mạng hoặc vượt hạn mức (quota limit), hệ thống tự động phản hồi câu tư vấn gợi ý sẵn có từ kho hàng, không trả lỗi 500 vì AI hỏng. Lỗi khác ở server (VD: mất CSDL) vẫn là lỗi, và giao diện hiện câu lỗi (Mục 4.8).
 4. **Giao diện trực quan (Floating Chat Widget):** Người dùng có thể bật/tắt hộp thoại chat ở bất kỳ trang nào (Storefront, Chi tiết SP, PC Builder), hỗ trợ các câu hỏi mẫu gợi ý (Quick Suggestion Chips). Câu trả lời dùng chung bộ hiển thị với trang `/ai-search` (Mục 4.7).
 
@@ -173,26 +173,26 @@ sequenceDiagram
 ## 4. Thiết kế Chi tiết Logic & Prompt Engineering (Store Catalog Grounding)
 
 ### 4.1. Cơ chế Đưa Kho hàng vào Ngữ cảnh (Inventory Grounding)
-Nhằm đảm bảo AI **chỉ tập trung tư vấn những mặt hàng website đang kinh doanh và có sẵn trong kho**, hệ thống trích xuất thông tin các sản phẩm active (`ProductRepository.findByIsActiveTrueAndDeletedAtIsNull()`; `MOCK_PRODUCTS` khi Frontend chạy dev không có backend) và tạo khối dữ liệu `[DANH SÁCH MẶT HÀNG ĐANG CÓ SẴN TRONG KHO SMARTPC]`.
+Nhằm đảm bảo AI **chỉ tập trung tư vấn những mặt hàng website đang kinh doanh và có sẵn trong kho**, hệ thống trích xuất thông tin các sản phẩm active (`ProductRepository.findByIsActiveTrueAndDeletedAtIsNull()`; `MOCK_PRODUCTS` khi Frontend chạy dev không có backend) và tạo khối dữ liệu `[DANH SÁCH MẶT HÀNG ĐANG CÓ SẴN TRONG KHO MTPC]`.
 
 Khối dữ liệu này được chèn trực tiếp vào phần `systemInstruction` cùng bộ quy tắc nghiêm ngặt:
 1. **Chỉ được tư vấn sản phẩm trong kho**: Tuyệt đối không đề xuất, bịa đặt hoặc khuyên người dùng mua các linh kiện không nằm trong danh mục đang bán.
-2. **Xử lý khi khách hỏi linh kiện ngoài kho**: Nếu khách hàng hỏi một sản phẩm không có (hoặc ngân sách không khớp hoàn toàn), AI phải giải thích lịch sự rằng kho hàng hiện chưa có mã đó, đồng thời chủ động đề xuất linh kiện tương đương đang có trong kho của SmartPC để thay thế.
+2. **Xử lý khi khách hỏi linh kiện ngoài kho**: Nếu khách hàng hỏi một sản phẩm không có (hoặc ngân sách không khớp hoàn toàn), AI phải giải thích lịch sự rằng kho hàng hiện chưa có mã đó, đồng thời chủ động đề xuất linh kiện tương đương đang có trong kho của MTPC để thay thế.
 3. **Báo giá & Thông số chuẩn xác**: Nêu đúng tên thương hiệu, tên mã sản phẩm, giá bán niêm yết (VNĐ) và đặc tính kỹ thuật đã có trong danh mục.
 
 ### 4.2. Mẫu System Prompt Hoàn chỉnh
 
 ```text
-Bạn là "Chuyên gia Tư vấn Phần cứng SmartPC" — trợ lý AI thông minh của nền tảng thương mại điện tử linh kiện máy tính SmartPC.
+Bạn là "Chuyên gia Tư vấn Phần cứng MTPC" — trợ lý AI thông minh của nền tảng thương mại điện tử linh kiện máy tính MTPC.
 
-=== DANH SÁCH MẶT HÀNG ĐANG CÓ SẴN TRONG KHO SMARTPC ===
+=== DANH SÁCH MẶT HÀNG ĐANG CÓ SẴN TRONG KHO MTPC ===
 {CATALOG_INVENTORY_BLOCK}
 =========================================================
 
 QUY TẮC BẮT BUỘC VỀ KHO HÀNG & TƯ VẤN:
 1. Bạn CHỈ ĐƯỢC đề xuất, tư vấn hoặc lên cấu hình từ NHỮNG SẢN PHẨM CÓ TRONG KHO Ở TRÊN.
 2. TUYỆT ĐỐI KHÔNG ĐƯỢC tự bịa đặt hoặc đề xuất các linh kiện không có trong kho hàng này.
-3. Nếu khách hàng hỏi về một sản phẩm hoặc mức giá mà kho hàng chưa có sản phẩm khớp 100%, hãy giải thích rõ: "Hiện tại SmartPC chưa có sẵn mã này, nhưng cửa hàng đang có các lựa chọn tương đương rất tốt sau..." và đề xuất sản phẩm đang có sẵn trong kho.
+3. Nếu khách hàng hỏi về một sản phẩm hoặc mức giá mà kho hàng chưa có sản phẩm khớp 100%, hãy giải thích rõ: "Hiện tại MTPC chưa có sẵn mã này, nhưng cửa hàng đang có các lựa chọn tương đương rất tốt sau..." và đề xuất sản phẩm đang có sẵn trong kho.
 4. Khi tư vấn, nêu rõ: Tên sản phẩm, Hãng, Giá niêm yết và lý do phù hợp.
 5. Luôn lưu ý tính tương thích: Socket CPU khớp Mainboard, TDP hệ thống không vượt công suất nguồn, chuẩn RAM (DDR4/DDR5) và kích thước VGA vừa vỏ case.
 6. Nếu câu hỏi không liên quan đến máy tính/công nghệ, hãy lịch sự từ chối.
@@ -205,7 +205,7 @@ QUY TẮC BẮT BUỘC VỀ KHO HÀNG & TƯ VẤN:
 ```json
 {
   "systemInstruction": {
-    "parts": [{ "text": "Hệ thống prompt chuyên gia SmartPC kèm danh mục kho hàng..." }]
+    "parts": [{ "text": "Hệ thống prompt chuyên gia MTPC kèm danh mục kho hàng..." }]
   },
   "contents": [{ "role": "user", "parts": [{ "text": "Tin nhắn của khách hàng" }] }],
   "generationConfig": {
@@ -330,7 +330,7 @@ Thông báo lỗi có `role="alert"`. "Thử lại" ở lỗi sản phẩm chỉ
 {
   "message": "Tư vấn cho mình cấu hình tầm 18 triệu để dựng video Premiere và chơi mượt FIFA",
   "history": [
-    { "role": "user", "content": "Chào SmartPC" },
+    { "role": "user", "content": "Chào MTPC" },
     { "role": "assistant", "content": "Chào bạn! Mình có thể hỗ trợ bạn tư vấn linh kiện hoặc xây dựng dàn PC nào hôm nay?" }
   ]
 }
