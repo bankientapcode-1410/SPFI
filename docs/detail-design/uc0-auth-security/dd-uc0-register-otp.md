@@ -5,7 +5,7 @@
 > * **WBS:** `7.1.8` — Xác thực email bằng OTP trước khi tạo tài khoản
 > * **Owned Files (Backend):** `V17__pending_registrations.sql`, `auth/entity/PendingRegistration.java`, `auth/repository/PendingRegistrationRepository.java`, `auth/service/RegistrationService.java`, `auth/service/AuthService.java` (bỏ `register`, chuyển `issueTokens` thành `public`), `auth/service/AuthEmailService.java`, `auth/controller/AuthController.java`, DTO `VerifyRegistrationRequest`, `ResendRegistrationOtpRequest`, `RegistrationPendingResponse`
 > * **Owned Files (Frontend):** `features/auth/components/RegisterOtpStep.tsx`, `features/auth/components/OtpCodeInput.tsx`, `features/auth/pages/AuthPage.tsx`, `features/auth/types/auth.types.ts`, `services/authService.ts` (kèm `authService.register.test.ts`), `stores/useAuthStore.ts`
-> * **File dùng chung cần sửa:** `ErrorCode.java` (5 mã), `SecurityConfig.java` (2 đường dẫn public), `application.yml`, `application-dev.yml`, `docker-compose.yml`, `.env.example`
+> * **File dùng chung cần sửa:** `ErrorCode.java` (5 mã), `SecurityConfig.java` (2 đường dẫn public), `application.yml`, `application-dev.yml`, `docker-compose.override.yml`, `docker-compose.prod.yml`, `.env.example` *(trước `v1.7` của `DD-LOCAL-DEV-AUTOMATION` là `docker-compose.yml`)*
 > * **Test Target:** `RegistrationServiceTest`, `AuthEmailServiceTest`, `OtpCodeInput.test.tsx`, `RegisterOtpStep.test.tsx`, `AuthPage.test.tsx`, `authService.register.test.ts` (`TC-AUTH-14` $\rightarrow$ `TC-AUTH-26`)
 
 * **Mã tài liệu:** `DD-UC0-REGISTER-OTP` — **Phiên bản:** `v1.0`
@@ -29,7 +29,7 @@ Trước đây `POST /api/v1/auth/register` tạo tài khoản và cấp token n
 | Gửi mail khi test | **Mailtrap** (sandbox online), áp dụng cho **mọi email** của hệ thống; không cấu hình thì về Mailhog |
 | Đăng ký lại email đã có tài khoản | Vẫn bị chặn `409`. Khi test dùng địa chỉ Gmail giả bất kỳ, sandbox nhận hết |
 | Hiện OTP trên màn hình khi dev | **Không**. Popup Quên mật khẩu cũng tắt mặc định từ [Sub-DD 7.1.6](./dd-uc0-forgot-password-otp.md) |
-| Mẫu email | HTML có thương hiệu SmartPC |
+| Mẫu email | HTML có thương hiệu MTPC |
 | Demo offline (backend tắt) | Vẫn đủ các bước OTP, mã hiện trên màn hình kèm nhãn `Demo offline` |
 
 ### 1.2. Ngoài phạm vi
@@ -174,7 +174,7 @@ Khóa bản ghi, kiểm tra khoảng chờ 60 giây, sinh mã mới, đặt `att
 
 ### 3.6. Email
 * `sendRegistrationOtpEmail` **không** `@Async`, ném `AUTH_OTP_SEND_FAILED` khi SMTP lỗi, khi thiếu `JavaMailSender` hoặc khi `smartpc.mail.enabled = false`. OTP Quên mật khẩu gửi cùng cách ([Sub-DD 7.1.6](./dd-uc0-forgot-password-otp.md)); các email khác giữ cách gửi hiện tại.
-* `MimeMessage` UTF-8, tiêu đề `[SmartPC] Mã xác thực đăng ký tài khoản`. Nội dung: tên người nhận (escape HTML), mã 6 số cỡ lớn, thời hạn 5 phút, lời nhắc không chia sẻ mã và bỏ qua nếu không phải mình đăng ký.
+* `MimeMessage` UTF-8, tiêu đề `[MTPC] Mã xác thực đăng ký tài khoản`. Nội dung: tên người nhận (escape HTML), mã 6 số cỡ lớn, thời hạn 5 phút, lời nhắc không chia sẻ mã và bỏ qua nếu không phải mình đăng ký.
 * **Sửa lỗi có sẵn:** `AuthEmailService` đọc `spring.mail.from` (không tồn tại) nên `MAIL_FROM` không có tác dụng; đổi sang `smartpc.mail.from` như `OrderEmailService`.
 
 ### 3.7. Cấu hình
@@ -199,7 +199,7 @@ spring:
       mail.smtp.starttls.enable: true   # chỉ dùng khi máy chủ hỗ trợ, Mailhog bỏ qua
 ```
 
-* `docker-compose.yml`: thay giá trị cố định bằng `MAIL_HOST: ${MAIL_HOST:-mailhog}`, `MAIL_PORT: ${MAIL_PORT:-1025}`, thêm `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`.
+* `docker-compose.override.yml`: đặt `MAIL_HOST: ${MAIL_HOST:-mailhog}`, `MAIL_PORT: ${MAIL_PORT:-1025}`; `docker-compose.yml` / `docker-compose.prod.yml` cấu hình `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` (bắt buộc ở `prod`).
 * `.env.example`: thêm nhóm `MAIL_*` để trống kèm hướng dẫn lấy thông tin SMTP trong Mailtrap (Sandbox $\rightarrow$ SMTP Settings). User tự điền vào `.env`; file này đã nằm trong `.gitignore`.
 * **Giới hạn của Mailtrap miễn phí:** hai email gửi cách nhau vài giây có thể bị từ chối (`550 Too many emails per second`), khi đó API trả `AUTH_OTP_SEND_FAILED`; chờ khoảng 10 giây rồi thử lại. Mỗi lần gửi mất khoảng 4 giây.
 
@@ -288,7 +288,7 @@ CREATE INDEX idx_pending_registrations_email ON pending_registrations (email, la
 CREATE INDEX idx_pending_registrations_last_sent ON pending_registrations (last_sent_at);
 ```
 
-> **Số migration:** chức năng này dùng `V17`; `V18` thuộc UC9 (`V18__loyalty_rate_50k.sql`), UC7 dùng `V19__admin_order_management.sql` ([DD-UC7](../dd-uc7-order-user-admin.md)). Flyway từ chối file có số nhỏ hơn bản đã áp dụng, nên phải merge theo thứ tự `V17` $\rightarrow$ `V18` $\rightarrow$ `V19`.
+> **Số migration:** chức năng này dùng `V17`; `V18` thuộc UC9 (`V18__loyalty_rate_50k.sql`), UC7 dùng `V20__admin_order_management.sql` (`V19` là `V19__reset_mock_embeddings_pending.sql`). Flyway từ chối file có số nhỏ hơn bản đã áp dụng, nên phải merge theo thứ tự `V17` → `V18` → `V19` → `V20`.
 
 ---
 

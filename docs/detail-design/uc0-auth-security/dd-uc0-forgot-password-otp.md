@@ -5,7 +5,7 @@
 > * **WBS:** `7.1.6` — phần gửi và kiểm tra OTP của Quên mật khẩu
 > * **Owned Files (Backend):** `auth/service/AuthService.java` (`forgotPassword`, `resetPassword`), `auth/service/AuthEmailService.java`, `auth/service/RegistrationService.java` (chỉ dùng chung hàm kiểm tra khoảng chờ), `auth/repository/PasswordResetTokenRepository.java`
 > * **Owned Files (Frontend):** `features/auth/components/ForgotPasswordModal.tsx`
-> * **File dùng chung cần sửa:** `application.yml`, `application-dev.yml`, `docker-compose.yml`, `.env.example`, `README.md`
+> * **File dùng chung cần sửa:** `application.yml`, `application-dev.yml`, `docker-compose.override.yml`, `docker-compose.prod.yml`, `.env.example`, `README.md` *(trước `v1.7` của `DD-LOCAL-DEV-AUTOMATION` là `docker-compose.yml`)*
 > * **Test Target:** `AuthServiceTest`, `AuthEmailServiceTest`, `ForgotPasswordModal.test.tsx` (`TC-AUTH-27` $\rightarrow$ `TC-AUTH-32`)
 
 * **Mã tài liệu:** `DD-UC0-FORGOT-PASSWORD-OTP` — **Phiên bản:** `v1.1` (xử lý lần lượt các yêu cầu song song)
@@ -115,7 +115,7 @@ smartpc:
 ```
 
 * `application-dev.yml`: bỏ `smartpc.auth.expose-dev-otp: true`, vì giá trị cứng này che mất biến môi trường.
-* `docker-compose.yml`, `.env.example`: thêm `EXPOSE_DEV_OTP` (mặc định `false`).
+* `docker-compose.override.yml` / `docker-compose.prod.yml`, `.env.example`: thêm `EXPOSE_DEV_OTP` (mặc định `false`; ép `"false"` ở `prod`).
 * **Không** đặt `mail.smtp.auth: true` và **không** bỏ giá trị mặc định rỗng của `MAIL_USERNAME`/`MAIL_PASSWORD`: khi chưa điền Mailtrap, hệ thống phải gửi được qua Mailhog vốn không cần đăng nhập. JavaMail tự đăng nhập khi có username và password.
 * `README.md`: thêm mục hướng dẫn Mailtrap (lấy thông tin SMTP, nơi `.env` được nạp, bảng lỗi thường gặp, chuyển sang Gmail thật).
 

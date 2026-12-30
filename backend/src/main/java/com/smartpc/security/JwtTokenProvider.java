@@ -29,7 +29,7 @@ public class JwtTokenProvider {
     private final long accessExpirationMs;
 
     public JwtTokenProvider(
-            @Value("${smartpc.jwt.secret:9a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b}") String jwtSecret,
+            @Value("${smartpc.jwt.secret}") String jwtSecret,
             @Value("${smartpc.jwt.access-expiration-ms:${smartpc.jwt.expiration-ms:3600000}}") long accessExpirationMs
     ) {
         this.signingKey = buildSigningKey(jwtSecret);
@@ -37,13 +37,12 @@ public class JwtTokenProvider {
     }
 
     private SecretKey buildSigningKey(String secret) {
-        byte[] rawBytes = (secret != null ? secret : "default-smartpc-secret").getBytes(StandardCharsets.UTF_8);
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalStateException("smartpc.jwt.secret (JWT_SECRET) must be configured and non-blank");
+        }
+        byte[] rawBytes = secret.getBytes(StandardCharsets.UTF_8);
         if (rawBytes.length < 32) {
-            try {
-                rawBytes = MessageDigest.getInstance("SHA-256").digest(rawBytes);
-            } catch (NoSuchAlgorithmException e) {
-                throw new IllegalStateException("SHA-256 unavailable", e);
-            }
+            throw new IllegalStateException("smartpc.jwt.secret (JWT_SECRET) must be at least 32 bytes (256 bits) for HS256");
         }
         return Keys.hmacShaKeyFor(rawBytes);
     }

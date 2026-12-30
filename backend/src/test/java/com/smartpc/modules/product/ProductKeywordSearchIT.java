@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.DockerClientFactory;
@@ -21,7 +22,8 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Chạy câu tìm trên MySQL thật với dữ liệu seed, vì REGEXP_LIKE và collation không kiểm tra được bằng mock. */
-@SpringBootTest
+@SpringBootTest(properties = "smartpc.jwt.secret=test-only-jwt-secret-key-must-be-at-least-32-bytes-long")
+@ActiveProfiles("dev")
 @Testcontainers
 @DisabledIf("isDockerUnavailable")
 class ProductKeywordSearchIT {
@@ -68,12 +70,26 @@ class ProductKeywordSearchIT {
         assertThat(search("i5-13400F")).isNotEmpty().allMatch(p -> p.getName().contains("i5-13400F"));
         assertThat(search("rtx4060")).isNotEmpty().allMatch(p -> p.getName().contains("RTX 4060"));
         assertThat(search("ban phim khong day")).isNotEmpty()
-                .allMatch(p -> p.getCategoryCode().equals("KEYBOARD") && p.getName().contains("không dây"));
+                .allMatch(p -> p.getCategoryCode().equals("KEYBOARD")
+                        && p.getName().contains("không dây")
+                        && !"Wired".equals(p.getKeySpecs().get("connection_type")));
+        assertThat(search("bàn phím có dây")).isNotEmpty()
+                .allMatch(p -> p.getCategoryCode().equals("KEYBOARD")
+                        && "Wired".equals(p.getKeySpecs().get("connection_type"))
+                        && !p.getName().contains("không dây"));
+        assertThat(search("bàn phím không dây corsair")).isEmpty();
         assertThat(search("ram 16gb")).isNotEmpty().noneMatch(p -> p.getName().contains("32GB"));
         assertThat(search("man hinh do hoa")).isNotEmpty().allMatch(p -> p.getName().contains("Đồ họa"));
         assertThat(search("cpu 8 nhân")).isNotEmpty().allMatch(p -> p.getName().contains("8 Cores"));
         assertThat(search("ram 16g")).isNotEmpty().noneMatch(p -> p.getName().contains("32GB"));
-        assertThat(search("chuột có dây")).isNotEmpty().noneMatch(p -> p.getName().contains("không dây"));
+        assertThat(search("chuột có dây")).isNotEmpty()
+                .allMatch(p -> p.getCategoryCode().equals("MOUSE")
+                        && "Wired".equals(p.getKeySpecs().get("connection_type"))
+                        && !p.getName().contains("không dây"));
+        assertThat(search("chuột không dây")).isNotEmpty()
+                .allMatch(p -> p.getCategoryCode().equals("MOUSE")
+                        && p.getName().contains("không dây")
+                        && !"Wired".equals(p.getKeySpecs().get("connection_type")));
         assertThat(search("màn hình từ 27 inch")).isNotEmpty().allMatch(p -> p.getName().contains("27 inch"));
         assertThat(search("g.skill")).isNotEmpty().allMatch(p -> p.getBrand().equals("GSKILL"));
     }

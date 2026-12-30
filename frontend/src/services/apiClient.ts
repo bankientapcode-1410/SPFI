@@ -49,8 +49,7 @@ apiClient.interceptors.response.use(
     const isAuthEndpoint =
       url.includes('/api/v1/auth/login') ||
       url.includes('/api/v1/auth/register') ||
-      url.includes('/api/v1/auth/refresh') ||
-      url.includes('/api/v1/auth/social');
+      url.includes('/api/v1/auth/refresh');
 
     if (status === 401 && originalRequest && !originalRequest._retry && !isAuthEndpoint) {
       const refreshToken = getStoredRefreshToken();

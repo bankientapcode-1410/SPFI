@@ -4,7 +4,7 @@
 -- CHỈ DÙNG CHO LOCAL/DEMO: mật khẩu yếu và công khai, không chạy trên production.
 --   admin (admin@demo.smartpc.vn) / admin123
 --   Các tài khoản LOCAL còn lại   / User@123
--- Chạy lại sẽ đưa 10 tài khoản này về trạng thái ban đầu.
+-- Chạy lại sẽ đưa 7 tài khoản này về trạng thái ban đầu.
 -- ============================================================================
 SET NAMES utf8mb4;
 
@@ -27,14 +27,8 @@ INSERT INTO users (
  'USER', 'LOCAL', true, 0, NULL, NULL, NOW() - INTERVAL 1 DAY),
 ('d0000001-0000-0000-0000-000000000006', 'Bùi Thanh Tùng', 'tung.bui@demo.smartpc.vn', @user_hash, '0912000006', '9 Trần Phú, Quận Hà Đông, Hà Nội',
  'USER', 'LOCAL', false, 0, NULL, NOW() - INTERVAL 30 DAY, NOW() - INTERVAL 80 DAY),
-('d0000001-0000-0000-0000-000000000007', 'Hoàng Gia Linh', 'linh.hoang@demo.smartpc.vn', NULL, '0912000007', NULL,
- 'USER', 'GOOGLE', false, 0, NULL, NOW() - INTERVAL 20 DAY, NOW() - INTERVAL 70 DAY),
 ('d0000001-0000-0000-0000-000000000008', 'Ngô Đức Anh', 'anh.ngo@demo.smartpc.vn', @user_hash, '0912000008', '56 Nguyễn Trãi, Quận Thanh Xuân, Hà Nội',
- 'USER', 'LOCAL', true, 5, NOW() + INTERVAL 1 DAY, NOW() - INTERVAL 5 DAY, NOW() - INTERVAL 30 DAY),
-('d0000001-0000-0000-0000-000000000009', 'Trịnh Khánh Vy', 'vy.trinh@demo.smartpc.vn', NULL, NULL, NULL,
- 'USER', 'GOOGLE', true, 0, NULL, NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 20 DAY),
-('d0000001-0000-0000-0000-000000000010', 'Mai Tuấn Kiệt', 'kiet.mai@demo.smartpc.vn', NULL, NULL, NULL,
- 'USER', 'FACEBOOK', true, 0, NULL, NOW() - INTERVAL 4 DAY, NOW() - INTERVAL 10 DAY)
+ 'USER', 'LOCAL', true, 5, NOW() + INTERVAL 1 DAY, NOW() - INTERVAL 5 DAY, NOW() - INTERVAL 30 DAY)
 AS demo
 ON DUPLICATE KEY UPDATE
     name = demo.name,

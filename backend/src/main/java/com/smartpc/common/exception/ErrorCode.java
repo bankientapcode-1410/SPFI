@@ -107,7 +107,6 @@ public enum ErrorCode {
     AUTH_OTP_RESEND_TOO_SOON(HttpStatus.TOO_MANY_REQUESTS, "Vui lòng đợi trước khi yêu cầu mã mới"),
     // Không dùng 502/503/504: frontend coi các mã đó là backend tắt và chuyển sang demo offline.
     AUTH_OTP_SEND_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "Không gửi được email chứa mã OTP. Vui lòng thử lại sau"),
-    AUTH_OAUTH2_FAILED(HttpStatus.UNAUTHORIZED, "Xác thực qua mạng xã hội thất bại"),
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy tài khoản người dùng"),
     USER_SELF_LOCK_FORBIDDEN(HttpStatus.BAD_REQUEST, "Không thể tự khóa hoặc hạ quyền tài khoản Quản trị viên đang đăng nhập"),
     USER_LAST_ADMIN_FORBIDDEN(HttpStatus.CONFLICT, "Hệ thống phải giữ lại ít nhất một tài khoản Quản trị viên đang hoạt động"),

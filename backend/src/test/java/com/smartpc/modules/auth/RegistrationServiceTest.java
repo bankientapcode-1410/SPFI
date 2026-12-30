@@ -57,7 +57,7 @@ class RegistrationServiceTest {
 
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder(4);
     private final JwtTokenProvider jwtTokenProvider = new JwtTokenProvider(
-            "9a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b",
+            "test-only-jwt-secret-key-must-be-at-least-32-bytes-long",
             3600000L
     );
     private final Map<String, PendingRegistration> store = new HashMap<>();

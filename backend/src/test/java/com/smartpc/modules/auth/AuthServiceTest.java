@@ -54,7 +54,7 @@ class AuthServiceTest {
     void setUp() {
         passwordEncoder = new BCryptPasswordEncoder(4);
         jwtTokenProvider = new JwtTokenProvider(
-                "9a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b",
+                "test-only-jwt-secret-key-must-be-at-least-32-bytes-long",
                 3600000L
         );
         authService = new AuthService(
@@ -69,7 +69,7 @@ class AuthServiceTest {
     }
 
     @Test
-    @DisplayName("TC-AUTH-03: Đăng nhập Admin thành công trả redirect_to = /admin/products và reset bộ đếm sai")
+    @DisplayName("TC-AUTH-03: Đăng nhập Admin thành công trả redirect_to = /admin/dashboard và reset bộ đếm sai")
     void testLoginAdminSuccess() {
         User admin = User.builder()
                 .userId("u-admin")
@@ -92,7 +92,7 @@ class AuthServiceTest {
                 .rememberMe(true)
                 .build());
 
-        assertEquals("/admin/products", res.getRedirectTo());
+        assertEquals("/admin/dashboard", res.getRedirectTo());
         assertEquals(0, admin.getFailedLoginAttempts());
         assertNull(admin.getLockedUntil());
     }

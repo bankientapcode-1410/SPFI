@@ -35,13 +35,12 @@ class JwtTokenProviderTest {
         SecurityContextHolder.clearContext();
     }
 
+    private static final String TEST_JWT_SECRET = "test-only-jwt-secret-key-must-be-at-least-32-bytes-long";
+
     @Test
     @DisplayName("TC-AUTH-11a: Sinh và xác thực JWT Access Token, trích xuất chính xác userId và role")
     void testGenerateAndValidateAccessToken() {
-        JwtTokenProvider provider = new JwtTokenProvider(
-                "9a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b",
-                3600000L
-        );
+        JwtTokenProvider provider = new JwtTokenProvider(TEST_JWT_SECRET, 3600000L);
 
         User admin = User.builder()
                 .userId("u-admin-1")
@@ -63,10 +62,7 @@ class JwtTokenProviderTest {
     @Test
     @DisplayName("TC-AUTH-11b: JwtAuthenticationFilter từ chối cấp SecurityContext nếu tài khoản đã bị khóa (is_active = false)")
     void testFilterRejectsBannedUserToken() throws Exception {
-        JwtTokenProvider provider = new JwtTokenProvider(
-                "9a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b",
-                3600000L
-        );
+        JwtTokenProvider provider = new JwtTokenProvider(TEST_JWT_SECRET, 3600000L);
         JwtAuthenticationFilter filter = new JwtAuthenticationFilter(provider, userDetailsService);
 
         User bannedUser = User.builder()
@@ -90,5 +86,15 @@ class JwtTokenProviderTest {
         assertNull(SecurityContextHolder.getContext().getAuthentication(),
                 "Tài khoản bị khóa không được phép có SecurityContext");
         verify(filterChain).doFilter(request, response);
+    }
+
+    @Test
+    @DisplayName("TC-AUTH-39: JwtTokenProvider từ chối khóa null, rỗng, khoảng trắng hoặc ngắn hơn 32 byte")
+    void testRejectsMissingBlankOrShortSecret() {
+        assertThrows(IllegalStateException.class, () -> new JwtTokenProvider(null, 3600000L));
+        assertThrows(IllegalStateException.class, () -> new JwtTokenProvider("", 3600000L));
+        assertThrows(IllegalStateException.class, () -> new JwtTokenProvider("   ", 3600000L));
+        assertThrows(IllegalStateException.class, () -> new JwtTokenProvider("a".repeat(31), 3600000L));
+        assertDoesNotThrow(() -> new JwtTokenProvider("a".repeat(32), 3600000L));
     }
 }
