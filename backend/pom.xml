@@ -119,6 +119,13 @@
             <version>2.6.0</version>
         </dependency>
 
+        <!-- Excel export (UC8 dashboard report) -->
+        <dependency>
+            <groupId>org.dhatim</groupId>
+            <artifactId>fastexcel</artifactId>
+            <version>0.20.4</version>
+        </dependency>
+
         <!-- Testing -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

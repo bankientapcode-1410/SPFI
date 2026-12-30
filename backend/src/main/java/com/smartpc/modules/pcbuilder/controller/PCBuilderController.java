@@ -20,6 +20,7 @@ import com.smartpc.modules.pcbuilder.service.PCBuilderCartService;
 import com.smartpc.modules.pcbuilder.service.PCBuilderEvaluationService;
 import com.smartpc.modules.pcbuilder.service.PCBuilderQuickFixService;
 import com.smartpc.modules.pcbuilder.service.PCBuilderUpgradeService;
+import com.smartpc.modules.ruleengine.service.CompatCheckStatsRecorder;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -47,6 +48,7 @@ public class PCBuilderController {
     private final PCBuilderQuickFixService quickFixService;
     private final PCBuilderCartService cartService;
     private final PCBuilderUpgradeService upgradeService;
+    private final CompatCheckStatsRecorder compatStatsRecorder;
 
     /**
      * WBS 7.5.1: Lọc danh sách linh kiện ứng viên theo slot kèm tìm kiếm, thông số và phân trang.
@@ -71,6 +73,9 @@ public class PCBuilderController {
                 ? request.getItems()
                 : Collections.emptyList();
         PCBuilderEvaluateResponse response = evaluationService.evaluateBuild(items);
+        if (response.getTelemetry() != null) {
+            compatStatsRecorder.record(response.getCompatibility(), response.getTelemetry().getSelectedCoreSlots());
+        }
         return ResponseEntity.ok(ApiResponse.success(response, "Đánh giá cấu hình PC thành công"));
     }
 
